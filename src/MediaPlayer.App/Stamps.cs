@@ -54,7 +54,8 @@ internal static class StampLibrary
 {
     public static string Folder { get; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "Viewer"), "Stamps");
+        // 실행 파일 이름이 아니라 어셈블리 이름을 써서, 설치본과 실행 파일 하나짜리 휴대용이 같은 목록을 쓴다.
+        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "MediaPlayer", "Stamps");
 
     public static IReadOnlyList<string> Files() =>
         Directory.Exists(Folder)

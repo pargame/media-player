@@ -3,6 +3,8 @@
 #     install.cmd   double-click to install (runs app\install.ps1 -Source app)
 #     README.txt    install / uninstall notes for people
 #     app\          self-contained publish output, plus install.ps1 for uninstalling later
+#   dist\Viewer-<version>-win-x64.exe
+#     portable single file: the same app and plugins bundled into one exe that unpacks itself on first run
 # The version comes from Directory.Build.props unless -Version is given.
 param([string]$Version)
 
@@ -37,4 +39,15 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($staging, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
 Remove-Item $staging -Recurse -Force
 Write-Host "Packaged $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
+
+$single = Join-Path $dist "$name-single"
+$exe = Join-Path $dist "$name.exe"
+Remove-Item $single -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $exe -Force -ErrorAction SilentlyContinue
+dotnet publish $project -c Release -r win-x64 --self-contained -p:Version=$Version -p:DebugType=none -o $single --nologo -v q `
+    -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true
+if ($LASTEXITCODE -ne 0) { throw 'dotnet publish (single file) failed' }
+Move-Item (Join-Path $single 'MediaPlayer.exe') $exe
+Remove-Item $single -Recurse -Force
+Write-Host "Packaged $exe ($([math]::Round((Get-Item $exe).Length / 1MB)) MB)"
 exit 0

@@ -93,6 +93,8 @@ dotnet run --project src/MediaPlayer.App
 
 다른 PC에는 [GitHub 릴리스](https://github.com/pargame/media-player/releases)의 `Viewer-<버전>-win-x64.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
 
+설치하지 않고 바로 쓰려면 같은 릴리스의 `Viewer-<버전>-win-x64.exe` 하나만 받아 실행하면 됩니다. 앱과 플러그인을 실행 파일 하나에 묶은 휴대용이라, 처음 실행할 때 `%TEMP%\.net\<실행 파일 이름>\` 아래에 스스로 풀어 놓고 그 뒤로는 풀어 둔 것을 씁니다. 그래서 첫 실행만 몇 초 더 걸리고, 기본 앱 등록과 시작 메뉴 바로 가기는 없으므로 파일은 창에 끌어다 놓거나 열기 버튼으로 엽니다. 도장 목록은 설치본과 같은 폴더를 씁니다.
+
 소스에서 바로 설치하려면 아래처럼 실행합니다.
 
 ```powershell
@@ -105,10 +107,10 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/package.ps1
-gh release create v<버전> dist/Viewer-<버전>-win-x64.zip
+gh release create v<버전> dist/Viewer-<버전>-win-x64.zip dist/Viewer-<버전>-win-x64.exe
 ```
 
-버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, 나중에 설정 > 앱에서 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다.
+버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, 나중에 설정 > 앱에서 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다. 이어서 같은 앱을 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`로 한 번 더 게시해 휴대용 실행 파일을 만듭니다. 앱 프로젝트는 게시할 때 플러그인 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 플러그인이 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래의 `plugins`로 찾힙니다.
 
 등록은 앱이 직접 합니다. `MediaPlayer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`, `MediaPlayer.Table`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
 
@@ -132,7 +134,7 @@ plugins/
 scripts/
   fetch-libmpv.ps1      libmpv 내려받기
   install.ps1           현재 사용자용 설치·기본 앱 등록·제거(소스 빌드 또는 릴리스 zip)
-  package.ps1           다른 PC용 릴리스 zip 만들기
+  package.ps1           다른 PC용 릴리스 zip과 휴대용 실행 파일 하나 만들기
   release-readme.txt    릴리스 zip에 넣는 설치 안내
 ```
 
