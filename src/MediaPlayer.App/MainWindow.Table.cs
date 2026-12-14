@@ -1,0 +1,345 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using MediaPlayer.Core;
+
+namespace MediaPlayer.App;
+
+/// <summary>CSV 같은 표 파일을 엑셀처럼 고치는 화면.</summary>
+public partial class MainWindow
+{
+    private TableEditor? _table;
+    private ITableFormat? _tableFormat;
+    private bool _savingTable;
+
+    private async Task OpenTableAsync(ITableFormat format, string path)
+    {
+        var version = ++_openVersion;
+        _currentPath = path;
+        try
+        {
+            var file = await Task.Run(() => format.Read(path));
+            if (version != _openVersion) return;
+
+            _video?.Stop();
+            ClearImageContent();
+            var editor = new TableEditor(file);
+            _table = editor;
+            _tableFormat = format;
+            editor.ColumnsChanged += (_, _) => BuildTableColumns();
+            editor.StateChanged += (_, _) => UpdateTableUi();
+            BuildTableColumns();
+            TableView.ItemsSource = editor.Rows;
+            SetKind(MediaKind.Table);
+            UpdateTableUi();
+            _ = Dispatcher.BeginInvoke(FocusFirstCell, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+        catch (Exception ex)
+        {
+            if (version == _openVersion) ShowStatus($"표를 열지 못했어요: {ex.Message}");
+        }
+    }
+
+    // 칸에 키보드 포커스가 있어야 바로 글자를 쳐서 고치고 방향키로 옮겨 다닐 수 있다.
+    private void FocusFirstCell()
+    {
+        if (_table is not { Rows.Count: > 0 } table || TableView.Columns.Count == 0) return;
+        var info = new DataGridCellInfo(table.Rows[0], TableView.Columns[0]);
+        TableView.CurrentCell = info;
+        TableView.SelectedCells.Clear();
+        TableView.SelectedCells.Add(info);
+        TableView.UpdateLayout();
+        if (TableView.ItemContainerGenerator.ContainerFromIndex(0) is DataGridRow row &&
+            TableView.Columns[0].GetCellContent(row)?.Parent is DataGridCell cell)
+            cell.Focus();
+        else
+            TableView.Focus();
+    }
+
+    private void ClearTable()
+    {
+        _table = null;
+        _tableFormat = null;
+        TableView.ItemsSource = null;
+        TableView.Columns.Clear();
+    }
+
+    private void BuildTableColumns()
+    {
+        if (_table is not { } table) return;
+        TableView.Columns.Clear();
+        for (var i = 0; i < table.ColumnCount; i++)
+        {
+            TableView.Columns.Add(new DataGridTextColumn
+            {
+                Header = TableEditor.ColumnName(i),
+                // 칸에 쓰는 것은 CellEditEnding에서 직접 해서 실행 취소 기록을 남기므로, 바인딩은 읽기만 한다.
+                Binding = new Binding($"[{i}]") { Mode = BindingMode.OneWay },
+                ElementStyle = (Style)FindResource("TableCellText"),
+                EditingElementStyle = (Style)FindResource("TableCellEditor"),
+                MinWidth = 64,
+                MaxWidth = 480,
+                Width = DataGridLength.SizeToCells,
+            });
+        }
+        UpdateTableUi();
+    }
+
+    private void UpdateTableUi()
+    {
+        if (_table is not { } table || _currentPath is null) return;
+        UndoButton.IsEnabled = table.CanUndo;
+        RedoButton.IsEnabled = table.CanRedo;
+        var name = Path.GetFileName(_currentPath);
+        var marked = table.IsDirty ? $"{name} *" : name;
+        TitleText.Text = marked;
+        Title = $"{marked} - {AppTitle}";
+        SetDefaultStatus(DescribeFile(_currentPath, table.Description, $"{table.Rows.Count}행 × {table.ColumnCount}열",
+            table.IsDirty ? "저장 안 함" : null));
+    }
+
+    private void OnTableCellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (_table is null || e.EditAction != DataGridEditAction.Commit || e.EditingElement is not TextBox box) return;
+        var row = e.Row.GetIndex();
+        var column = e.Column.DisplayIndex;
+        // 이미 있는 칸이라 행·열이 늘지 않으므로 편집이 끝나는 자리에서 바로 넣어도 된다.
+        _table.SetCell(row, column, box.Text);
+    }
+
+    private bool IsEditingCell => Keyboard.FocusedElement is TextBox box && IsInside(box, TableView);
+
+    private static bool IsInside(DependencyObject element, DependencyObject container)
+    {
+        for (var current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (current == container) return true;
+        return false;
+    }
+
+    /// <summary>표를 보고 있을 때의 키. 처리했으면 true. 편집 중인 칸의 글자 입력은 건드리지 않는다.</summary>
+    private bool HandleTableKey(KeyEventArgs e)
+    {
+        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        var editing = IsEditingCell;
+        switch (e.Key)
+        {
+            case Key.O when ctrl: ShowOpenDialog(); return true;
+            case Key.S when ctrl && shift: SaveTableAs(); return true;
+            case Key.S when ctrl:
+                if (editing) TableView.CommitEdit(DataGridEditingUnit.Row, true);
+                Dispatcher.BeginInvoke(() => _ = SaveTableAsync());
+                return true;
+            case Key.Z when ctrl && !editing: _table?.Undo(); return true;
+            case Key.Y when ctrl && !editing: _table?.Redo(); return true;
+            case Key.V when ctrl && !editing: PasteIntoTable(); return true;
+            case Key.Delete when !editing: ClearSelectedCells(); return true;
+            case Key.OemPlus or Key.Add when ctrl && !editing: InsertRowsAtSelection(below: true); return true;
+            case Key.OemMinus or Key.Subtract when ctrl && !editing: DeleteSelectedRows(); return true;
+            case Key.F11: ToggleFullscreen(); return true;
+            case Key.Escape when _fullscreen && !editing: ToggleFullscreen(); return true;
+            case Key.PageUp when ctrl: Navigate(-1); return true;
+            case Key.PageDown when ctrl: Navigate(1); return true;
+            default: return false;
+        }
+    }
+
+    private (int Row, int Column) CurrentPosition()
+    {
+        var cell = TableView.CurrentCell;
+        var row = cell.Item is TableRow r && _table is not null ? _table.Rows.IndexOf(r) : 0;
+        var column = cell.Column?.DisplayIndex ?? 0;
+        return (Math.Max(0, row), Math.Max(0, column));
+    }
+
+    private List<(int Row, int Column)> SelectedPositions()
+    {
+        if (_table is not { } table) return [];
+        var positions = TableView.SelectedCells
+            .Where(c => c.Item is TableRow && c.Column is not null)
+            .Select(c => (table.Rows.IndexOf((TableRow)c.Item), c.Column.DisplayIndex))
+            .Where(p => p.Item1 >= 0)
+            .ToList();
+        return positions.Count > 0 ? positions : [CurrentPosition()];
+    }
+
+    private void ClearSelectedCells()
+    {
+        if (_table is not { } table) return;
+        table.Batch(() =>
+        {
+            foreach (var (row, column) in SelectedPositions()) table.SetCell(row, column, "");
+        });
+    }
+
+    /// <summary>엑셀·구글 시트에서 복사한 글(탭으로 칸, 줄바꿈으로 행을 나눔)을 지금 칸부터 채운다. 모자라는 행·열은 늘린다.</summary>
+    private void PasteIntoTable()
+    {
+        if (_table is not { } table || !Clipboard.ContainsText()) return;
+        var text = Clipboard.GetText().Replace("\r\n", "\n").TrimEnd('\n');
+        var lines = text.Split('\n').Select(l => l.Split('\t')).ToList();
+        var (startRow, startColumn) = CurrentPosition();
+        // 한 칸만 복사해 여러 칸을 골랐으면 고른 칸 전부에 넣는다.
+        if (lines is [[var single]] && TableView.SelectedCells.Count > 1)
+        {
+            table.Batch(() =>
+            {
+                foreach (var (row, column) in SelectedPositions()) table.SetCell(row, column, single);
+            });
+            return;
+        }
+        table.Batch(() =>
+        {
+            for (var r = 0; r < lines.Count; r++)
+                for (var c = 0; c < lines[r].Length; c++)
+                    table.SetCell(startRow + r, startColumn + c, lines[r][c]);
+        });
+        ShowStatus($"{lines.Count}행을 붙여 넣었어요");
+    }
+
+    private void InsertRowsAtSelection(bool below)
+    {
+        if (_table is not { } table) return;
+        var rows = SelectedPositions().Select(p => p.Row).Distinct().ToList();
+        table.InsertRows(below ? rows.Max() + 1 : rows.Min(), rows.Count);
+    }
+
+    private void DeleteSelectedRows()
+    {
+        if (_table is not { } table) return;
+        var rows = SelectedPositions().Select(p => p.Row).Distinct().ToList();
+        table.DeleteRows(rows);
+        ShowStatus($"{rows.Count}행을 지웠어요");
+    }
+
+    private void InsertColumnsAtSelection(bool right)
+    {
+        if (_table is not { } table) return;
+        var columns = SelectedPositions().Select(p => p.Column).Distinct().ToList();
+        table.InsertColumns(right ? columns.Max() + 1 : columns.Min(), columns.Count);
+    }
+
+    private void DeleteSelectedColumns()
+    {
+        if (_table is not { } table) return;
+        var columns = SelectedPositions().Select(p => p.Column).Distinct().ToList();
+        table.DeleteColumns(columns);
+        ShowStatus($"{columns.Count}열을 지웠어요");
+    }
+
+    // 오른쪽 클릭한 칸이 고른 칸이 아니면 그 칸을 골라서, 메뉴가 누른 자리에 대해 동작하게 한다.
+    private void OnTableRightClick(object sender, MouseButtonEventArgs e)
+    {
+        for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is not DataGridCell cell) continue;
+            if (!cell.IsSelected)
+            {
+                TableView.SelectedCells.Clear();
+                cell.IsSelected = true;
+            }
+            TableView.CurrentCell = new DataGridCellInfo(cell);
+            break;
+        }
+    }
+
+    private void OnTableMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var menu = new ContextMenu();
+        void Add(string header, string gesture, Action action, bool enabled = true)
+        {
+            var item = new MenuItem { Header = header, InputGestureText = gesture, IsEnabled = enabled };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        Add("위에 행 추가", "", () => InsertRowsAtSelection(below: false));
+        Add("아래에 행 추가", "Ctrl++", () => InsertRowsAtSelection(below: true));
+        Add("행 삭제", "Ctrl+-", DeleteSelectedRows);
+        menu.Items.Add(new Separator());
+        Add("왼쪽에 열 추가", "", () => InsertColumnsAtSelection(right: false));
+        Add("오른쪽에 열 추가", "", () => InsertColumnsAtSelection(right: true));
+        Add("열 삭제", "", DeleteSelectedColumns);
+        menu.Items.Add(new Separator());
+        Add("붙여넣기", "Ctrl+V", PasteIntoTable, Clipboard.ContainsText());
+        Add("내용 지우기", "Delete", ClearSelectedCells);
+        menu.Items.Add(new Separator());
+        Add("실행 취소", "Ctrl+Z", () => _table?.Undo(), _table?.CanUndo == true);
+        Add("다시 실행", "Ctrl+Y", () => _table?.Redo(), _table?.CanRedo == true);
+        TableView.ContextMenu = menu;
+    }
+
+    private async Task<bool> SaveTableAsync(string? target = null)
+    {
+        if (_table is not { } table || _tableFormat is not { } format || _currentPath is null || _savingTable) return false;
+        var path = target ?? _currentPath;
+        var snapshot = table.Snapshot();
+        _savingTable = true;
+        try
+        {
+            await Task.Run(() => format.Write(snapshot, path));
+            if (_table != table) return true;
+            _currentPath = path;
+            table.MarkSaved();
+            ShowStatus($"저장했어요: {Path.GetFileName(path)}");
+            UpdateNavigationButtons();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"저장하지 못했어요: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            _savingTable = false;
+        }
+    }
+
+    private void SaveTableAs()
+    {
+        if (_currentPath is null) return;
+        var extension = Path.GetExtension(_currentPath).ToLowerInvariant();
+        if (AskSavePath(_currentPath, extension, $"{extension.TrimStart('.').ToUpperInvariant()} 표") is { } output)
+            _ = SaveTableAsync(output);
+    }
+
+    /// <summary>
+    /// 고친 표를 두고 다른 파일로 넘어가거나 창을 닫기 전에 저장할지 묻는다. 계속해도 되면 true.
+    /// 저장은 화면을 멈추고 끝까지 기다린다.
+    /// </summary>
+    private bool ConfirmLeaveTable()
+    {
+        if (_table is not { IsDirty: true } || _currentPath is null) return true;
+        if (IsEditingCell) TableView.CommitEdit(DataGridEditingUnit.Row, true);
+        var answer = MessageBox.Show(this, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장할까요?", AppTitle,
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        switch (answer)
+        {
+            case MessageBoxResult.Yes:
+                try
+                {
+                    _tableFormat!.Write(_table.Snapshot(), _currentPath);
+                    _table.MarkSaved();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+            case MessageBoxResult.No:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void OnUndoClick(object sender, RoutedEventArgs e) => _table?.Undo();
+    private void OnRedoClick(object sender, RoutedEventArgs e) => _table?.Redo();
+    private void OnAddRowClick(object sender, RoutedEventArgs e) => InsertRowsAtSelection(below: true);
+    private void OnAddColumnClick(object sender, RoutedEventArgs e) => InsertColumnsAtSelection(right: true);
+    private void OnSaveTableClick(object sender, RoutedEventArgs e) => _ = SaveTableAsync();
+}

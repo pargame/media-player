@@ -18,6 +18,13 @@
             <ContentControl x:Name="VideoSlot" Focusable="False" Visibility="Collapsed" />
             <Image x:Name="ImageView" Visibility="Collapsed" Stretch="Uniform" StretchDirection="DownOnly"
                    RenderOptions.BitmapScalingMode="HighQuality" />
+            <DataGrid x:Name="TableView" Style="{StaticResource TableGrid}" Visibility="Collapsed"
+                      CellEditEnding="OnTableCellEditEnding" PreviewMouseRightButtonDown="OnTableRightClick"
+                      ContextMenuOpening="OnTableMenuOpening">
+                <DataGrid.ContextMenu>
+                    <ContextMenu />
+                </DataGrid.ContextMenu>
+            </DataGrid>
 
             <Grid x:Name="Placeholder">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -27,7 +34,7 @@
                                    Foreground="{StaticResource AccentBrush}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="동영상, 사진, 문서를 끌어다 놓으세요" FontSize="22" FontWeight="SemiBold"
+                    <TextBlock Text="동영상, 사진, 문서, 표를 끌어다 놓으세요" FontSize="22" FontWeight="SemiBold"
                                Margin="0,24,0,0" HorizontalAlignment="Center" />
                     <TextBlock Text="파일을 고르거나 창 안으로 바로 끌어다 놓으면 열려요" FontSize="13"
                                Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"
@@ -108,6 +115,16 @@
                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                         <Button x:Name="NextPageButton" Style="{StaticResource IconButton}" Content="&#xE76C;"
                                 ToolTip="다음 쪽 (→, 휠)" Click="OnNextPageClick" />
+                        <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Content="&#xE7A7;"
+                                ToolTip="실행 취소 (Ctrl+Z)" Click="OnUndoClick" />
+                        <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Content="&#xE7A6;"
+                                ToolTip="다시 실행 (Ctrl+Y)" Click="OnRedoClick" />
+                        <Button x:Name="AddRowButton" Style="{StaticResource TextButton}" Content="+ 행"
+                                ToolTip="아래에 행 추가 (Ctrl++) · 오른쪽 클릭하면 더 많은 메뉴" Click="OnAddRowClick" />
+                        <Button x:Name="AddColumnButton" Style="{StaticResource TextButton}" Content="+ 열"
+                                ToolTip="오른쪽에 열 추가 · 오른쪽 클릭하면 더 많은 메뉴" Click="OnAddColumnClick" />
+                        <Button x:Name="SaveTableButton" Style="{StaticResource IconButton}" Content="&#xE74E;"
+                                ToolTip="저장 (Ctrl+S)" Click="OnSaveTableClick" />
                         <Button x:Name="NextFileButton" Style="{StaticResource IconButton}" Content="&#xE893;"
                                 ToolTip="다음 파일 (PageDown)" Click="OnNextFileClick" />
                         <Button x:Name="SpeedButton" Style="{StaticResource TextButton}" Content="1×"

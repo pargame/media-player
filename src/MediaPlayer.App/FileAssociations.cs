@@ -21,10 +21,12 @@ internal static class FileAssociations
     private static string VideoProgId => $"{AppKey}.Media";
     private static string ImageProgId => $"{AppKey}.Image";
     private static string DocumentProgId => $"{AppKey}.Document";
+    private static string TableProgId => $"{AppKey}.Table";
 
     public static void Register(PluginHost plugins)
     {
         var map = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ext in plugins.TableFormats.SelectMany(p => p.Extensions)) map[ext] = TableProgId;
         foreach (var ext in plugins.DocumentRenderers.SelectMany(p => p.Extensions)) map[ext] = DocumentProgId;
         foreach (var ext in plugins.ImageDecoders.SelectMany(p => p.Extensions)) map[ext] = ImageProgId;
         // 앱이 파일을 열 때 동영상 엔진 → 사진 디코더 → 문서 엔진 순서로 찾으므로, 등록도 그 순서가 이기게 덮어쓴다.
@@ -37,6 +39,7 @@ internal static class FileAssociations
         CreateProgId(VideoProgId, "동영상·음악 파일", open, icon);
         CreateProgId(ImageProgId, "사진 파일", open, icon);
         CreateProgId(DocumentProgId, "문서 파일", open, icon);
+        CreateProgId(TableProgId, "표 파일", open, icon);
 
         using (var app = Registry.CurrentUser.CreateSubKey($@"Software\Classes\Applications\{ExeName}"))
         {
@@ -55,7 +58,7 @@ internal static class FileAssociations
         using (var caps = Registry.CurrentUser.CreateSubKey(CapabilitiesPath))
         {
             caps.SetValue("ApplicationName", DisplayName);
-            caps.SetValue("ApplicationDescription", "동영상, 사진, PDF를 한 창에서 보는 뷰어");
+            caps.SetValue("ApplicationDescription", "동영상, 사진, 문서를 한 창에서 보고 CSV 표를 고치는 뷰어");
             caps.SetValue("ApplicationIcon", icon);
             using var assoc = caps.CreateSubKey("FileAssociations");
             foreach (var (ext, progId) in map) assoc.SetValue(ext, progId);
@@ -79,11 +82,13 @@ internal static class FileAssociations
             openWith?.DeleteValue(VideoProgId, throwOnMissingValue: false);
             openWith?.DeleteValue(ImageProgId, throwOnMissingValue: false);
             openWith?.DeleteValue(DocumentProgId, throwOnMissingValue: false);
+            openWith?.DeleteValue(TableProgId, throwOnMissingValue: false);
         }
 
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{VideoProgId}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{ImageProgId}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{DocumentProgId}", throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{TableProgId}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\Applications\{ExeName}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\{AppKey}", throwOnMissingSubKey: false);
         // 이름이 바뀌었어도 이전 등록이 남지 않도록 이름이 아니라 가리키는 경로로 찾아 지운다.

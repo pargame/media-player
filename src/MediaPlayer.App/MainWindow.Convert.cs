@@ -60,6 +60,11 @@ public partial class MainWindow
                     yield return Item("PDF로 저장", () => SaveDocumentAsPdf(renderer, path));
                 }
                 break;
+
+            case MediaKind.Table:
+                yield return Item("저장 (Ctrl+S)", () => _ = SaveTableAsync());
+                yield return Item("다른 이름으로 저장 (Ctrl+Shift+S)", SaveTableAs);
+                break;
         }
     }
 

@@ -18,6 +18,7 @@ public sealed class PluginHost : IDisposable
     public IEnumerable<IImageDecoder> ImageDecoders => _plugins.OfType<IImageDecoder>();
     public IEnumerable<IDocumentRenderer> DocumentRenderers => _plugins.OfType<IDocumentRenderer>();
     public IEnumerable<IVideoEncoder> VideoEncoders => _plugins.OfType<IVideoEncoder>();
+    public IEnumerable<ITableFormat> TableFormats => _plugins.OfType<ITableFormat>();
 
     public static PluginHost Load(string pluginsDirectory)
     {
@@ -54,6 +55,8 @@ public sealed class PluginHost : IDisposable
     public IImageDecoder? FindImage(string extension) => ImageDecoders.FirstOrDefault(p => Handles(p, extension));
 
     public IDocumentRenderer? FindDocument(string extension) => DocumentRenderers.FirstOrDefault(p => Handles(p, extension));
+
+    public ITableFormat? FindTable(string extension) => TableFormats.FirstOrDefault(p => Handles(p, extension));
 
     public IVideoEncoder? FindEncoder(string extension) => VideoEncoders.FirstOrDefault(p => Handles(p, extension));
 

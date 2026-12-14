@@ -14,7 +14,7 @@ namespace MediaPlayer.App;
 
 public partial class MainWindow : Window
 {
-    private enum MediaKind { None, Video, Image, Document }
+    private enum MediaKind { None, Video, Image, Document, Table }
 
     private static readonly string AppTitle = FileAssociations.DisplayName;
     private const string PlayGlyph = "";
@@ -130,6 +130,7 @@ public partial class MainWindow : Window
             ShowStatus("파일을 찾을 수 없어요");
             return;
         }
+        if (!ConfirmLeaveTable()) return;
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
             OpenVideo(video, path);
@@ -137,6 +138,8 @@ public partial class MainWindow : Window
             _ = OpenImageAsync(image, path);
         else if (_plugins.FindDocument(extension) is { } document)
             _ = OpenDocumentAsync(document, path);
+        else if (_plugins.FindTable(extension) is { } table)
+            _ = OpenTableAsync(table, path);
         else
             ShowStatus($"{extension} 파일을 열 수 있는 플러그인이 없어요");
     }
@@ -219,6 +222,7 @@ public partial class MainWindow : Window
         _renderVersion++;
         ImageView.Source = null;
         ImageView.Width = ImageView.Height = double.NaN;
+        ClearTable();
     }
 
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
@@ -296,6 +300,7 @@ public partial class MainWindow : Window
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         Placeholder.Visibility = kind == MediaKind.None ? Visibility.Visible : Visibility.Collapsed;
+        TableView.Visibility = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
 
         var videoOnly = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[]
@@ -306,6 +311,9 @@ public partial class MainWindow : Window
         var documentOnly = kind == MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton })
             element.Visibility = documentOnly;
+        var tableOnly = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
+        foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton, SaveTableButton })
+            element.Visibility = tableOnly;
         SaveAsButton.Visibility = kind == MediaKind.None ? Visibility.Collapsed : Visibility.Visible;
 
         UpdateNavigationButtons();
@@ -424,6 +432,7 @@ public partial class MainWindow : Window
         if (_plugins.FindVideo(extension) is not null) return MediaKind.Video;
         if (_plugins.FindImage(extension) is not null) return MediaKind.Image;
         if (_plugins.FindDocument(extension) is not null) return MediaKind.Document;
+        if (_plugins.FindTable(extension) is not null) return MediaKind.Table;
         return MediaKind.None;
     }
 
@@ -494,12 +503,14 @@ public partial class MainWindow : Window
         var video = _plugins.VideoBackends.SelectMany(p => p.Extensions).Distinct().ToList();
         var image = _plugins.ImageDecoders.SelectMany(p => p.Extensions).Distinct().ToList();
         var document = _plugins.DocumentRenderers.SelectMany(p => p.Extensions).Distinct().ToList();
+        var table = _plugins.TableFormats.SelectMany(p => p.Extensions).Distinct().ToList();
         static string Pattern(IEnumerable<string> extensions) => string.Join(";", extensions.Select(e => "*" + e));
 
-        var filters = new List<string> { $"지원하는 모든 파일|{Pattern(video.Concat(image).Concat(document))}" };
+        var filters = new List<string> { $"지원하는 모든 파일|{Pattern(video.Concat(image).Concat(document).Concat(table))}" };
         if (video.Count > 0) filters.Add($"동영상·음악|{Pattern(video)}");
         if (image.Count > 0) filters.Add($"사진|{Pattern(image)}");
         if (document.Count > 0) filters.Add($"문서|{Pattern(document)}");
+        if (table.Count > 0) filters.Add($"표|{Pattern(table)}");
         filters.Add("모든 파일|*.*");
 
         var dialog = new OpenFileDialog { Filter = string.Join("|", filters) };
@@ -519,6 +530,12 @@ public partial class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
+        // 표에서는 글자·방향키·Enter를 칸 편집에 써야 하므로 표 전용 키만 가로챈다.
+        if (_kind == MediaKind.Table)
+        {
+            if (HandleTableKey(e)) e.Handled = true;
+            return;
+        }
         var video = _kind == MediaKind.Video;
         var document = _kind == MediaKind.Document;
         switch (e.Key)
@@ -547,7 +564,7 @@ public partial class MainWindow : Window
 
     private void OnStageMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2) ToggleFullscreen();
+        if (e.ClickCount == 2 && _kind != MediaKind.Table) ToggleFullscreen();
     }
 
     private void OnStageWheel(object sender, MouseWheelEventArgs e)
@@ -590,6 +607,11 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (!ConfirmLeaveTable())
+        {
+            e.Cancel = true;
+            return;
+        }
         _uiTimer.Stop();
         _statusTimer.Stop();
         _animationTimer.Stop();
