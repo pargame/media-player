@@ -21,7 +21,21 @@ public partial class App : Application
                 Shutdown();
                 return;
         }
-        new MainWindow(plugins, e.Args.FirstOrDefault()).Show();
+        var window = new MainWindow(plugins, e.Args.FirstOrDefault());
+        window.Show();
+        _ = CheckForUpdateAsync(window);
+    }
+
+    private static async Task CheckForUpdateAsync(MainWindow window)
+    {
+        if (await Task.Run(() => Updater.DownloadAsync()) is { } version)
+            window.ShowStatus($"새 버전 {version}을 받아 두었어요. 다음에 켤 때 바뀌어요.");
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Updater.ApplyOnExit();
+        base.OnExit(e);
     }
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

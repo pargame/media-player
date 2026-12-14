@@ -6,12 +6,13 @@
     <AssemblyName>MediaPlayer</AssemblyName>
     <RootNamespace>MediaPlayer.App</RootNamespace>
     <!-- 창 제목, 시작 메뉴, 기본 앱 목록에 보이는 이름. 코드는 이 값을 읽어 쓴다. -->
-    <AssemblyTitle>뷰어</AssemblyTitle>
+    <AssemblyTitle>로보아뷰어</AssemblyTitle>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MediaPlayer.Core\MediaPlayer.Core.csproj" />
+    <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
   </ItemGroup>
 
   <!-- plugins 아래 프로젝트는 참조하지 않고 빌드 순서만 맞춘 뒤, 결과물을 앱의 plugins\<이름>\ 으로 복사한다. -->

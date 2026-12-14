@@ -1,4 +1,4 @@
-# 뷰어
+# 로보아뷰어
 
 동영상, 사진, PDF, 한글·Word·마크다운·텍스트 문서를 한 창에서 보고 다른 형식으로 바꿔 저장하며, 문서와 사진에는 도장·서명·로고 그림을 얹어 저장하고, CSV 표는 바로 고쳐 저장할 수 있는 Windows용 뷰어입니다. 처음 쓰는 사람도 헤매지 않도록 재생, 정지, 되감기, 배속, 전체 화면 같은 기본 기능만 눈에 띄게 두었고, 동영상 엔진·사진 디코더·문서 엔진·표 형식은 플러그인으로 분리해서 폴더를 넣고 빼는 것만으로 붙이고 뗄 수 있습니다.
 
@@ -91,9 +91,15 @@ dotnet run --project src/MediaPlayer.App
 
 ## 설치와 기본 앱 등록
 
-다른 PC에는 [GitHub 릴리스](https://github.com/pargame/media-player/releases)의 `Viewer-<버전>-win-x64.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
+다른 PC에는 [GitHub 릴리스](https://github.com/pargame/media-player/releases)의 `RoboaViewer-<버전>-win-x64.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
 
-설치하지 않고 바로 쓰려면 같은 릴리스의 `Viewer-<버전>-win-x64.exe` 하나만 받아 실행하면 됩니다. 앱과 플러그인을 실행 파일 하나에 묶은 휴대용이라, 처음 실행할 때 `%TEMP%\.net\<실행 파일 이름>\` 아래에 스스로 풀어 놓고 그 뒤로는 풀어 둔 것을 씁니다. 그래서 첫 실행만 몇 초 더 걸리고, 기본 앱 등록과 시작 메뉴 바로 가기는 없으므로 파일은 창에 끌어다 놓거나 열기 버튼으로 엽니다. 도장 목록은 설치본과 같은 폴더를 씁니다.
+설치하지 않고 바로 쓰려면 같은 릴리스의 `RoboaViewer-<버전>-win-x64.exe` 하나만 받아 실행하면 됩니다. 앱과 플러그인을 실행 파일 하나에 묶은 휴대용이라, 처음 실행할 때 `%TEMP%\.net\<실행 파일 이름>\` 아래에 스스로 풀어 놓고 그 뒤로는 풀어 둔 것을 씁니다. 그래서 첫 실행만 몇 초 더 걸리고, 기본 앱 등록과 시작 메뉴 바로 가기는 없으므로 파일은 창에 끌어다 놓거나 열기 버튼으로 엽니다. 도장 목록은 설치본과 같은 폴더를 씁니다.
+
+### 자동 업데이트
+
+설치본과 휴대용 실행 파일은 켤 때마다 GitHub의 최신 릴리스를 확인해서, 지금보다 새 버전이 있으면 뒤에서 받아 둡니다. 받는 동안에도 그대로 쓸 수 있고, 다 받으면 상태 줄에 알린 뒤 앱을 끌 때 바꿔 끼우므로 다음에 켜면 새 버전이 열립니다. 확인할 저장소는 `Directory.Build.props`의 `UpdateRepository`가 정하고(비우면 확인하지 않음), 이 값은 앱 어셈블리의 메타데이터로 들어갑니다.
+
+`Updater`는 받은 파일을 릴리스 자산의 SHA-256 다이제스트와 맞춰 본 뒤에만 쓰고, 다이제스트가 없는 자산은 받지 않습니다. 받은 것은 `%LOCALAPPDATA%\<어셈블리 이름>\Updates\<버전>\`에 두고, 앱을 끌 때 같은 앱이 더 켜져 있지 않으면 숨은 PowerShell을 띄워 앱이 끝나기를 기다렸다가 바꿉니다. 설치본은 새 버전 zip의 `install.ps1 -Source`를 지금 설치 폴더에 실행하고, 휴대용은 실행 파일을 그 자리에 덮어써서 바꾼 이름도 그대로 둡니다. 설치본인지는 설치 폴더가 설정 > 앱 항목의 `InstallLocation`과 같은지로, 휴대용인지는 앱이 풀린 폴더가 실행 파일 폴더와 다른지로 가립니다. 둘 다 아니면(zip을 풀어 그 자리에서 쓰거나 개발 빌드) 업데이트하지 않습니다. 실패하면 앱을 멈추지 않고 같은 폴더의 `last-error.txt`에 마지막 이유만 남깁니다.
 
 소스에서 바로 설치하려면 아래처럼 실행합니다.
 
@@ -101,13 +107,13 @@ dotnet run --project src/MediaPlayer.App
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
-어느 쪽이든 `scripts/install.ps1`이 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하고, 시작 메뉴 바로 가기와 설정 > 앱의 제거 항목을 만든 뒤 처음 설치할 때만 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 소스에서 실행하면 Release로 게시해서 넣고, 릴리스 zip에서는 `-Source`로 받은 앱 폴더를 그대로 넣으면서 인터넷에서 받은 파일 표시(Zone.Identifier)를 지웁니다. 다시 실행하면 덮어쓰고(설치된 뷰어가 켜져 있으면 닫습니다), `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
+어느 쪽이든 `scripts/install.ps1`이 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하고, 시작 메뉴 바로 가기와 설정 > 앱의 제거 항목을 만든 뒤 처음 설치할 때만 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 소스에서 실행하면 Release로 게시해서 넣고, 릴리스 zip에서는 `-Source`로 받은 앱 폴더를 그대로 넣으면서 인터넷에서 받은 파일 표시(Zone.Identifier)를 지웁니다. 다시 실행하면 덮어쓰고(설치된 앱이 켜져 있으면 닫습니다), `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
 
 ### 릴리스 만들기
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/package.ps1
-gh release create v<버전> dist/Viewer-<버전>-win-x64.zip dist/Viewer-<버전>-win-x64.exe
+gh release create v<버전> dist/RoboaViewer-<버전>-win-x64.zip dist/RoboaViewer-<버전>-win-x64.exe
 ```
 
 버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, 나중에 설정 > 앱에서 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다. 이어서 같은 앱을 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`로 한 번 더 게시해 휴대용 실행 파일을 만듭니다. 앱 프로젝트는 게시할 때 플러그인 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 플러그인이 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래의 `plugins`로 찾힙니다.
@@ -123,7 +129,7 @@ gh release create v<버전> dist/Viewer-<버전>-win-x64.zip dist/Viewer-<버전
 ```text
 src/
   MediaPlayer.Core/     플러그인 인터페이스
-  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록
+  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater)
 plugins/
   MediaPlayer.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
   MediaPlayer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
