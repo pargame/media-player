@@ -483,3 +483,4 @@ $RECYCLE.BIN/
 
 # libmpv is downloaded by scripts/fetch-libmpv.ps1 at build time
 plugins/*/native/
+dist/

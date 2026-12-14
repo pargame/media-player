@@ -70,13 +70,26 @@ dotnet run --project src/MediaPlayer.App
 
 ## 설치와 기본 앱 등록
 
+다른 PC에는 [GitHub 릴리스](https://github.com/pargame/media-player/releases)의 `Viewer-<버전>-win-x64.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
+
+소스에서 바로 설치하려면 아래처럼 실행합니다.
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
-Release로 게시한 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하고, 시작 메뉴에 바로 가기를 만든 뒤 처음 설치할 때만 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 다시 실행하면 새로 빌드한 것으로 덮어쓰고(설치된 뷰어가 켜져 있으면 닫습니다), `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
+어느 쪽이든 `scripts/install.ps1`이 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하고, 시작 메뉴 바로 가기와 설정 > 앱의 제거 항목을 만든 뒤 처음 설치할 때만 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 소스에서 실행하면 Release로 게시해서 넣고, 릴리스 zip에서는 `-Source`로 받은 앱 폴더를 그대로 넣으면서 인터넷에서 받은 파일 표시(Zone.Identifier)를 지웁니다. 다시 실행하면 덮어쓰고(설치된 뷰어가 켜져 있으면 닫습니다), `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
 
-등록은 앱이 직접 합니다. `MediaPlayer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
+### 릴리스 만들기
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/package.ps1
+gh release create v<버전> dist/Viewer-<버전>-win-x64.zip
+```
+
+`package.ps1`은 `Directory.Build.props`의 `Version`으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, 나중에 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다. 앱을 런타임 포함으로 게시해도 플러그인은 앱의 런타임을 같이 쓰므로, 앱 프로젝트는 플러그인 참조에서 `RuntimeIdentifier`·`SelfContained`를 빼고 빌드합니다.
+
+등록은 앱이 직접 합니다. `MediaPlayer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`, `MediaPlayer.Table`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
 
 ## libmpv
 
@@ -96,7 +109,9 @@ plugins/
   MediaPlayer.Plugin.Hwp/       한글 문서 읽기: CFB·레코드 파서(HwpReader), HWPX XML 파서(HwpxReader), FlowDocument 배치(FlowBuilder)
 scripts/
   fetch-libmpv.ps1      libmpv 내려받기
-  install.ps1           현재 사용자용 설치·기본 앱 등록
+  install.ps1           현재 사용자용 설치·기본 앱 등록·제거(소스 빌드 또는 릴리스 zip)
+  package.ps1           다른 PC용 릴리스 zip 만들기
+  release-readme.txt    릴리스 zip에 넣는 설치 안내
 ```
 
 앱은 시작할 때 실행 파일 옆의 `plugins\<이름>\<이름>.dll`을 하나씩 읽어서 `IPlugin`을 구현한 공개 클래스를 만듭니다. 플러그인마다 따로 `AssemblyLoadContext`를 쓰기 때문에 플러그인끼리 의존 DLL 버전이 달라도 부딪히지 않고, `MediaPlayer.Core`만 앱과 같은 것을 공유합니다. 네이티브 DLL(예: `libmpv-2.dll`)도 플러그인 폴더 안에서 찾습니다. 파일을 열 때는 확장자를 `Extensions`에 적어 둔 플러그인 중 먼저 불러온 것을 쓰고, 동영상 엔진 → 사진 디코더 → 문서 엔진 → 표 형식 순서로 찾습니다. 불러오지 못한 플러그인은 첫 화면 아래쪽에 이유와 함께 표시됩니다.
