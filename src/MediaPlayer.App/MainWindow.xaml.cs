@@ -130,7 +130,7 @@ public partial class MainWindow : Window
             ShowStatus("파일을 찾을 수 없어요");
             return;
         }
-        if (!ConfirmLeaveTable()) return;
+        if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(() => OpenFile(path))) return;
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
             OpenVideo(video, path);
@@ -186,7 +186,8 @@ public partial class MainWindow : Window
             ClearImageContent();
             ImageView.Source = image;
             SetKind(MediaKind.Image);
-            if (frames is not null) StartAnimation(frames);
+            if (frames is not null && !StampMode) StartAnimation(frames);
+            else if (frames is not null) _frames = frames;
             var size = image is BitmapSource bitmap ? $"{bitmap.PixelWidth} × {bitmap.PixelHeight}" : null;
             SetDefaultStatus(DescribeFile(path, size, frames is null ? null : $"{frames.Count}장면"));
         }
@@ -223,6 +224,7 @@ public partial class MainWindow : Window
         ImageView.Source = null;
         ImageView.Width = ImageView.Height = double.NaN;
         ClearTable();
+        ClearStamps();
     }
 
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
@@ -270,6 +272,8 @@ public partial class MainWindow : Window
             ImageView.Width = size.Width * fit;
             ImageView.Height = size.Height * fit;
             ImageView.Source = image;
+            // 쪽 크기가 같으면 도장 층의 크기 변경 알림이 오지 않으므로 직접 다시 그린다.
+            await Dispatcher.InvokeAsync(RefreshStamps, DispatcherPriority.Loaded);
         }
         catch (Exception ex)
         {
@@ -311,6 +315,8 @@ public partial class MainWindow : Window
         var documentOnly = kind == MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton })
             element.Visibility = documentOnly;
+        StampButton.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
+        if (StampButton.Visibility != Visibility.Visible && StampMode) ShowStampPanel(false);
         var tableOnly = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton, SaveTableButton })
             element.Visibility = tableOnly;
@@ -536,6 +542,11 @@ public partial class MainWindow : Window
             if (HandleTableKey(e)) e.Handled = true;
             return;
         }
+        if (HandleStampKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         var video = _kind == MediaKind.Video;
         var document = _kind == MediaKind.Document;
         switch (e.Key)
@@ -607,7 +618,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (!ConfirmLeaveTable())
+        if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(Close))
         {
             e.Cancel = true;
             return;

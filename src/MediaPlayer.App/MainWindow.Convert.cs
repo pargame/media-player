@@ -23,6 +23,11 @@ public partial class MainWindow
     private IEnumerable<Control> BuildSaveMenu(string path)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (_stamps.Count > 0 && CanStamp)
+        {
+            yield return Item(_kind == MediaKind.Document ? "도장 찍은 PDF로 저장" : "도장 찍은 그림 저장", () => SaveStamped());
+            yield return new Separator();
+        }
         switch (_kind)
         {
             case MediaKind.Video when _plugins.FindEncoder(extension) is { } encoder:

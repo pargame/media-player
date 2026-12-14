@@ -13,11 +13,21 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
         <Grid x:Name="Stage" Background="{StaticResource StageBrush}"
               MouseLeftButtonDown="OnStageMouseDown" MouseWheel="OnStageWheel" SizeChanged="OnStageSizeChanged">
             <ContentControl x:Name="VideoSlot" Focusable="False" Visibility="Collapsed" />
-            <Image x:Name="ImageView" Visibility="Collapsed" Stretch="Uniform" StretchDirection="DownOnly"
-                   RenderOptions.BitmapScalingMode="HighQuality" />
+            <!-- 쪽(사진) 위에 도장 층을 같은 크기로 겹친다. 도장 위치는 이 층 크기에 대한 비율로 잡는다. -->
+            <Grid x:Name="PageHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Image x:Name="ImageView" Visibility="Collapsed" Stretch="Uniform" StretchDirection="DownOnly"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <Canvas x:Name="StampLayer" ClipToBounds="True" SizeChanged="OnStampLayerSizeChanged"
+                        MouseLeftButtonDown="OnStampLayerMouseDown" />
+            </Grid>
             <DataGrid x:Name="TableView" Style="{StaticResource TableGrid}" Visibility="Collapsed"
                       CellEditEnding="OnTableCellEditEnding" PreviewMouseRightButtonDown="OnTableRightClick"
                       ContextMenuOpening="OnTableMenuOpening">
@@ -51,6 +61,69 @@
                 <TextBlock x:Name="PluginInfo" FontSize="11" Foreground="#5E5E5E" TextAlignment="Center"
                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" />
             </Grid>
+        </Grid>
+
+        <!-- 도장·로고 넣기 패널 -->
+        <Border x:Name="StampPanel" Grid.Column="1" Width="272" Visibility="Collapsed"
+                Background="{StaticResource BarBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1,0,0,0">
+            <DockPanel Margin="16,14,16,16">
+                <Grid DockPanel.Dock="Top">
+                    <TextBlock Text="도장·로고 넣기" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="12" Width="32" Height="32"
+                            HorizontalAlignment="Right" ToolTip="닫기 (Esc)" Click="OnStampCloseClick" />
+                </Grid>
+                <TextBlock DockPanel.Dock="Top" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Text="그림을 누르면 지금 쪽에 놓여요. 끌어서 옮기고 오른쪽 아래 모서리를 끌면 크기가 바뀌어요." />
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                    <Button x:Name="StampSaveButton" Style="{StaticResource AccentButton}" Click="OnStampSaveClick"
+                            HorizontalAlignment="Stretch">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="14"
+                                       Foreground="#000" VerticalAlignment="Center" Margin="0,1,8,0" />
+                            <TextBlock x:Name="StampSaveText" Text="PDF로 저장" Foreground="#000" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel x:Name="StampEditor" DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="Collapsed">
+                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,12" />
+                    <TextBlock Text="고른 도장" FontSize="13" FontWeight="SemiBold" />
+                    <CheckBox x:Name="StampWhiteCheck" Style="{StaticResource PanelCheck}" Margin="0,10,0,0"
+                              Content="흰 바탕 지우기" Click="OnStampOptionChanged"
+                              ToolTip="흰 종이에 찍어 스캔한 도장처럼 바탕이 흰 그림에서 흰색을 투명하게 해요" />
+                    <CheckBox x:Name="StampAllPagesCheck" Style="{StaticResource PanelCheck}" Margin="0,8,0,0"
+                              Content="모든 쪽의 같은 자리에 넣기" Click="OnStampOptionChanged" />
+                    <TextBlock Text="투명도" FontSize="12" Margin="0,12,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <Slider x:Name="StampOpacitySlider" Style="{StaticResource FluentSlider}" Minimum="10" Maximum="100"
+                            Value="100" ValueChanged="OnStampSliderChanged" />
+                    <TextBlock Text="기울기" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                    <Slider x:Name="StampRotationSlider" Style="{StaticResource FluentSlider}" Minimum="-45" Maximum="45"
+                            Value="0" ValueChanged="OnStampSliderChanged" />
+                    <Button Style="{StaticResource SecondaryButton}" Margin="0,12,0,0" HorizontalAlignment="Left"
+                            Content="이 도장 빼기 (Delete)" Click="OnStampDeleteClick" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Top" Margin="0,14,0,0">
+                    <Button Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Click="OnStampAddClick">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                       VerticalAlignment="Center" Margin="0,1,8,0" />
+                            <TextBlock Text="그림 추가" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <ScrollViewer Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <WrapPanel x:Name="StampGallery" />
+                        <TextBlock x:Name="StampEmptyText" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Text="아직 넣어 둔 그림이 없어요. 도장, 서명, 로고 그림을 추가하면 다음에도 바로 쓸 수 있어요." />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
         </Grid>
 
         <Border x:Name="ControlBar" Grid.Row="1" Background="{StaticResource BarBrush}"
@@ -115,6 +188,8 @@
                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                         <Button x:Name="NextPageButton" Style="{StaticResource IconButton}" Content="&#xE76C;"
                                 ToolTip="다음 쪽 (→, 휠)" Click="OnNextPageClick" />
+                        <Button x:Name="StampButton" Style="{StaticResource TextButton}" Content="도장" Width="56"
+                                ToolTip="도장·서명·로고 그림 넣기" Click="OnStampButtonClick" />
                         <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Content="&#xE7A7;"
                                 ToolTip="실행 취소 (Ctrl+Z)" Click="OnUndoClick" />
                         <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Content="&#xE7A6;"
