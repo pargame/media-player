@@ -27,7 +27,7 @@
                                    Foreground="{StaticResource AccentBrush}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="동영상, 사진, PDF를 끌어다 놓으세요" FontSize="22" FontWeight="SemiBold"
+                    <TextBlock Text="동영상, 사진, 문서를 끌어다 놓으세요" FontSize="22" FontWeight="SemiBold"
                                Margin="0,24,0,0" HorizontalAlignment="Center" />
                     <TextBlock Text="파일을 고르거나 창 안으로 바로 끌어다 놓으면 열려요" FontSize="13"
                                Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"

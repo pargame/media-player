@@ -54,6 +54,11 @@ public partial class MainWindow
                 if (document.PageCount > 1)
                     yield return Item($"모든 쪽을 PNG로 저장 · {document.PageCount}쪽",
                         () => SavePages(renderer, path, Enumerable.Range(0, document.PageCount).ToList(), ".png"));
+                if (extension != ".pdf")
+                {
+                    yield return new Separator();
+                    yield return Item("PDF로 저장", () => SaveDocumentAsPdf(renderer, path));
+                }
                 break;
         }
     }
@@ -165,6 +170,35 @@ public partial class MainWindow
                 progress.Report((i + 1.0) / pages.Count);
             }
             return pages.Count == 1 ? $"저장했어요: {Path.GetFileName(last)}" : $"{pages.Count}쪽을 저장했어요: {folder}";
+        }, token));
+    }
+
+    // 쪽마다 사진으로 그려 넣으므로 PDF에서 글자를 고르거나 찾을 수는 없다.
+    private void SaveDocumentAsPdf(IDocumentRenderer renderer, string source)
+    {
+        if (AskSavePath(source, ".pdf", "PDF 문서") is not { } output) return;
+        _ = RunConversionAsync("PDF로 바꾸는 중", "PDF로 바꾸지 못했어요", (progress, token) => Task.Run(() =>
+        {
+            try
+            {
+                using var document = renderer.Open(source);
+                using var writer = new PdfWriter(output);
+                for (var i = 0; i < document.PageCount; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var size = document.GetPageSize(i);
+                    var scale = Math.Min(PageExportScale, PageExportMaxPixels / Math.Max(size.Width, size.Height));
+                    var image = document.RenderPage(i, scale);
+                    writer.AddJpegPage(ImageFiles.EncodeJpeg(image), image.PixelWidth, image.PixelHeight, size);
+                    progress.Report((i + 1.0) / document.PageCount);
+                }
+            }
+            catch
+            {
+                File.Delete(output);
+                throw;
+            }
+            return $"저장했어요: {Path.GetFileName(output)}";
         }, token));
     }
 

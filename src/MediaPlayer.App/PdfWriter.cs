@@ -26,10 +26,11 @@ internal sealed class PdfWriter : IDisposable
         _offsets.Add(0);
     }
 
-    public void AddJpegPage(byte[] jpeg, int pixelWidth, int pixelHeight)
+    /// <param name="pageSize">쪽 크기(DIP). 주지 않으면 그림을 96dpi로 본 크기를 쓴다.</param>
+    public void AddJpegPage(byte[] jpeg, int pixelWidth, int pixelHeight, System.Windows.Size? pageSize = null)
     {
-        var width = pixelWidth * 72.0 / 96;
-        var height = pixelHeight * 72.0 / 96;
+        var width = (pageSize?.Width ?? pixelWidth) * 72.0 / 96;
+        var height = (pageSize?.Height ?? pixelHeight) * 72.0 / 96;
         var imageId = _offsets.Count;
         var contentId = imageId + 1;
         var pageId = imageId + 2;
