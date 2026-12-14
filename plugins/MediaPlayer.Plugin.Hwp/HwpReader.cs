@@ -5,8 +5,8 @@ using System.Windows;
 namespace MediaPlayer.Plugin.Hwp;
 
 /// <summary>
-/// HWP 5.0 바이너리 문서를 공통 모델로 읽는다. 글자·문단 모양, 표, 그림, 글상자의 글만 읽고
-/// 머리말·꼬리말·각주·수식·도형 모양은 건너뛴다.
+/// HWP 5.0 바이너리 문서를 공통 모델로 읽는다. 글자·문단 모양, 문단 번호·글머리표, 표, 그림, 글상자의 글,
+/// 머리말·꼬리말, 쪽 번호, 각주·미주를 읽고 수식·도형 모양은 건너뛴다.
 /// </summary>
 internal sealed class HwpReader
 {
@@ -17,6 +17,17 @@ internal sealed class HwpReader
     private readonly List<ParaStyle> _paraStyles = [];
     private readonly List<BorderFill> _borderFills = [];
     private readonly List<(string Stream, bool? Compressed)> _binData = [];
+    private readonly List<NumberingDef> _numberings = [];
+    private readonly List<string> _bullets = [];
+    private readonly Numberer _numberer = new();
+    private readonly List<DocBlock> _endnotes = [];
+    private DocSection _section = new(PageSetup.Default);
+    private NumberingDef? _outline;
+    private int _footnoteCount;
+    private int _endnoteCount;
+
+    // 각주·미주 본문을 읽는 동안의 번호. 그 안의 자동 번호가 이 번호로 바뀐다.
+    private int? _noteNumber;
 
     // 문단 글자 속 확장 컨트롤(8글자 차지, CTRL_HEADER와 짝)과 인라인 컨트롤(8글자 차지, 짝 없음).
     private static readonly HashSet<int> ExtendedControls = [1, 2, 3, 11, 12, 14, 15, 16, 17, 18, 21, 22, 23];
@@ -77,6 +88,13 @@ internal sealed class HwpReader
                 case Tags.ParaShape:
                     _paraStyles.Add(ReadParaShape(r));
                     break;
+                case Tags.Numbering:
+                    _numberings.Add(ReadNumbering(r));
+                    break;
+                case Tags.Bullet:
+                    // 문단 머리 정보(12바이트) 다음이 글머리표 글자다.
+                    _bullets.Add(Numberer.Bullet(r.Data.Length >= 14 ? (char)r.U16(12) : '\0'));
+                    break;
             }
         }
     }
@@ -106,6 +124,34 @@ internal sealed class HwpReader
             Strike: ((props >> 18) & 7) != 0,
             Color: ToArgb(r.U32(52)),
             Script: (props & (1 << 15)) != 0 ? 1 : (props & (1 << 16)) != 0 ? -1 : 0);
+    }
+
+    /// <summary>수준 7개마다 문단 머리 정보(속성 4, 너비 보정 2, 본문과의 거리 2, 글자 모양 4)와 형식 문자열, 그 뒤에 시작 번호들.</summary>
+    private static NumberingDef ReadNumbering(HwpRecord r)
+    {
+        var formats = new string[7];
+        var shapes = new int[7];
+        var starts = Enumerable.Repeat(1, 7).ToArray();
+        var offset = 0;
+        for (var level = 0; level < 7; level++)
+        {
+            if (offset + 14 > r.Data.Length)
+            {
+                formats[level] = $"^{level + 1}.";
+                continue;
+            }
+            shapes[level] = (int)((r.U32(offset) >> 5) & 0xF);
+            offset += 12;
+            int length = r.U16(offset);
+            offset += 2;
+            length = Math.Min(length, (r.Data.Length - offset) / 2);
+            formats[level] = Encoding.Unicode.GetString(r.Data, offset, length * 2);
+            offset += length * 2;
+        }
+        offset += 2; // 예전 판의 공통 시작 번호
+        for (var level = 0; level < 7 && offset + 4 <= r.Data.Length; level++, offset += 4)
+            if (r.U32(offset) is var start and > 0 and < 10000) starts[level] = (int)start;
+        return new NumberingDef(formats, shapes, starts);
     }
 
     private string Face(int lang, int index) => index < _faces[lang].Count ? _faces[lang][index] : "";
@@ -140,9 +186,12 @@ internal sealed class HwpReader
             0 => (LineSpacingKind.Percent, value <= 0 ? 160 : value),
             _ => (LineSpacingKind.Percent, 160.0),
         };
+        // 속성 23~24비트가 문단 머리 종류, 25~27비트가 수준, 30바이트째가 번호·글머리표 ID(1부터)다.
+        var head = (HeadKind)((props >> 23) & 3);
         return new ParaStyle(align,
             Units.FromHwp(r.I32(4) / 2.0), Units.FromHwp(r.I32(8) / 2.0), Units.FromHwp(r.I32(12) / 2.0),
-            Units.FromHwp(r.I32(16) / 2.0), Units.FromHwp(r.I32(20) / 2.0), lineKind, lineValue);
+            Units.FromHwp(r.I32(16) / 2.0), Units.FromHwp(r.I32(20) / 2.0), lineKind, lineValue,
+            head, r.U16(30), (int)((props >> 25) & 7));
     }
 
     private static BorderFill ReadBorderFill(HwpRecord r)
@@ -177,11 +226,15 @@ internal sealed class HwpReader
         {
             var records = RecordReader.Read(Stream($"BodyText/Section{i}"));
             var section = new DocSection(PageSetup.Default);
+            if (sections.Count > 0) section.Areas = [.. sections[^1].Areas];
+            _section = section;
             var index = 0;
             var level = records.Count > 0 ? records[0].Level : 0;
             section.Blocks.AddRange(ReadParagraphs(records, ref index, level, int.MaxValue, section));
+            if (section.Footnotes.Count > 0) section.Blocks.AddRange([new DocRule(), .. section.Footnotes]);
             sections.Add(section);
         }
+        if (_endnotes.Count > 0 && sections.Count > 0) sections[^1].Blocks.AddRange([new DocRule(), .. _endnotes]);
         return sections;
     }
 
@@ -295,7 +348,7 @@ internal sealed class HwpReader
                         {
                             var (cs, ce) = controls[controlIndex++];
                             Flush();
-                            foreach (var item in ReadControl(records, cs, ce, section))
+                            foreach (var item in ReadControl(records, cs, ce, section, Current()))
                             {
                                 if (item is DocInline inline) paragraph.Inlines.Add(inline);
                                 else if (item is DocBlock block)
@@ -315,8 +368,33 @@ internal sealed class HwpReader
         // 빈 문단도 한 줄을 차지하므로, 글자 모양을 알 수 있게 빈 글자를 넣어 둔다.
         if (paragraph.Inlines.Count == 0 && blocks.Count == 0) paragraph.Inlines.Add(new DocText("", Current()));
         if (paragraph.Inlines.Count > 0) blocks.Add(paragraph);
-        if (blocks.Count > 0 && blocks[0] is DocParagraph first && (header.U8(11) & 4) != 0) first.PageBreakBefore = true;
+        if (blocks.Count > 0 && blocks[0] is DocParagraph first)
+        {
+            if ((header.U8(11) & 4) != 0) first.PageBreakBefore = true;
+            // 구역 정의(개요 번호)가 첫 문단 안에 있으므로 번호는 문단을 다 읽은 뒤에 센다.
+            if (HeadText(style) is { } headText)
+            {
+                var headStyle = first.Inlines.OfType<DocText>().FirstOrDefault()?.Style ?? Current();
+                first.Inlines.Insert(0, new DocText(headText + " ", headStyle));
+            }
+        }
         return blocks;
+    }
+
+    /// <summary>문단 머리(개요 번호, 문단 번호, 글머리표) 글자. 번호는 읽는 순서대로 센다.</summary>
+    private string? HeadText(ParaStyle style)
+    {
+        switch (style.Head)
+        {
+            case HeadKind.Outline when _outline is not null:
+                return _numberer.Next(_outline, style.HeadLevel);
+            case HeadKind.Number when style.HeadId >= 1 && style.HeadId <= _numberings.Count:
+                return _numberer.Next(_numberings[style.HeadId - 1], style.HeadLevel);
+            case HeadKind.Bullet when style.HeadId >= 1 && style.HeadId <= _bullets.Count:
+                return _bullets[style.HeadId - 1];
+            default:
+                return null;
+        }
     }
 
     private static string ControlId(HwpRecord r)
@@ -325,8 +403,11 @@ internal sealed class HwpReader
         return new string([(char)(id >> 24), (char)((id >> 16) & 0xFF), (char)((id >> 8) & 0xFF), (char)(id & 0xFF)]);
     }
 
-    /// <summary>컨트롤 하나를 읽어 글 속에 들어갈 그림이나 문단 사이에 들어갈 표·글상자로 돌려준다.</summary>
-    private IEnumerable<object> ReadControl(List<HwpRecord> records, int start, int end, DocSection? section)
+    /// <summary>
+    /// 컨트롤 하나를 읽어 글 속에 들어갈 그림·글자나 문단 사이에 들어갈 표·글상자로 돌려준다.
+    /// 머리말·꼬리말·쪽 번호·각주는 지금 구역에 모아 둔다. style은 컨트롤 자리의 글자 모양이다.
+    /// </summary>
+    private IEnumerable<object> ReadControl(List<HwpRecord> records, int start, int end, DocSection? section, CharStyle style)
     {
         var header = records[start];
         switch (ControlId(header))
@@ -337,7 +418,60 @@ internal sealed class HwpReader
                     for (var i = start + 1; i < end; i++)
                         if (records[i].Tag == Tags.PageDef) section.Page = ReadPageDef(records[i]);
                 }
+                // 18바이트째가 개요 번호로 쓸 번호 정의 ID(1부터)다.
+                if (header.U16(18) is var outline and >= 1 && outline <= _numberings.Count) _outline = _numberings[outline - 1];
                 break;
+            case "head" or "foot":
+            {
+                // 속성 0~1비트: 0 양쪽, 1 짝수 쪽, 2 홀수 쪽.
+                var parity = (header.U32(4) & 3) switch { 1 => PageParity.Even, 2 => PageParity.Odd, _ => PageParity.Both };
+                var area = new DocArea(ControlId(header) == "head", parity);
+                area.Blocks.AddRange(ReadList(records, start, end));
+                _section.Areas.RemoveAll(a => a.IsHeader == area.IsHeader && a.Parity == parity);
+                _section.Areas.Add(area);
+                break;
+            }
+            case "pgnp":
+            {
+                // 속성 0~7비트 번호 모양, 8~11비트 위치. 그 뒤로 사용자 기호, 앞 장식, 뒤 장식, 줄표 글자.
+                var props = header.U32(4);
+                var side = header.Data.Length >= 16 && header.U16(14) is var dash and > 0 ? ((char)dash).ToString() : "";
+                var position = (int)((props >> 8) & 0xF);
+                _section.PageNumber = new PageNumberSetup(
+                    position <= (int)PageNumberPosition.InsideBottom ? (PageNumberPosition)position : PageNumberPosition.BottomCenter,
+                    (int)(props & 0xFF), side);
+                break;
+            }
+            case "atno":
+            {
+                // 속성 0~3비트: 0 쪽, 1 각주, 2 미주. 4~11비트 번호 모양. 번호(2), 사용자 기호, 앞 장식, 뒤 장식이 뒤따른다.
+                var props = header.U32(4);
+                var shape = (int)((props >> 4) & 0xFF);
+                if ((props & 0xF) == 0)
+                {
+                    yield return new DocPageNumber(style, shape);
+                    break;
+                }
+                if ((props & 0xF) is 1 or 2 && _noteNumber is { } note)
+                {
+                    yield return new DocText(Decoration(header, 12) + Numberer.Format(note, shape) + Decoration(header, 14), style);
+                }
+                break;
+            }
+            case "fn  " or "en  ":
+            {
+                var endnote = ControlId(header) == "en  ";
+                var number = endnote ? ++_endnoteCount : ++_footnoteCount;
+                var outer = _noteNumber;
+                _noteNumber = number;
+                var blocks = ReadList(records, start, end);
+                _noteNumber = outer;
+                (endnote ? _endnotes : _section.Footnotes).AddRange(blocks);
+                // 번호(4) 다음에 앞 장식, 뒤 장식, 번호 모양이 온다.
+                var mark = Decoration(header, 8) + Numberer.Format(number, header.Data.Length >= 14 ? header.U16(12) : 0) + Decoration(header, 10);
+                yield return new DocText(mark, style with { Script = 1 });
+                break;
+            }
             case "cold":
                 // 속성 2~9비트가 단 수, 그 다음 두 바이트가 단 사이 간격이다.
                 if (section is { Columns: 0 })
@@ -355,6 +489,23 @@ internal sealed class HwpReader
         }
     }
 
+    private static string Decoration(HwpRecord r, int offset) =>
+        r.Data.Length >= offset + 2 && r.U16(offset) is var c and > 0 ? ((char)c).ToString() : "";
+
+    /// <summary>컨트롤 바로 아래의 문단 목록(LIST_HEADER와 그 뒤 문단들)을 읽는다.</summary>
+    private List<DocBlock> ReadList(List<HwpRecord> records, int start, int end)
+    {
+        var level = records[start].Level + 1;
+        for (var i = start + 1; i < end; i++)
+        {
+            if (records[i].Level != level || records[i].Tag != Tags.ListHeader) continue;
+            var count = records[i].I16(0);
+            i++;
+            return ReadParagraphs(records, ref i, level, count, null);
+        }
+        return [];
+    }
+
     private static PageSetup ReadPageDef(HwpRecord r)
     {
         double width = Units.FromHwp(r.U32(0)), height = Units.FromHwp(r.U32(4));
@@ -362,7 +513,7 @@ internal sealed class HwpReader
         double left = Units.FromHwp(r.U32(8)), right = Units.FromHwp(r.U32(12));
         double top = Units.FromHwp(r.U32(16)), bottom = Units.FromHwp(r.U32(20));
         double headerSpace = Units.FromHwp(r.U32(24)), footerSpace = Units.FromHwp(r.U32(28)), gutter = Units.FromHwp(r.U32(32));
-        return new PageSetup(width, height, new Thickness(left + gutter, top + headerSpace, right, bottom + footerSpace));
+        return new PageSetup(width, height, new Thickness(left + gutter, top + headerSpace, right, bottom + footerSpace), top, bottom);
     }
 
     private DocTable ReadTable(List<HwpRecord> records, int start, int end)

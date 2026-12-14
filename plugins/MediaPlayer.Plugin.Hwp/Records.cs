@@ -21,6 +21,8 @@ internal static class Tags
     public const int FaceName = Begin + 3;
     public const int BorderFill = Begin + 4;
     public const int CharShape = Begin + 5;
+    public const int Numbering = Begin + 7;
+    public const int Bullet = Begin + 8;
     public const int ParaShape = Begin + 9;
     public const int IdMappings = Begin + 1;
 

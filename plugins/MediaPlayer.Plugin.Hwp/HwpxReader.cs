@@ -9,6 +9,7 @@ namespace MediaPlayer.Plugin.Hwp;
 
 /// <summary>
 /// HWPX(OWPML, XML을 묶은 zip) 문서를 공통 모델로 읽는다. 이름공간은 판마다 달라서 요소의 로컬 이름만 본다.
+/// 읽는 범위는 HWP 리더와 같다.
 /// </summary>
 internal sealed class HwpxReader
 {
@@ -18,6 +19,15 @@ internal sealed class HwpxReader
     private readonly Dictionary<string, ParaStyle> _paraStyles = [];
     private readonly Dictionary<string, BorderFill> _borderFills = [];
     private readonly Dictionary<string, string> _binItems = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, NumberingDef> _numberings = [];
+    private readonly Dictionary<string, string> _bullets = [];
+    private readonly Numberer _numberer = new();
+    private readonly List<DocBlock> _endnotes = [];
+    private DocSection _section = new(PageSetup.Default);
+    private NumberingDef? _outline;
+    private int _footnoteCount;
+    private int _endnoteCount;
+    private int? _noteNumber;
 
     private HwpxReader(ZipArchive zip) => _zip = zip;
 
@@ -61,6 +71,27 @@ internal sealed class HwpxReader
             _charStyles[Attr(charPr, "id") ?? ""] = ReadCharPr(charPr);
         foreach (var paraPr in Elements(header.Root!, "paraPr"))
             _paraStyles[Attr(paraPr, "id") ?? ""] = ReadParaPr(paraPr);
+        foreach (var numbering in Elements(header.Root!, "numbering"))
+            _numberings[Attr(numbering, "id") ?? ""] = ReadNumbering(numbering);
+        foreach (var bullet in Elements(header.Root!, "bullet"))
+            _bullets[Attr(bullet, "id") ?? ""] = Numberer.Bullet(Attr(bullet, "char") is { Length: > 0 } c ? c[0] : '\0');
+    }
+
+    /// <summary>paraHead의 level은 1부터 센다. 글자 내용이 "^1." 같은 형식 문자열이다.</summary>
+    private static NumberingDef ReadNumbering(XElement e)
+    {
+        var formats = Enumerable.Range(1, 7).Select(i => $"^{i}.").ToArray();
+        var shapes = new int[7];
+        var starts = Enumerable.Repeat(1, 7).ToArray();
+        foreach (var head in e.Elements().Where(x => x.Name.LocalName == "paraHead"))
+        {
+            var level = Int(head, "level") - 1;
+            if (level is < 0 or >= 7) continue;
+            formats[level] = head.Value;
+            shapes[level] = Numberer.ShapeFromName(Attr(head, "numFormat"));
+            starts[level] = Math.Max(1, Int(head, "start", 1));
+        }
+        return new NumberingDef(formats, shapes, starts);
     }
 
     private CharStyle ReadCharPr(XElement e)
@@ -104,7 +135,16 @@ internal sealed class HwpxReader
             "PERCENT" or null => (LineSpacingKind.Percent, (double)value),
             _ => (LineSpacingKind.Percent, 160.0),
         };
-        return new ParaStyle(align, Margin("left"), Margin("right"), Margin("intent"), Margin("prev"), Margin("next"), kind, lineValue);
+        var heading = Child(e, "heading");
+        var head = Attr(heading, "type") switch
+        {
+            "OUTLINE" => HeadKind.Outline,
+            "NUMBER" => HeadKind.Number,
+            "BULLET" => HeadKind.Bullet,
+            _ => HeadKind.None,
+        };
+        return new ParaStyle(align, Margin("left"), Margin("right"), Margin("intent"), Margin("prev"), Margin("next"), kind, lineValue,
+            head, Int(heading, "idRef"), Int(heading, "level"));
     }
 
     private static BorderFill ReadBorderFill(XElement e)
@@ -131,10 +171,14 @@ internal sealed class HwpxReader
         {
             if (Load(name)?.Root is not { } root) continue;
             var section = new DocSection(PageSetup.Default);
+            if (sections.Count > 0) section.Areas = [.. sections[^1].Areas];
+            _section = section;
             foreach (var p in root.Elements().Where(x => x.Name.LocalName == "p"))
                 section.Blocks.AddRange(ReadParagraph(p, section));
+            if (section.Footnotes.Count > 0) section.Blocks.AddRange([new DocRule(), .. section.Footnotes]);
             sections.Add(section);
         }
+        if (_endnotes.Count > 0 && sections.Count > 0) sections[^1].Blocks.AddRange([new DocRule(), .. _endnotes]);
         return sections;
     }
 
@@ -144,6 +188,7 @@ internal sealed class HwpxReader
     private IEnumerable<DocBlock> ReadParagraph(XElement p, DocSection? section)
     {
         var style = _paraStyles.GetValueOrDefault(Attr(p, "paraPrIDRef") ?? "", ParaStyle.Default);
+        // 개요 번호를 정하는 secPr이 첫 문단 안에 있으므로, 번호는 문단을 다 읽은 뒤에 센다.
         var blocks = new List<DocBlock>();
         var paragraph = new DocParagraph(style) { PageBreakBefore = Attr(p, "pageBreak") == "1" };
         var lastStyle = CharStyle.Default;
@@ -165,16 +210,15 @@ internal sealed class HwpxReader
                     case "secPr":
                         if (section is null) break;
                         if (Child(item, "pagePr") is { } pagePr) section.Page = ReadPage(pagePr);
+                        if (_numberings.TryGetValue(Attr(item, "outlineShapeIDRef") ?? "", out var outline)) _outline = outline;
                         // 쪽 배경은 양쪽(BOTH) 설정을 쓴다.
                         var pageFill = item.Elements().FirstOrDefault(x => x.Name.LocalName == "pageBorderFill" && Attr(x, "type") is "BOTH" or null);
                         if (pageFill is not null && _borderFills.TryGetValue(Attr(pageFill, "borderFillIDRef") ?? "", out var background) &&
                             (background.Fill is not null || background.Image is not null))
                             section.Background = background;
                         break;
-                    case "ctrl" when section is { Columns: 0 } && Child(item, "colPr") is { } colPr:
-                        section.Columns = Math.Max(1, Int(colPr, "colCount", 1));
-                        section.ColumnGap = Units.FromHwp(Attr(colPr, "sameGap") is { } gap && gap != "0"
-                            ? Int(colPr, "sameGap") : Int(Child(colPr, "colSz"), "gap"));
+                    case "ctrl":
+                        foreach (var inline in ReadControl(item, section, charStyle)) paragraph.Inlines.Add(inline);
                         break;
                     case "t":
                         ReadText(item, charStyle, paragraph);
@@ -200,8 +244,78 @@ internal sealed class HwpxReader
         }
         if (paragraph.Inlines.Count == 0 && blocks.Count == 0) paragraph.Inlines.Add(new DocText("", lastStyle));
         if (paragraph.Inlines.Count > 0) blocks.Add(paragraph);
-        if (blocks.Count > 0 && blocks[0] is DocParagraph first && Attr(p, "pageBreak") == "1") first.PageBreakBefore = true;
+        if (blocks.Count > 0 && blocks[0] is DocParagraph first)
+        {
+            if (Attr(p, "pageBreak") == "1") first.PageBreakBefore = true;
+            if (HeadText(style) is { } headText)
+                first.Inlines.Insert(0, new DocText(headText + " ", first.Inlines.OfType<DocText>().FirstOrDefault()?.Style ?? lastStyle));
+        }
         return blocks;
+    }
+
+    private string? HeadText(ParaStyle style)
+    {
+        var id = style.HeadId.ToString(CultureInfo.InvariantCulture);
+        return style.Head switch
+        {
+            HeadKind.Outline when _outline is not null => _numberer.Next(_outline, style.HeadLevel),
+            HeadKind.Number when _numberings.TryGetValue(id, out var numbering) => _numberer.Next(numbering, style.HeadLevel),
+            HeadKind.Bullet when _bullets.TryGetValue(id, out var bullet) => bullet,
+            _ => null,
+        };
+    }
+
+    /// <summary>ctrl 요소 안의 단 설정, 머리말·꼬리말, 쪽 번호, 각주·미주, 자동 번호를 읽는다.</summary>
+    private IEnumerable<DocInline> ReadControl(XElement ctrl, DocSection? section, CharStyle style)
+    {
+        foreach (var item in ctrl.Elements())
+        {
+            switch (item.Name.LocalName)
+            {
+                case "colPr" when section is { Columns: 0 }:
+                    section.Columns = Math.Max(1, Int(item, "colCount", 1));
+                    section.ColumnGap = Units.FromHwp(Attr(item, "sameGap") is { } gap && gap != "0"
+                        ? Int(item, "sameGap") : Int(Child(item, "colSz"), "gap"));
+                    break;
+                case "header" or "footer":
+                {
+                    var parity = Attr(item, "applyPageType") switch { "EVEN" => PageParity.Even, "ODD" => PageParity.Odd, _ => PageParity.Both };
+                    var area = new DocArea(item.Name.LocalName == "header", parity);
+                    area.Blocks.AddRange(ReadParagraphs(Child(item, "subList")));
+                    _section.Areas.RemoveAll(a => a.IsHeader == area.IsHeader && a.Parity == parity);
+                    _section.Areas.Add(area);
+                    break;
+                }
+                case "pageNum":
+                {
+                    var position = Enum.TryParse<PageNumberPosition>((Attr(item, "pos") ?? "").Replace("_", ""), true, out var p) ? p : PageNumberPosition.BottomCenter;
+                    _section.PageNumber = new PageNumberSetup(position, Numberer.ShapeFromName(Attr(item, "formatType")),
+                        Attr(item, "sideChar") is { Length: > 0 } side && side != "\0" ? side : "");
+                    break;
+                }
+                case "autoNum":
+                {
+                    var format = Child(item, "autoNumFormat");
+                    var shape = Numberer.ShapeFromName(Attr(format, "type"));
+                    if (Attr(item, "numType") == "PAGE") yield return new DocPageNumber(style, shape);
+                    else if (Attr(item, "numType") is "FOOTNOTE" or "ENDNOTE" && _noteNumber is { } note)
+                        yield return new DocText((Attr(format, "prefixChar") ?? "") + Numberer.Format(note, shape) + (Attr(format, "suffixChar") ?? ""), style);
+                    break;
+                }
+                case "footNote" or "endNote":
+                {
+                    var endnote = item.Name.LocalName == "endNote";
+                    var number = endnote ? ++_endnoteCount : ++_footnoteCount;
+                    var outer = _noteNumber;
+                    _noteNumber = number;
+                    var blocks = ReadParagraphs(Child(item, "subList"));
+                    _noteNumber = outer;
+                    (endnote ? _endnotes : _section.Footnotes).AddRange(blocks);
+                    yield return new DocText($"{number})", style with { Script = 1 });
+                    break;
+                }
+            }
+        }
     }
 
     private static void ReadText(XElement t, CharStyle style, DocParagraph paragraph)
@@ -249,7 +363,8 @@ internal sealed class HwpxReader
         if (Attr(pagePr, "landscape") == "NARROWLY") (width, height) = (height, width);
         var m = Child(pagePr, "margin");
         double M(string name) => Units.FromHwp(m is null ? 0 : Int(m, name));
-        return new PageSetup(width, height, new Thickness(M("left") + M("gutter"), M("top") + M("header"), M("right"), M("bottom") + M("footer")));
+        return new PageSetup(width, height, new Thickness(M("left") + M("gutter"), M("top") + M("header"), M("right"), M("bottom") + M("footer")),
+            M("top"), M("bottom"));
     }
 
     private DocTable ReadTable(XElement tbl)

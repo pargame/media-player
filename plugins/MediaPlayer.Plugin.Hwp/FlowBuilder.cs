@@ -50,8 +50,53 @@ internal static class FlowBuilder
         return document;
     }
 
+    // 머리말·꼬리말을 그리는 동안의 쪽 번호. 문서마다 스레드가 따로 있으므로 스레드별로 둔다.
+    [ThreadStatic] private static int _pageNumber;
+
+    /// <summary>머리말·꼬리말 한 칸. 본문과 같은 좌우 여백에, 높이는 머리말·꼬리말 영역만큼이다.</summary>
+    public static FlowDocument BuildArea(DocArea area, PageSetup page, double height, int pageNumber)
+    {
+        _pageNumber = pageNumber;
+        try
+        {
+            var document = new FlowDocument
+            {
+                PageWidth = page.Width,
+                PageHeight = height,
+                PagePadding = new Thickness(page.Padding.Left, 0, page.Padding.Right, 0),
+                ColumnWidth = double.MaxValue,
+                Background = Brushes.Transparent,
+                Foreground = Brushes.Black,
+                FontFamily = new FontFamily(SansFallback),
+                FontSize = CharStyle.Default.Size,
+                IsHyphenationEnabled = false,
+            };
+            var width = Math.Max(50, page.Width - page.Padding.Left - page.Padding.Right);
+            foreach (var block in area.Blocks) document.Blocks.Add(ToBlock(block, width));
+            return document;
+        }
+        finally
+        {
+            _pageNumber = 0;
+        }
+    }
+
+    /// <summary>쪽 번호 넣기로 찍는 번호 글자.</summary>
+    public static FormattedText PageNumberText(string text, double pixelsPerDip) =>
+        new(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily(SansFallback), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal),
+            CharStyle.Default.Size, Brushes.Black, pixelsPerDip);
+
     private static Block ToBlock(DocBlock block, double width) => block switch
     {
+        DocRule => new Paragraph
+        {
+            Margin = new Thickness(0, 12, width * 2 / 3, 4),
+            BorderBrush = Brushes.Black,
+            BorderThickness = new Thickness(0, 0.75, 0, 0),
+            FontSize = 1,
+            LineHeight = 1,
+        },
         DocParagraph paragraph => ToParagraph(paragraph, width),
         DocTable table => ToTable(table, width),
         DocBox box => ToBox(box, width),
@@ -101,6 +146,9 @@ internal static class FlowBuilder
                     break;
                 case DocLineBreak:
                     paragraph.Inlines.Add(new LineBreak());
+                    break;
+                case DocPageNumber number:
+                    if (_pageNumber > 0) paragraph.Inlines.Add(ToRun(new DocText(Numberer.Format(_pageNumber, number.Shape), number.Style)));
                     break;
                 case DocImage image:
                     paragraph.Inlines.Add(new InlineUIContainer(ToImage(image, width)) { BaselineAlignment = BaselineAlignment.Bottom });

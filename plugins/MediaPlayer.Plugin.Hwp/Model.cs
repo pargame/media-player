@@ -4,7 +4,10 @@ namespace MediaPlayer.Plugin.Hwp;
 
 // HWP와 HWPX를 읽어 담는 공통 모델. 길이 단위는 모두 WPF와 같은 1/96인치다.
 
-internal sealed record PageSetup(double Width, double Height, Thickness Padding)
+/// <summary>
+/// Padding은 본문 여백(머리말·꼬리말 높이 포함)이고, HeaderTop·FooterBottom은 종이 끝에서 머리말 위·꼬리말 아래까지 거리다.
+/// </summary>
+internal sealed record PageSetup(double Width, double Height, Thickness Padding, double HeaderTop = 0, double FooterBottom = 0)
 {
     /// <summary>A4, 한글 기본 여백.</summary>
     public static readonly PageSetup Default = new(794, 1123, new Thickness(113, 113, 113, 113));
@@ -21,7 +24,27 @@ internal sealed class DocSection(PageSetup page)
     public int Columns { get; set; }
     public double ColumnGap { get; set; }
     public List<DocBlock> Blocks { get; } = [];
+
+    /// <summary>머리말·꼬리말. 구역에 없으면 앞 구역 것을 이어 쓴다.</summary>
+    public List<DocArea> Areas { get; set; } = [];
+
+    public PageNumberSetup? PageNumber { get; set; }
+
+    /// <summary>각주는 쪽 아래 대신 구역 끝에 모아 둔다.</summary>
+    public List<DocBlock> Footnotes { get; } = [];
 }
+
+internal enum PageParity { Both, Even, Odd }
+
+internal sealed class DocArea(bool isHeader, PageParity parity)
+{
+    public bool IsHeader { get; } = isHeader;
+    public PageParity Parity { get; } = parity;
+    public List<DocBlock> Blocks { get; } = [];
+}
+
+/// <summary>각주 앞에 긋는 짧은 가로줄.</summary>
+internal sealed class DocRule : DocBlock;
 
 internal abstract class DocBlock;
 
@@ -31,7 +54,8 @@ internal enum LineSpacingKind { Percent, Fixed, Minimum }
 
 internal sealed record ParaStyle(
     TextAlign Align, double Left, double Right, double Indent, double Before, double After,
-    LineSpacingKind LineKind, double LineValue)
+    LineSpacingKind LineKind, double LineValue,
+    HeadKind Head = HeadKind.None, int HeadId = 0, int HeadLevel = 0)
 {
     public static readonly ParaStyle Default = new(TextAlign.Justify, 0, 0, 0, 0, 0, LineSpacingKind.Percent, 160);
 }
@@ -59,6 +83,13 @@ internal sealed class DocText(string text, CharStyle style) : DocInline
 }
 
 internal sealed class DocLineBreak : DocInline;
+
+/// <summary>머리말·꼬리말 속 쪽 번호. 쪽을 그릴 때 그 쪽 번호로 바뀐다.</summary>
+internal sealed class DocPageNumber(CharStyle style, int shape) : DocInline
+{
+    public CharStyle Style { get; } = style;
+    public int Shape { get; } = shape;
+}
 
 internal sealed class DocImage(byte[]? data, double width, double height) : DocInline
 {
