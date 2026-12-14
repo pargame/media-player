@@ -18,7 +18,7 @@ if ($Source) {
 else {
     $root = Split-Path $PSScriptRoot -Parent
     $project = Join-Path $root 'src\MediaPlayer.App\MediaPlayer.App.csproj'
-    $appName = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.AssemblyName | Where-Object { $_ } | Select-Object -First 1
+    $appName = ([xml](Get-Content $project -Raw -Encoding UTF8)).Project.PropertyGroup.AssemblyName | Where-Object { $_ } | Select-Object -First 1
 }
 if (-not $Destination) { $Destination = Join-Path $env:LOCALAPPDATA "Programs\$appName" }
 $exe = Join-Path $Destination "$appName.exe"
