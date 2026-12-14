@@ -5,11 +5,11 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace MediaPlayer.Plugin.Hwp;
+namespace MediaPlayer.Plugin.Documents;
 
 /// <summary>
 /// 공통 모델을 WPF FlowDocument로 옮긴다. 쪽 나누기와 줄 바꿈은 WPF가 하므로
-/// 한글 프로그램과 쪽 경계·줄 바꿈 위치가 다를 수 있다. UI 스레드(STA)에서만 불러야 한다.
+/// 원래 프로그램(한글, Word)과 쪽 경계·줄 바꿈 위치가 다를 수 있다. UI 스레드(STA)에서만 불러야 한다.
 /// </summary>
 internal static class FlowBuilder
 {
@@ -89,11 +89,11 @@ internal static class FlowBuilder
 
     private static Block ToBlock(DocBlock block, double width) => block switch
     {
-        DocRule => new Paragraph
+        DocRule rule => new Paragraph
         {
-            Margin = new Thickness(0, 12, width * 2 / 3, 4),
-            BorderBrush = Brushes.Black,
-            BorderThickness = new Thickness(0, 0.75, 0, 0),
+            Margin = rule.Full ? new Thickness(0, 8, 0, 8) : new Thickness(0, 12, width * 2 / 3, 4),
+            BorderBrush = rule.Full ? Brushes.LightGray : Brushes.Black,
+            BorderThickness = new Thickness(0, rule.Full ? 1 : 0.75, 0, 0),
             FontSize = 1,
             LineHeight = 1,
         },
@@ -171,6 +171,7 @@ internal static class FlowBuilder
             Foreground = Brush(style.Color),
         };
         if (style.Bold) run.FontWeight = FontWeights.Bold;
+        if (style.Background is { } background) run.Background = Brush(background);
         if (style.Italic) run.FontStyle = FontStyles.Italic;
         if (style.Underline || style.Strike)
         {
@@ -327,10 +328,17 @@ internal static class FlowBuilder
         {
             BorderBrush = Brushes.Gray,
             BorderThickness = new Thickness(0.75),
-            Padding = new Thickness(6, 4, 6, 4),
+            Padding = box.Padding,
             Margin = new Thickness(0, 4, 0, 4),
         };
-        foreach (var block in box.Blocks) section.Blocks.Add(ToBlock(block, width - 12));
+        if (box.Border is { } border)
+        {
+            var lines = new[] { border.Left, border.Top, border.Right, border.Bottom };
+            section.BorderBrush = Brush(lines.FirstOrDefault(l => l.Width > 0)?.Color ?? 0xFF000000);
+            section.BorderThickness = new Thickness(border.Left.Width, border.Top.Width, border.Right.Width, border.Bottom.Width);
+            if (border.Fill is { } fill) section.Background = Brush(fill);
+        }
+        foreach (var block in box.Blocks) section.Blocks.Add(ToBlock(block, width - box.Padding.Left - box.Padding.Right));
         return section;
     }
 

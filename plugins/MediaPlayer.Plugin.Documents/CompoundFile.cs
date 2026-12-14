@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO;
 using System.Text;
 
-namespace MediaPlayer.Plugin.Hwp;
+namespace MediaPlayer.Plugin.Documents;
 
 /// <summary>
 /// HWP 5.0이 담겨 있는 MS 복합 파일(Compound File Binary) 읽기 전용 구현.

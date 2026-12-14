@@ -1,4 +1,4 @@
-namespace MediaPlayer.Plugin.Hwp;
+namespace MediaPlayer.Plugin.Documents;
 
 /// <summary>문단 머리: 없음, 개요 번호, 문단 번호, 글머리표.</summary>
 internal enum HeadKind { None, Outline, Number, Bullet }

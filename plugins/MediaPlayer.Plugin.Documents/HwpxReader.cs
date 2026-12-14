@@ -5,7 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Xml.Linq;
 
-namespace MediaPlayer.Plugin.Hwp;
+namespace MediaPlayer.Plugin.Documents;
 
 /// <summary>
 /// HWPX(OWPML, XML을 묶은 zip) 문서를 공통 모델로 읽는다. 이름공간은 판마다 달라서 요소의 로컬 이름만 본다.

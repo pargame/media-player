@@ -2,7 +2,7 @@ using System.IO;
 using System.Text;
 using System.Windows;
 
-namespace MediaPlayer.Plugin.Hwp;
+namespace MediaPlayer.Plugin.Documents;
 
 /// <summary>
 /// HWP 5.0 바이너리 문서를 공통 모델로 읽는다. 글자·문단 모양, 문단 번호·글머리표, 표, 그림, 글상자의 글,

@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
 
-namespace MediaPlayer.Plugin.Hwp;
+namespace MediaPlayer.Plugin.Documents;
 
 /// <summary>HWP 5.0 레코드 하나. Level은 앞 레코드와의 부모·자식 관계를 나타낸다.</summary>
 internal readonly record struct HwpRecord(int Tag, int Level, byte[] Data)

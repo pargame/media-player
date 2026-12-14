@@ -1,8 +1,8 @@
 using System.Windows;
 
-namespace MediaPlayer.Plugin.Hwp;
+namespace MediaPlayer.Plugin.Documents;
 
-// HWP와 HWPX를 읽어 담는 공통 모델. 길이 단위는 모두 WPF와 같은 1/96인치다.
+// 한글·Word·마크다운 문서를 읽어 담는 공통 모델. 길이 단위는 모두 WPF와 같은 1/96인치다.
 
 /// <summary>
 /// Padding은 본문 여백(머리말·꼬리말 높이 포함)이고, HeaderTop·FooterBottom은 종이 끝에서 머리말 위·꼬리말 아래까지 거리다.
@@ -43,8 +43,11 @@ internal sealed class DocArea(bool isHeader, PageParity parity)
     public List<DocBlock> Blocks { get; } = [];
 }
 
-/// <summary>각주 앞에 긋는 짧은 가로줄.</summary>
-internal sealed class DocRule : DocBlock;
+/// <summary>가로줄. 기본은 각주 앞에 긋는 짧은 줄이고, Full이면 본문 폭 전체에 긋는다.</summary>
+internal sealed class DocRule : DocBlock
+{
+    public bool Full { get; init; }
+}
 
 internal abstract class DocBlock;
 
@@ -71,7 +74,7 @@ internal abstract class DocInline;
 
 internal sealed record CharStyle(
     string LatinFont, string HangulFont, double Size, bool Bold, bool Italic, bool Underline, bool Strike,
-    uint Color, int Script)
+    uint Color, int Script, uint? Background = null)
 {
     public static readonly CharStyle Default = new("", "", 13.333, false, false, false, false, 0xFF000000, 0);
 }
@@ -136,6 +139,10 @@ internal sealed class DocCell
 internal sealed class DocBox : DocBlock
 {
     public List<DocBlock> Blocks { get; } = [];
+
+    /// <summary>테두리와 바탕. 없으면 회색 얇은 테두리를 두른다.</summary>
+    public BorderFill? Border { get; init; }
+    public Thickness Padding { get; init; } = new(6, 4, 6, 4);
 }
 
 internal static class Units
@@ -145,6 +152,12 @@ internal static class Units
 
     /// <summary>1/100pt 글자 크기를 1/96인치로.</summary>
     public static double FromCentiPoint(double value) => value / 100.0 * 96 / 72;
+
+    /// <summary>Word의 트윕(1/1440인치)을 1/96인치로.</summary>
+    public static double FromTwip(double value) => value / 15.0;
+
+    /// <summary>EMU(1/914400인치)를 1/96인치로.</summary>
+    public static double FromEmu(double value) => value / 9525.0;
 
     /// <summary>mm를 1/96인치로.</summary>
     public static double FromMillimeter(double value) => value * 96 / 25.4;
