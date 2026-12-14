@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>MediaPlayer</AssemblyName>
+    <RootNamespace>MediaPlayer.App</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MediaPlayer.Core\MediaPlayer.Core.csproj" />
+  </ItemGroup>
+
+  <!-- plugins 아래 프로젝트는 참조하지 않고 빌드 순서만 맞춘 뒤, 결과물을 앱의 plugins\<이름>\ 으로 복사한다. -->
+  <ItemGroup>
+    <PluginProject Include="..\..\plugins\*\*.csproj" />
+    <ProjectReference Include="@(PluginProject)" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="CopyPlugins" AfterTargets="Build">
+    <MSBuild Projects="@(PluginProject)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_PluginTargetPath" />
+    </MSBuild>
+    <ItemGroup>
+      <_PluginFile Include="%(_PluginTargetPath.RootDir)%(_PluginTargetPath.Directory)**\*" PluginName="%(_PluginTargetPath.Filename)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PluginFile)"
+          DestinationFiles="@(_PluginFile->'$(OutDir)plugins\%(PluginName)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

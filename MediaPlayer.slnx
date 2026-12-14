@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/plugins/" />
+  <Folder Name="/src/">
+    <Project Path="plugins/MediaPlayer.Plugin.Mpv/MediaPlayer.Plugin.Mpv.csproj" />
+    <Project Path="plugins/MediaPlayer.Plugin.WicImage/MediaPlayer.Plugin.WicImage.csproj" />
+    <Project Path="src/MediaPlayer.App/MediaPlayer.App.csproj" />
+    <Project Path="src/MediaPlayer.Core/MediaPlayer.Core.csproj" />
+  </Folder>
+</Solution>

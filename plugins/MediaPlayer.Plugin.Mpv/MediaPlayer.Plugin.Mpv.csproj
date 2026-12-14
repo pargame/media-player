@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <NativeDir>$(MSBuildProjectDirectory)\native</NativeDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core는 앱이 이미 들고 있으므로 플러그인 폴더에 복사하지 않는다. -->
+    <ProjectReference Include="..\..\src\MediaPlayer.Core\MediaPlayer.Core.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(NativeDir)\libmpv-2.dll')">
+    <None Include="$(NativeDir)\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- libmpv가 없으면 처음 빌드할 때 받아 온다. -->
+  <Target Name="FetchLibmpv" BeforeTargets="BeforeBuild" Condition="!Exists('$(NativeDir)\libmpv-2.dll')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-libmpv.ps1&quot; -Destination &quot;$(NativeDir)&quot;" />
+    <ItemGroup>
+      <None Include="$(NativeDir)\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>
