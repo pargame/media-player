@@ -6,14 +6,14 @@ namespace MediaPlayer.App;
 
 public partial class App : Application
 {
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var plugins = PluginHost.Load(Path.Combine(AppContext.BaseDirectory, "plugins"));
-        switch (e.Args.FirstOrDefault())
+        var argument = e.Args.FirstOrDefault();
+        switch (argument)
         {
             case "--register":
-                FileAssociations.Register(plugins);
+                FileAssociations.Register(LoadPlugins());
                 Shutdown();
                 return;
             case "--unregister":
@@ -21,22 +21,19 @@ public partial class App : Application
                 Shutdown();
                 return;
         }
-        var window = new MainWindow(plugins, e.Args.FirstOrDefault());
-        window.Show();
-        _ = CheckForUpdateAsync(window);
+
+        // 새 버전이 있으면 창을 열기 전에 업데이트한다. 업데이트 창을 닫아도 앱이 끝나지 않도록 그동안은 직접 끝낸다.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (await Updater.UpdateBeforeStartAsync(argument))
+        {
+            Shutdown();
+            return;
+        }
+        new MainWindow(LoadPlugins(), argument).Show();
+        ShutdownMode = ShutdownMode.OnLastWindowClose;
     }
 
-    private static async Task CheckForUpdateAsync(MainWindow window)
-    {
-        if (await Task.Run(() => Updater.DownloadAsync()) is { } version)
-            window.ShowStatus($"새 버전 {version}을 받아 두었어요. 다음에 켤 때 바뀌어요.");
-    }
-
-    protected override void OnExit(ExitEventArgs e)
-    {
-        Updater.ApplyOnExit();
-        base.OnExit(e);
-    }
+    private static PluginHost LoadPlugins() => PluginHost.Load(Path.Combine(AppContext.BaseDirectory, "plugins"));
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {

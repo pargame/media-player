@@ -4,20 +4,22 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
 
 namespace MediaPlayer.App;
 
 /// <summary>
-/// GitHub 릴리스로 스스로 업데이트한다. 켤 때 최신 릴리스를 확인해 새 버전을 뒤에서 받아 두고,
-/// 앱을 끌 때 숨은 PowerShell을 띄워 이 프로세스가 끝난 뒤 바꿔 끼운다. 그래서 다음에 켜면 새 버전이 열린다.
+/// GitHub 릴리스로 스스로 업데이트한다. 켤 때 최신 릴리스를 확인해서 새 버전이 있으면 창을 열기 전에 받아 두고,
+/// 숨은 PowerShell을 띄워 이 프로세스가 끝난 뒤 바꿔 끼운 다음 새 버전을 다시 연다.
 /// 설치본(설치 폴더가 Uninstall 레지스트리의 InstallLocation과 같은 경우)은 zip을 받아 새 버전의 install.ps1로 덮어쓰고,
 /// 실행 파일 하나짜리는 exe를 받아 그 자리에 바꿔 놓는다. zip을 풀어 그 자리에서 쓰는 앱과 개발 빌드는 건드리지 않는다.
 /// </summary>
 internal static class Updater
 {
-    private const string ReadyFile = "ready";
+    // 켤 때 새 버전을 확인하는 데 기다리는 시간. 인터넷이 느리거나 끊겨도 앱은 이만큼만 늦게 열린다.
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
 
     private static string AppName { get; } = Assembly.GetEntryAssembly()?.GetName().Name ?? "MediaPlayer";
     private static Version Current { get; } = Normalize(Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0));
@@ -28,6 +30,8 @@ internal static class Updater
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName, "Updates");
 
     private enum Kind { None, Installed, SingleFile }
+
+    private sealed record Release(Version Version, string Url, string Sha256);
 
     private static Kind Mode
     {
@@ -43,93 +47,124 @@ internal static class Updater
         }
     }
 
-    /// <summary>새 버전이 있으면 받아 둔다. 받아 둔 버전을 돌려주고, 받을 것이 없거나 실패하면 null이다.</summary>
-    public static async Task<Version?> DownloadAsync(CancellationToken cancel = default)
+    /// <summary>
+    /// 새 버전이 있으면 받아서 바꿔 끼울 준비를 하고 true를 돌려준다. 그때 앱은 창을 열지 말고 바로 끝내야 하고,
+    /// 바꿔 끼운 뒤 새 버전이 openPath를 열며 다시 켜진다. 새 버전이 없거나 확인·받기에 실패하면 false다.
+    /// </summary>
+    public static async Task<bool> UpdateBeforeStartAsync(string? openPath)
     {
         var mode = Mode;
-        if (mode == Kind.None) return null;
+        if (mode == Kind.None) return false;
+        // 같은 앱이 이미 켜져 있으면 그 창을 닫아야 바꿀 수 있으므로 이번에는 건너뛴다.
+        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath!)).Length > 1) return false;
+
+        UpdateWindow? window = null;
         try
         {
             Cleanup();
-            if (Pending() is { } pending) return pending.Version;
-
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("Viewer-Updater");
-            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-            using var release = JsonDocument.Parse(
-                await http.GetStringAsync($"https://api.github.com/repos/{Repository}/releases/latest", cancel));
-            var tag = release.RootElement.GetProperty("tag_name").GetString() ?? "";
-            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var parsed)) return null;
-            var latest = Normalize(parsed);
-            if (latest <= Current) return null;
+            var release = await FindReleaseAsync(http, mode == Kind.SingleFile ? ".exe" : ".zip");
+            if (release is null) return false;
 
-            var extension = mode == Kind.SingleFile ? ".exe" : ".zip";
-            var asset = release.RootElement.GetProperty("assets").EnumerateArray()
-                .FirstOrDefault(a => a.GetProperty("name").GetString()?.EndsWith(extension, StringComparison.OrdinalIgnoreCase) == true);
-            if (asset.ValueKind != JsonValueKind.Object) return null;
-            // 받은 파일은 GitHub가 알려 준 SHA-256과 맞을 때만 쓴다. 체크섬이 없는 릴리스는 받지 않는다.
-            if (!asset.TryGetProperty("digest", out var digestElement) || digestElement.GetString() is not { } digest
-                || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) return null;
-            var url = asset.GetProperty("browser_download_url").GetString()!;
-
-            var folder = Path.Combine(Root, latest.ToString());
+            window = new UpdateWindow(release.Version);
+            window.Show();
+            var folder = Path.Combine(Root, release.Version.ToString());
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
             Directory.CreateDirectory(folder);
-            var download = Path.Combine(folder, "download" + extension);
-            using (var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancel))
-            {
-                response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync(cancel);
-                await using var target = File.Create(download);
-                await source.CopyToAsync(target, cancel);
-            }
-            string hash;
-            await using (var stream = File.OpenRead(download))
-                hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancel));
-            if (!hash.Equals(digest["sha256:".Length..], StringComparison.OrdinalIgnoreCase))
-            {
-                Directory.Delete(folder, true);
-                return null;
-            }
+            var download = Path.Combine(folder, "download" + (mode == Kind.SingleFile ? ".exe" : ".zip"));
+            await DownloadAsync(http, release, download, window.SetProgress);
 
-            string payload;
-            if (mode == Kind.SingleFile) payload = download;
-            else
-            {
-                var extracted = Path.Combine(folder, "package");
-                ZipFile.ExtractToDirectory(download, extracted);
-                File.Delete(download);
-                // zip 안은 Viewer-<버전>-win-x64\app\ 이다. 설치 스크립트가 들어 있는 앱 폴더를 찾는다.
-                payload = Directory.EnumerateFiles(extracted, "install.ps1", SearchOption.AllDirectories)
-                    .Select(Path.GetDirectoryName).FirstOrDefault(d => d is not null && File.Exists(Path.Combine(d, AppName + ".exe")))
-                    ?? throw new InvalidDataException("업데이트 zip에 앱 폴더가 없어요");
-            }
-            File.WriteAllText(Path.Combine(folder, ReadyFile), payload);
-            return latest;
+            window.SetPreparing();
+            var payload = mode == Kind.SingleFile ? download : await Task.Run(() => Extract(download, folder));
+            StartHelper(mode, payload, folder, openPath);
+            return true;
         }
         catch (Exception ex)
         {
-            // 업데이트는 뒤에서 조용히 도는 일이라 실패해도 앱을 멈추지 않는다. 마지막 실패 이유만 남겨 둔다.
+            // 업데이트가 안 되어도 앱은 지금 버전으로 연다. 마지막 실패 이유만 남겨 둔다.
             try
             {
                 Directory.CreateDirectory(Root);
                 File.WriteAllText(Path.Combine(Root, "last-error.txt"), $"{DateTime.Now:s} {ex}");
             }
             catch (Exception ex2) when (ex2 is IOException or UnauthorizedAccessException) { }
-            return null;
+            window?.Close();
+            return false;
         }
     }
 
-    /// <summary>받아 둔 새 버전이 있으면, 이 프로세스가 끝난 뒤 바꿔 끼우는 숨은 PowerShell을 띄운다. 앱을 끌 때 부른다.</summary>
-    public static void ApplyOnExit()
+    private static async Task<Release?> FindReleaseAsync(HttpClient http, string extension)
     {
-        var mode = Mode;
-        if (mode == Kind.None || Pending() is not { } pending) return;
-        // 같은 앱이 더 켜져 있으면 파일을 쓰고 있으므로 다음에 끌 때 바꾼다.
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath!)).Length > 1) return;
+        using var timeout = new CancellationTokenSource(CheckTimeout);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases/latest");
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        string json;
+        try
+        {
+            using var response = await http.SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode) return null;
+            json = await response.Content.ReadAsStringAsync(timeout.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // 오프라인이거나 느리면 조용히 넘어간다.
+            return null;
+        }
 
-        var script = Path.Combine(pending.Folder, "apply.ps1");
-        File.WriteAllText(script, mode == Kind.SingleFile ? SingleFileScript : InstalledScript);
+        using var document = JsonDocument.Parse(json);
+        var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
+        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var parsed) || Normalize(parsed) <= Current) return null;
+        var asset = document.RootElement.GetProperty("assets").EnumerateArray()
+            .FirstOrDefault(a => a.GetProperty("name").GetString()?.EndsWith(extension, StringComparison.OrdinalIgnoreCase) == true);
+        if (asset.ValueKind != JsonValueKind.Object) return null;
+        // 받은 파일은 GitHub가 알려 준 SHA-256과 맞을 때만 쓴다. 체크섬이 없는 릴리스는 받지 않는다.
+        if (!asset.TryGetProperty("digest", out var digest) || digest.GetString() is not { } value
+            || !value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) return null;
+        return new Release(Normalize(parsed), asset.GetProperty("browser_download_url").GetString()!, value["sha256:".Length..]);
+    }
+
+    private static async Task DownloadAsync(HttpClient http, Release release, string path, Action<double?> progress)
+    {
+        using var response = await http.GetAsync(release.Url, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        var total = response.Content.Headers.ContentLength;
+        await using var source = await response.Content.ReadAsStreamAsync();
+        await using (var target = File.Create(path))
+        {
+            var buffer = new byte[1 << 17];
+            long done = 0;
+            int read;
+            while ((read = await source.ReadAsync(buffer)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read));
+                done += read;
+                progress(total > 0 ? (double)done / total.Value : null);
+            }
+        }
+        await using var stream = File.OpenRead(path);
+        var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        if (!hash.Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("받은 파일의 체크섬이 릴리스와 달라요");
+    }
+
+    /// <summary>받은 zip을 풀고 그 안의 앱 폴더(Viewer-…-win-x64\app\처럼 install.ps1과 실행 파일이 같이 있는 곳)를 돌려준다.</summary>
+    private static string Extract(string zip, string folder)
+    {
+        var extracted = Path.Combine(folder, "package");
+        ZipFile.ExtractToDirectory(zip, extracted);
+        File.Delete(zip);
+        return Directory.EnumerateFiles(extracted, "install.ps1", SearchOption.AllDirectories)
+                   .Select(Path.GetDirectoryName)
+                   .FirstOrDefault(d => d is not null && File.Exists(Path.Combine(d, AppName + ".exe")))
+               ?? throw new InvalidDataException("업데이트 zip에 앱 폴더가 없어요");
+    }
+
+    private static void StartHelper(Kind mode, string payload, string folder, string? openPath)
+    {
+        var script = Path.Combine(folder, "apply.ps1");
+        // BOM을 붙여야 Windows PowerShell 5.1이 한글 안내문을 UTF-8로 읽는다.
+        File.WriteAllText(script, HelperScript, new UTF8Encoding(true));
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
             UseShellExecute = false,
@@ -138,39 +173,25 @@ internal static class Updater
         };
         foreach (var argument in new[]
                  {
-                     "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script,
-                     "-ProcessId", Environment.ProcessId.ToString(), "-Payload", pending.Payload,
+                     "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-STA", "-File", script,
+                     "-ProcessId", Environment.ProcessId.ToString(),
+                     "-Kind", mode.ToString(),
+                     "-Payload", payload,
                      "-Target", mode == Kind.SingleFile ? Environment.ProcessPath! : AppContext.BaseDirectory.TrimEnd('\\'),
-                     "-Folder", pending.Folder,
+                     "-Exe", Environment.ProcessPath!,
+                     "-Folder", folder,
+                     "-OpenPath", openPath ?? "",
                  })
             start.ArgumentList.Add(argument);
-        try { Process.Start(start); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        Process.Start(start);
     }
 
-    private static (Version Version, string Folder, string Payload)? Pending()
-    {
-        if (!Directory.Exists(Root)) return null;
-        foreach (var folder in Directory.EnumerateDirectories(Root))
-        {
-            if (!Version.TryParse(Path.GetFileName(folder), out var version) || Normalize(version) <= Current) continue;
-            var ready = Path.Combine(folder, ReadyFile);
-            if (!File.Exists(ready)) continue;
-            var payload = File.ReadAllText(ready).Trim();
-            if (File.Exists(payload) || Directory.Exists(payload)) return (Normalize(version), folder, payload);
-        }
-        return null;
-    }
-
-    /// <summary>이미 적용했거나 받다 만 옛 버전 폴더를 지운다.</summary>
+    /// <summary>이미 적용했거나 받다 만 업데이트 폴더를 지운다.</summary>
     private static void Cleanup()
     {
         if (!Directory.Exists(Root)) return;
         foreach (var folder in Directory.EnumerateDirectories(Root))
         {
-            var done = !Version.TryParse(Path.GetFileName(folder), out var version) || Normalize(version) <= Current
-                       || !File.Exists(Path.Combine(folder, ReadyFile));
-            if (!done) continue;
             try { Directory.Delete(folder, true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
@@ -181,25 +202,38 @@ internal static class Updater
     private static bool SamePath(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-    // Windows PowerShell 5.1은 BOM 없는 스크립트를 ANSI로 읽으므로 스크립트 본문은 ASCII만 쓴다. 경로는 인자로 받는다.
-    private const string WaitForExit = """
-        param([int]$ProcessId, [string]$Payload, [string]$Target, [string]$Folder)
+    // 앱이 끝나기를 기다렸다가 바꿔 끼우고 새 버전을 다시 연다. 설치하는 동안 작은 안내 창을 띄워 둔다.
+    private const string HelperScript = """
+        param([int]$ProcessId, [string]$Kind, [string]$Payload, [string]$Target, [string]$Exe, [string]$Folder, [string]$OpenPath)
         $ErrorActionPreference = 'Stop'
-        try { Wait-Process -Id $ProcessId -Timeout 120 } catch { }
-        if (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) { exit 1 }
-
-        """;
-
-    private const string SingleFileScript = WaitForExit + """
-        for ($i = 0; $i -lt 20; $i++) {
-            try { Move-Item -LiteralPath $Payload -Destination $Target -Force; break } catch { Start-Sleep -Milliseconds 500 }
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $form = New-Object Windows.Forms.Form
+        $form.Text = '로보아뷰어 업데이트'
+        $form.FormBorderStyle = 'FixedDialog'; $form.ControlBox = $false; $form.StartPosition = 'CenterScreen'
+        $form.ClientSize = New-Object Drawing.Size(380, 96); $form.BackColor = [Drawing.Color]::FromArgb(28, 28, 31)
+        $label = New-Object Windows.Forms.Label
+        $label.Text = "업데이트를 설치하는 중이에요.`n잠시 뒤 로보아뷰어가 다시 열려요."
+        $label.ForeColor = [Drawing.Color]::White; $label.Font = New-Object Drawing.Font('Malgun Gothic', 10)
+        $label.Dock = 'Fill'; $label.TextAlign = 'MiddleCenter'
+        $form.Controls.Add($label)
+        $form.Show(); [Windows.Forms.Application]::DoEvents()
+        try {
+            try { Wait-Process -Id $ProcessId -Timeout 120 } catch { }
+            if ($Kind -eq 'SingleFile') {
+                for ($i = 0; $i -lt 20; $i++) {
+                    try { Move-Item -LiteralPath $Payload -Destination $Target -Force; break } catch { Start-Sleep -Milliseconds 500 }
+                }
+            }
+            else {
+                & (Join-Path $Payload 'install.ps1') -Source $Payload -Destination $Target | Out-Null
+            }
         }
-        if (-not (Test-Path -LiteralPath $Payload)) { Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue }
-        """;
-
-    private const string InstalledScript = WaitForExit + """
-        & (Join-Path $Payload 'install.ps1') -Source $Payload -Destination $Target | Out-Null
-        Set-Location $env:TEMP
-        Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue
+        catch { }
+        finally {
+            $form.Close()
+            Set-Location $env:TEMP
+            Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue
+            if ($OpenPath) { Start-Process -FilePath $Exe -ArgumentList ('"' + $OpenPath + '"') } else { Start-Process -FilePath $Exe }
+        }
         """;
 }

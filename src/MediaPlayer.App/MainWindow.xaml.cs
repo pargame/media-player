@@ -497,7 +497,7 @@ public partial class MainWindow : Window
         if (!_statusTimer.IsEnabled) StatusText.Text = text;
     }
 
-    internal void ShowStatus(string message)
+    private void ShowStatus(string message)
     {
         StatusText.Text = message;
         _statusTimer.Stop();
