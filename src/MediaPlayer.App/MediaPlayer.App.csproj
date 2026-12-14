@@ -17,15 +17,24 @@
     <ProjectReference Include="@(PluginProject)" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
-  <Target Name="CopyPlugins" AfterTargets="Build">
+  <Target Name="CollectPluginFiles">
     <MSBuild Projects="@(PluginProject)" Targets="GetTargetPath">
       <Output TaskParameter="TargetOutputs" ItemName="_PluginTargetPath" />
     </MSBuild>
     <ItemGroup>
       <_PluginFile Include="%(_PluginTargetPath.RootDir)%(_PluginTargetPath.Directory)**\*" PluginName="%(_PluginTargetPath.Filename)" />
     </ItemGroup>
+  </Target>
+
+  <Target Name="CopyPlugins" AfterTargets="Build" DependsOnTargets="CollectPluginFiles">
     <Copy SourceFiles="@(_PluginFile)"
           DestinationFiles="@(_PluginFile->'$(OutDir)plugins\%(PluginName)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishPlugins" AfterTargets="Publish" DependsOnTargets="CollectPluginFiles">
+    <Copy SourceFiles="@(_PluginFile)"
+          DestinationFiles="@(_PluginFile->'$(PublishDir)plugins\%(PluginName)\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" />
   </Target>
 

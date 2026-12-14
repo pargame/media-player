@@ -10,6 +10,17 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var plugins = PluginHost.Load(Path.Combine(AppContext.BaseDirectory, "plugins"));
+        switch (e.Args.FirstOrDefault())
+        {
+            case "--register":
+                FileAssociations.Register(plugins);
+                Shutdown();
+                return;
+            case "--unregister":
+                FileAssociations.Unregister();
+                Shutdown();
+                return;
+        }
         new MainWindow(plugins, e.Args.FirstOrDefault()).Show();
     }
 

@@ -14,16 +14,14 @@
     </ProjectReference>
   </ItemGroup>
 
-  <ItemGroup Condition="Exists('$(NativeDir)\libmpv-2.dll')">
-    <None Include="$(NativeDir)\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
   <!-- libmpv가 없으면 처음 빌드할 때 받아 온다. -->
   <Target Name="FetchLibmpv" BeforeTargets="BeforeBuild" Condition="!Exists('$(NativeDir)\libmpv-2.dll')">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-libmpv.ps1&quot; -Destination &quot;$(NativeDir)&quot;" />
-    <ItemGroup>
-      <None Include="$(NativeDir)\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" />
-    </ItemGroup>
+  </Target>
+
+  <!-- None 항목으로 두면 앱 프로젝트의 출력 폴더에도 복사되므로, 플러그인 출력에만 직접 복사한다. -->
+  <Target Name="CopyLibmpv" AfterTargets="Build">
+    <Copy SourceFiles="$(NativeDir)\libmpv-2.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

@@ -1,0 +1,101 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+namespace MediaPlayer.App;
+
+/// <summary>
+/// 현재 사용자(HKCU)에 앱을 Windows "기본 앱" 후보로 등록하거나 지운다. 관리자 권한은 필요 없다.
+/// 실제 기본 앱 지정은 Windows가 막아 두었으므로 사용자가 설정 앱에서 고른다.
+/// </summary>
+internal static class FileAssociations
+{
+    public const string DisplayName = "미디어 플레이어";
+
+    private static readonly string AppKey = Path.GetFileNameWithoutExtension(ExePath);
+    private static string ExePath => Environment.ProcessPath!;
+    private static string ExeName => Path.GetFileName(ExePath);
+    private static string CapabilitiesPath => $@"Software\{AppKey}\Capabilities";
+    private static string VideoProgId => $"{AppKey}.Media";
+    private static string ImageProgId => $"{AppKey}.Image";
+
+    public static void Register(PluginHost plugins)
+    {
+        var map = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ext in plugins.ImageDecoders.SelectMany(p => p.Extensions)) map[ext] = ImageProgId;
+        // 앱이 파일을 열 때 동영상 엔진을 먼저 찾으므로 등록도 같은 우선순위를 따른다.
+        foreach (var ext in plugins.VideoBackends.SelectMany(p => p.Extensions)) map[ext] = VideoProgId;
+
+        Unregister();
+        var open = $"\"{ExePath}\" \"%1\"";
+        var icon = $"\"{ExePath}\",0";
+
+        CreateProgId(VideoProgId, "동영상·음악 파일", open, icon);
+        CreateProgId(ImageProgId, "사진 파일", open, icon);
+
+        using (var app = Registry.CurrentUser.CreateSubKey($@"Software\Classes\Applications\{ExeName}"))
+        {
+            app.SetValue("FriendlyAppName", DisplayName);
+            using (var command = app.CreateSubKey(@"shell\open\command")) command.SetValue("", open);
+            using var types = app.CreateSubKey("SupportedTypes");
+            foreach (var ext in map.Keys) types.SetValue(ext, "");
+        }
+
+        foreach (var (ext, progId) in map)
+        {
+            using var openWith = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{ext}\OpenWithProgids");
+            openWith.SetValue(progId, Array.Empty<byte>(), RegistryValueKind.None);
+        }
+
+        using (var caps = Registry.CurrentUser.CreateSubKey(CapabilitiesPath))
+        {
+            caps.SetValue("ApplicationName", DisplayName);
+            caps.SetValue("ApplicationDescription", "동영상과 사진을 한 창에서 보는 플레이어");
+            caps.SetValue("ApplicationIcon", icon);
+            using var assoc = caps.CreateSubKey("FileAssociations");
+            foreach (var (ext, progId) in map) assoc.SetValue(ext, progId);
+        }
+
+        using (var registered = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
+            registered.SetValue(DisplayName, CapabilitiesPath);
+
+        NotifyShell();
+    }
+
+    public static void Unregister()
+    {
+        string[] extensions;
+        using (var assoc = Registry.CurrentUser.OpenSubKey($@"{CapabilitiesPath}\FileAssociations"))
+            extensions = assoc?.GetValueNames() ?? [];
+
+        foreach (var ext in extensions)
+        {
+            using var openWith = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{ext}\OpenWithProgids", writable: true);
+            openWith?.DeleteValue(VideoProgId, throwOnMissingValue: false);
+            openWith?.DeleteValue(ImageProgId, throwOnMissingValue: false);
+        }
+
+        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{VideoProgId}", throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{ImageProgId}", throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\Applications\{ExeName}", throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree($@"Software\{AppKey}", throwOnMissingSubKey: false);
+        using (var registered = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", writable: true))
+            registered?.DeleteValue(DisplayName, throwOnMissingValue: false);
+
+        NotifyShell();
+    }
+
+    private static void CreateProgId(string progId, string typeName, string open, string icon)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{progId}");
+        key.SetValue("", typeName);
+        using (var defaultIcon = key.CreateSubKey("DefaultIcon")) defaultIcon.SetValue("", icon);
+        using var command = key.CreateSubKey(@"shell\open\command");
+        command.SetValue("", open);
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
+
+    private static void NotifyShell() => SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // SHCNE_ASSOCCHANGED
+}

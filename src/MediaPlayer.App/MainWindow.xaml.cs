@@ -15,7 +15,7 @@ public partial class MainWindow : Window
 {
     private enum MediaKind { None, Video, Image }
 
-    private const string AppTitle = "미디어 플레이어";
+    private const string AppTitle = FileAssociations.DisplayName;
     private const string PlayGlyph = "";
     private const string PauseGlyph = "";
     private const string MuteGlyph = "";
