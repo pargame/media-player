@@ -18,8 +18,8 @@ public partial class MainWindow : Window
     private const string AppTitle = "미디어 플레이어";
     private const string PlayGlyph = "";
     private const string PauseGlyph = "";
-    private const string VolumeGlyph = "";
     private const string MuteGlyph = "";
+    private static readonly string[] VolumeGlyphs = ["", "", "", ""];
     private const string FullscreenGlyph = "";
     private const string ExitFullscreenGlyph = "";
     private static readonly double[] SpeedPresets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -78,7 +78,9 @@ public partial class MainWindow : Window
         VolumeBar.ValueChanged += (_, e) =>
         {
             foreach (var backend in _plugins.VideoBackends) backend.Volume = e.NewValue;
+            UpdateVolumeGlyph();
         };
+        UpdateVolumeGlyph();
 
         PluginInfo.Text = DescribePlugins();
         SetKind(MediaKind.None);
@@ -125,7 +127,16 @@ public partial class MainWindow : Window
         _currentPath = path;
         SetKind(MediaKind.Video);
         backend.Open(path);
-        SetDefaultStatus(Path.GetFileName(path));
+        SetDefaultStatus(DescribeFile(path));
+    }
+
+    private static string DescribeFile(string path, string? extra = null)
+    {
+        var parts = new List<string> { Path.GetExtension(path).TrimStart('.').ToUpperInvariant() };
+        if (extra is not null) parts.Add(extra);
+        var bytes = new FileInfo(path).Length;
+        parts.Add(bytes >= 1 << 20 ? $"{bytes / (1024.0 * 1024):0.#} MB" : $"{Math.Max(1, bytes / 1024)} KB");
+        return string.Join("  ·  ", parts);
     }
 
     private async Task OpenImageAsync(IImageDecoder decoder, string path)
@@ -140,8 +151,8 @@ public partial class MainWindow : Window
             _video?.Stop();
             ImageView.Source = image;
             SetKind(MediaKind.Image);
-            var size = image is BitmapSource bitmap ? $" · {bitmap.PixelWidth}×{bitmap.PixelHeight}" : "";
-            SetDefaultStatus(Path.GetFileName(path) + size);
+            var size = image is BitmapSource bitmap ? $"{bitmap.PixelWidth} × {bitmap.PixelHeight}" : null;
+            SetDefaultStatus(DescribeFile(path, size));
         }
         catch (Exception ex)
         {
@@ -164,9 +175,15 @@ public partial class MainWindow : Window
             element.Visibility = videoOnly;
 
         PrevFileButton.IsEnabled = NextFileButton.IsEnabled = kind != MediaKind.None;
-        Title = _currentPath is null || kind == MediaKind.None
-            ? AppTitle
-            : $"{Path.GetFileName(_currentPath)} - {AppTitle}";
+        var name = _currentPath is null || kind == MediaKind.None ? null : Path.GetFileName(_currentPath);
+        TitleText.Text = name ?? "";
+        Title = name is null ? AppTitle : $"{name} - {AppTitle}";
+    }
+
+    private void UpdateVolumeGlyph()
+    {
+        var level = VolumeBar.Value <= 0 ? 0 : VolumeBar.Value < 34 ? 1 : VolumeBar.Value < 67 ? 2 : 3;
+        MuteButton.Content = _muted ? MuteGlyph : VolumeGlyphs[level];
     }
 
     private void RefreshVideoUi()
@@ -191,7 +208,7 @@ public partial class MainWindow : Window
     private static string FormatTime(double seconds)
     {
         var time = TimeSpan.FromSeconds(Math.Max(0, seconds));
-        return time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"mm\:ss");
+        return time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
     }
 
     private void TogglePlay()
@@ -228,7 +245,7 @@ public partial class MainWindow : Window
         if (_kind != MediaKind.Video) return;
         _muted = !_muted;
         foreach (var backend in _plugins.VideoBackends) backend.IsMuted = _muted;
-        MuteButton.Content = _muted ? MuteGlyph : VolumeGlyph;
+        UpdateVolumeGlyph();
         ShowStatus(_muted ? "음소거" : "음소거 해제");
     }
 
@@ -237,7 +254,7 @@ public partial class MainWindow : Window
         if (_kind != MediaKind.Video) return;
         _speed = Math.Round(Math.Clamp(speed, 0.25, 4.0), 2);
         foreach (var backend in _plugins.VideoBackends) backend.Speed = _speed;
-        SpeedButton.Content = $"{_speed:0.##}x";
+        SpeedButton.Content = $"{_speed:0.##}×";
         ShowStatus($"재생 속도 {_speed:0.##}배");
     }
 
@@ -326,6 +343,16 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog { Filter = string.Join("|", filters) };
         if (_currentPath is not null) dialog.InitialDirectory = Path.GetDirectoryName(_currentPath);
         if (dialog.ShowDialog(this) == true) OpenFile(dialog.FileName);
+    }
+
+    // 제목 표시줄을 어두운 조작바와 같은 색으로 맞춘다(Windows 11 22000 이상, 그 아래에서는 무시된다).
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var bar = ((System.Windows.Media.SolidColorBrush)FindResource("BarBrush")).Color;
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmUseImmersiveDarkMode, 1);
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmCaptionColor, bar.R | bar.G << 8 | bar.B << 16);
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmTextColor, 0xFFFFFF);
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
