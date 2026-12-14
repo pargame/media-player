@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MediaPlayer.Core;
@@ -13,7 +14,7 @@ namespace MediaPlayer.App;
 
 public partial class MainWindow : Window
 {
-    private enum MediaKind { None, Video, Image }
+    private enum MediaKind { None, Video, Image, Document }
 
     private static readonly string AppTitle = FileAssociations.DisplayName;
     private const string PlayGlyph = "";
@@ -23,10 +24,17 @@ public partial class MainWindow : Window
     private const string FullscreenGlyph = "";
     private const string ExitFullscreenGlyph = "";
     private static readonly double[] SpeedPresets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    private const double DocumentMargin = 16;
+    // PDF 쪽을 사진으로 저장할 때의 배율(1/96인치 기준이라 2배면 192dpi).
+    private const double PageExportScale = 2;
+    private const int PageExportMaxPixels = 8000;
 
     private readonly PluginHost _plugins;
     private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _statusTimer;
+    private readonly DispatcherTimer _animationTimer;
+    private readonly DispatcherTimer _resizeTimer;
+    private readonly CancellationTokenSource _closing = new();
     private IVideoBackend? _video;
     private MediaKind _kind = MediaKind.None;
     private string? _currentPath;
@@ -38,6 +46,12 @@ public partial class MainWindow : Window
     private bool _muted;
     private bool _fullscreen;
     private WindowState _restoreState;
+    private IReadOnlyList<AnimationFrame>? _frames;
+    private int _frameIndex;
+    private IDocument? _document;
+    private int _page;
+    private int _renderVersion;
+    private bool _converting;
 
     public MainWindow(PluginHost plugins, string? initialPath)
     {
@@ -62,6 +76,17 @@ public partial class MainWindow : Window
         {
             _statusTimer.Stop();
             StatusText.Text = _defaultStatus;
+        };
+
+        _animationTimer = new DispatcherTimer();
+        _animationTimer.Tick += (_, _) => ShowNextFrame();
+
+        // 창 크기를 바꾸는 동안에는 기다렸다가, 멈추면 지금 크기에 맞춰 쪽을 다시 그린다.
+        _resizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _resizeTimer.Tick += (_, _) =>
+        {
+            _resizeTimer.Stop();
+            _ = RenderPageAsync();
         };
 
         SeekBar.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) => _seekDragging = true));
@@ -110,6 +135,8 @@ public partial class MainWindow : Window
             OpenVideo(video, path);
         else if (_plugins.FindImage(extension) is { } image)
             _ = OpenImageAsync(image, path);
+        else if (_plugins.FindDocument(extension) is { } document)
+            _ = OpenDocumentAsync(document, path);
         else
             ShowStatus($"{extension} 파일을 열 수 있는 플러그인이 없어요");
     }
@@ -123,17 +150,17 @@ public partial class MainWindow : Window
         backend.Speed = _speed;
         backend.IsMuted = _muted;
 
-        ImageView.Source = null;
+        ClearImageContent();
         _currentPath = path;
         SetKind(MediaKind.Video);
         backend.Open(path);
         SetDefaultStatus(DescribeFile(path));
     }
 
-    private static string DescribeFile(string path, string? extra = null)
+    private static string DescribeFile(string path, params string?[] extras)
     {
         var parts = new List<string> { Path.GetExtension(path).TrimStart('.').ToUpperInvariant() };
-        if (extra is not null) parts.Add(extra);
+        parts.AddRange(extras.OfType<string>());
         var bytes = new FileInfo(path).Length;
         parts.Add(bytes >= 1 << 20 ? $"{bytes / (1024.0 * 1024):0.#} MB" : $"{Math.Max(1, bytes / 1024)} KB");
         return string.Join("  ·  ", parts);
@@ -145,14 +172,20 @@ public partial class MainWindow : Window
         _currentPath = path;
         try
         {
-            var image = await Task.Run(() => decoder.Decode(path));
+            var (image, frames) = await Task.Run<(ImageSource, IReadOnlyList<AnimationFrame>?)>(() =>
+            {
+                var animation = (decoder as IAnimatedImageDecoder)?.DecodeAnimation(path);
+                return animation is { Count: > 1 } ? (animation[0].Image, animation) : (decoder.Decode(path), null);
+            });
             if (version != _openVersion) return;
 
             _video?.Stop();
+            ClearImageContent();
             ImageView.Source = image;
             SetKind(MediaKind.Image);
+            if (frames is not null) StartAnimation(frames);
             var size = image is BitmapSource bitmap ? $"{bitmap.PixelWidth} × {bitmap.PixelHeight}" : null;
-            SetDefaultStatus(DescribeFile(path, size));
+            SetDefaultStatus(DescribeFile(path, size, frames is null ? null : $"{frames.Count}장면"));
         }
         catch (Exception ex)
         {
@@ -160,11 +193,108 @@ public partial class MainWindow : Window
         }
     }
 
+    private void StartAnimation(IReadOnlyList<AnimationFrame> frames)
+    {
+        _frames = frames;
+        _frameIndex = 0;
+        _animationTimer.Interval = frames[0].Delay;
+        _animationTimer.Start();
+    }
+
+    private void ShowNextFrame()
+    {
+        if (_frames is not { } frames) return;
+        _frameIndex = (_frameIndex + 1) % frames.Count;
+        ImageView.Source = frames[_frameIndex].Image;
+        _animationTimer.Interval = frames[_frameIndex].Delay;
+    }
+
+    /// <summary>사진·문서 화면을 비운다. 다른 파일을 띄우기 직전에 부른다.</summary>
+    private void ClearImageContent()
+    {
+        _animationTimer.Stop();
+        _frames = null;
+        _document?.Dispose();
+        _document = null;
+        _renderVersion++;
+        ImageView.Source = null;
+        ImageView.Width = ImageView.Height = double.NaN;
+    }
+
+    private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
+    {
+        var version = ++_openVersion;
+        _currentPath = path;
+        try
+        {
+            var document = await Task.Run(() => renderer.Open(path));
+            if (version != _openVersion)
+            {
+                document.Dispose();
+                return;
+            }
+
+            _video?.Stop();
+            ClearImageContent();
+            _document = document;
+            _page = 0;
+            SetKind(MediaKind.Document);
+            SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
+            await RenderPageAsync();
+        }
+        catch (Exception ex)
+        {
+            if (version == _openVersion) ShowStatus($"문서를 열지 못했어요: {ex.Message}");
+        }
+    }
+
+    /// <summary>지금 쪽을 화면 크기와 DPI에 맞춰 그려서, 확대·축소 없이 또렷하게 보이게 한다.</summary>
+    private async Task RenderPageAsync()
+    {
+        if (_document is not { } document || Stage.ActualWidth < 1 || Stage.ActualHeight < 1) return;
+        var page = _page;
+        var version = ++_renderVersion;
+        UpdatePageUi();
+        try
+        {
+            var size = await Task.Run(() => document.GetPageSize(page));
+            var fit = Math.Max(0.05, Math.Min((Stage.ActualWidth - 2 * DocumentMargin) / size.Width,
+                (Stage.ActualHeight - 2 * DocumentMargin) / size.Height));
+            var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            var image = await Task.Run(() => document.RenderPage(page, fit * dpi));
+            if (version != _renderVersion) return;
+            ImageView.Width = size.Width * fit;
+            ImageView.Height = size.Height * fit;
+            ImageView.Source = image;
+        }
+        catch (Exception ex)
+        {
+            if (version == _renderVersion) ShowStatus($"쪽을 그리지 못했어요: {ex.Message}");
+        }
+    }
+
+    private void GoToPage(int page)
+    {
+        if (_document is null) return;
+        page = Math.Clamp(page, 0, _document.PageCount - 1);
+        if (page == _page) return;
+        _page = page;
+        _ = RenderPageAsync();
+    }
+
+    private void UpdatePageUi()
+    {
+        var count = _document?.PageCount ?? 0;
+        PageText.Text = count == 0 ? "" : $"{_page + 1} / {count}";
+        PrevPageButton.IsEnabled = _page > 0;
+        NextPageButton.IsEnabled = _page < count - 1;
+    }
+
     private void SetKind(MediaKind kind)
     {
         _kind = kind;
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
-        ImageView.Visibility = kind == MediaKind.Image ? Visibility.Visible : Visibility.Collapsed;
+        ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         Placeholder.Visibility = kind == MediaKind.None ? Visibility.Visible : Visibility.Collapsed;
 
         var videoOnly = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
@@ -173,6 +303,10 @@ public partial class MainWindow : Window
                      SeekRow, BackButton, PlayButton, StopButton, ForwardButton, SpeedButton, MuteButton, VolumeBar,
                  })
             element.Visibility = videoOnly;
+        var documentOnly = kind == MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
+        foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton })
+            element.Visibility = documentOnly;
+        SaveAsButton.Visibility = kind == MediaKind.None ? Visibility.Collapsed : Visibility.Visible;
 
         UpdateNavigationButtons();
         var name = _currentPath is null || kind == MediaKind.None ? null : Path.GetFileName(_currentPath);
@@ -213,6 +347,12 @@ public partial class MainWindow : Window
 
     private void TogglePlay()
     {
+        if (_frames is not null)
+        {
+            _animationTimer.IsEnabled = !_animationTimer.IsEnabled;
+            ShowStatus(_animationTimer.IsEnabled ? "재생" : "일시정지");
+            return;
+        }
         if (_kind != MediaKind.Video || _video is null) return;
         _video.IsPaused = !_video.IsPaused;
         RefreshVideoUi();
@@ -264,19 +404,27 @@ public partial class MainWindow : Window
         SetSpeed(next == 0 ? SpeedPresets[0] : next);
     }
 
-    /// <summary>같은 폴더에서 지금 보고 있는 것과 같은 종류(동영상/사진)의 파일을 탐색기 순서로 모으고, 지금 파일의 위치를 함께 돌려준다.</summary>
+    /// <summary>같은 폴더에서 지금 보고 있는 것과 같은 종류(동영상/사진/문서)의 파일을 탐색기 순서로 모으고, 지금 파일의 위치를 함께 돌려준다.</summary>
     private (List<string> Files, int Index) GetSiblings()
     {
         if (_kind == MediaKind.None || _currentPath is null || Path.GetDirectoryName(_currentPath) is not { } folder)
             return ([], -1);
-        var isVideo = _plugins.FindVideo(Path.GetExtension(_currentPath)) is not null;
+        var kind = KindOf(_currentPath);
         var files = Directory.EnumerateFiles(folder)
-            .Where(f => isVideo
-                ? _plugins.FindVideo(Path.GetExtension(f)) is not null
-                : _plugins.FindImage(Path.GetExtension(f)) is not null)
+            .Where(f => KindOf(f) == kind)
             .Order(NaturalFileNameComparer.Instance)
             .ToList();
         return (files, files.FindIndex(f => string.Equals(f, _currentPath, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>파일을 열 때와 같은 순서(동영상 엔진 → 사진 디코더 → 문서 엔진)로 종류를 정한다.</summary>
+    private MediaKind KindOf(string path)
+    {
+        var extension = Path.GetExtension(path);
+        if (_plugins.FindVideo(extension) is not null) return MediaKind.Video;
+        if (_plugins.FindImage(extension) is not null) return MediaKind.Image;
+        if (_plugins.FindDocument(extension) is not null) return MediaKind.Document;
+        return MediaKind.None;
     }
 
     private void UpdateNavigationButtons()
@@ -345,11 +493,13 @@ public partial class MainWindow : Window
     {
         var video = _plugins.VideoBackends.SelectMany(p => p.Extensions).Distinct().ToList();
         var image = _plugins.ImageDecoders.SelectMany(p => p.Extensions).Distinct().ToList();
+        var document = _plugins.DocumentRenderers.SelectMany(p => p.Extensions).Distinct().ToList();
         static string Pattern(IEnumerable<string> extensions) => string.Join(";", extensions.Select(e => "*" + e));
 
-        var filters = new List<string> { $"지원하는 모든 파일|{Pattern(video.Concat(image))}" };
+        var filters = new List<string> { $"지원하는 모든 파일|{Pattern(video.Concat(image).Concat(document))}" };
         if (video.Count > 0) filters.Add($"동영상·음악|{Pattern(video)}");
         if (image.Count > 0) filters.Add($"사진|{Pattern(image)}");
+        if (document.Count > 0) filters.Add($"문서|{Pattern(document)}");
         filters.Add("모든 파일|*.*");
 
         var dialog = new OpenFileDialog { Filter = string.Join("|", filters) };
@@ -370,12 +520,16 @@ public partial class MainWindow : Window
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
         var video = _kind == MediaKind.Video;
+        var document = _kind == MediaKind.Document;
         switch (e.Key)
         {
             case Key.O when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): ShowOpenDialog(); break;
+            case Key.S when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): ShowSaveMenu(); break;
             case Key.Space: TogglePlay(); break;
-            case Key.Left: if (video) SeekBy(-5); else Navigate(-1); break;
-            case Key.Right: if (video) SeekBy(5); else Navigate(1); break;
+            case Key.Left: if (video) SeekBy(-5); else if (document) GoToPage(_page - 1); else Navigate(-1); break;
+            case Key.Right: if (video) SeekBy(5); else if (document) GoToPage(_page + 1); else Navigate(1); break;
+            case Key.Home when document: GoToPage(0); break;
+            case Key.End when document: GoToPage(int.MaxValue); break;
             case Key.Up: ChangeVolume(5); break;
             case Key.Down: ChangeVolume(-5); break;
             case Key.PageUp: Navigate(-1); break;
@@ -399,6 +553,14 @@ public partial class MainWindow : Window
     private void OnStageWheel(object sender, MouseWheelEventArgs e)
     {
         if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
+        else if (_kind == MediaKind.Document) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
+    }
+
+    private void OnStageSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_kind != MediaKind.Document) return;
+        _resizeTimer.Stop();
+        _resizeTimer.Start();
     }
 
     private void OnDragOver(object sender, DragEventArgs e)
@@ -422,11 +584,17 @@ public partial class MainWindow : Window
     private void OnSpeedClick(object sender, RoutedEventArgs e) => CycleSpeed();
     private void OnMuteClick(object sender, RoutedEventArgs e) => ToggleMute();
     private void OnFullscreenClick(object sender, RoutedEventArgs e) => ToggleFullscreen();
+    private void OnPrevPageClick(object sender, RoutedEventArgs e) => GoToPage(_page - 1);
+    private void OnNextPageClick(object sender, RoutedEventArgs e) => GoToPage(_page + 1);
+    private void OnSaveAsClick(object sender, RoutedEventArgs e) => ShowSaveMenu();
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         _uiTimer.Stop();
         _statusTimer.Stop();
+        _animationTimer.Stop();
+        _closing.Cancel();
+        _document?.Dispose();
         _plugins.Dispose();
     }
 }

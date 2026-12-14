@@ -1,26 +1,42 @@
 # 뷰어
 
-동영상과 사진을 한 창에서 보는 Windows용 플레이어입니다. 처음 쓰는 사람도 헤매지 않도록 재생, 정지, 되감기, 배속, 전체 화면 같은 기본 기능만 눈에 띄게 두었고, 동영상 엔진과 사진 디코더는 플러그인으로 분리해서 폴더를 넣고 빼는 것만으로 붙이고 뗄 수 있습니다.
+동영상, 사진, PDF를 한 창에서 보고 다른 형식으로 바꿔 저장하는 Windows용 뷰어입니다. 처음 쓰는 사람도 헤매지 않도록 재생, 정지, 되감기, 배속, 전체 화면 같은 기본 기능만 눈에 띄게 두었고, 동영상 엔진·사진 디코더·문서 엔진은 플러그인으로 분리해서 폴더를 넣고 빼는 것만으로 붙이고 뗄 수 있습니다.
 
 - C# / WPF (.NET 10), x64
-- 동영상·음악: [libmpv](https://mpv.io/) 플러그인 (FFmpeg 기반, 하드웨어 디코딩)
-- 사진: Windows 이미지 코덱(WIC) 플러그인 (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC, AVIF 등)
+- 동영상·음악: [libmpv](https://mpv.io/) 플러그인 (FFmpeg 기반, 하드웨어 디코딩). GIF·MP4 변환도 이 플러그인이 합니다.
+- 사진: Windows 이미지 코덱(WIC) 플러그인 (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC, AVIF 등). 움직이는 GIF도 재생합니다.
+- 문서: Windows 내장 PDF 엔진(`Windows.Data.Pdf`) 플러그인
 
 ## 사용법
 
 파일을 창에 끌어다 놓거나 열기 버튼(Ctrl+O)으로 엽니다. 실행 파일에 경로를 인자로 넘겨도 열리고, 아래처럼 설치하면 Windows의 기본 앱으로 고를 수 있습니다.
 
-| 키 | 동영상 | 사진 |
-|---|---|---|
-| Space | 재생 / 일시정지 | |
-| ← / → | 5초 뒤로 / 앞으로 | 이전 / 다음 사진 |
-| ↑ / ↓, 마우스 휠 | 볼륨 | 휠은 이전 / 다음 사진 |
-| PageUp / PageDown | 같은 폴더의 이전 / 다음 파일 | 같은 폴더의 이전 / 다음 파일 |
-| `[` / `]`, Backspace | 배속 0.25씩 조절, 원래 속도로 | |
-| M | 음소거 | |
-| F, F11, Enter, 더블클릭 | 전체 화면 (Esc로 나가기) | 전체 화면 |
+| 키 | 동영상 | 사진 | PDF |
+|---|---|---|---|
+| Space | 재생 / 일시정지 | 움직이는 GIF 멈춤 / 재생 | |
+| ← / → | 5초 뒤로 / 앞으로 | 이전 / 다음 사진 | 이전 / 다음 쪽 |
+| ↑ / ↓, 마우스 휠 | 볼륨 | 휠은 이전 / 다음 사진 | 휠은 이전 / 다음 쪽 |
+| Home / End | | | 첫 쪽 / 마지막 쪽 |
+| PageUp / PageDown | 같은 폴더의 이전 / 다음 파일 | 같은 폴더의 이전 / 다음 파일 | 같은 폴더의 이전 / 다음 파일 |
+| `[` / `]`, Backspace | 배속 0.25씩 조절, 원래 속도로 | | |
+| M | 음소거 | | |
+| Ctrl+S | 다른 형식으로 저장 | 다른 형식으로 저장 | 다른 형식으로 저장 |
+| F, F11, Enter, 더블클릭 | 전체 화면 (Esc로 나가기) | 전체 화면 | 전체 화면 |
 
-이전·다음 파일은 지금 보고 있는 것과 같은 종류(동영상이면 동영상, 사진이면 사진)만 탐색기와 같은 이름 순서로 넘깁니다. 정지 버튼은 영상을 닫지 않고 처음으로 돌려서 멈춥니다.
+이전·다음 파일은 지금 보고 있는 것과 같은 종류(동영상, 사진, 문서)만 탐색기와 같은 이름 순서로 넘기고, 넘길 파일이 없는 쪽 버튼은 꺼 둡니다. 정지 버튼은 영상을 닫지 않고 처음으로 돌려서 멈춥니다. PDF는 창 크기와 화면 배율에 맞춰 쪽을 다시 그려서, 창을 키우거나 전체 화면으로 바꿔도 글자가 흐려지지 않습니다.
+
+### 다른 형식으로 저장
+
+조작 막대의 저장 버튼(Ctrl+S)을 누르면 지금 보는 파일에 맞는 항목만 나옵니다.
+
+| 보고 있는 것 | 저장할 수 있는 것 |
+|---|---|
+| 동영상 | 지금 위치부터 5초·10초를 GIF로, MP4가 아닌 동영상은 MP4로 |
+| 움직이는 GIF | MP4 |
+| 사진 | JPG, PNG, 이 사진 한 장 또는 같은 폴더의 사진 전부를 PDF 하나로 |
+| PDF | 지금 쪽을 PNG·JPG로, 모든 쪽을 고른 폴더에 PNG로 |
+
+GIF는 초당 15장면, 가로 최대 480픽셀로 만들고, 장면 전체에서 고른 256색 팔레트를 씁니다. 사진을 PDF로 묶을 때는 사진 한 장이 한 쪽이 되고, 쪽 크기는 사진을 96dpi로 본 크기입니다. PDF 쪽은 192dpi로 저장합니다. 변환은 한 번에 하나씩 돌고, 진행률과 결과는 아래 상태 줄에 나옵니다.
 
 ## 빌드와 실행
 
@@ -37,9 +53,9 @@ dotnet run --project src/MediaPlayer.App
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
-Release로 게시한 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하고, 시작 메뉴에 바로 가기를 만든 뒤 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 다시 실행하면 새로 빌드한 것으로 덮어쓰고, `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
+Release로 게시한 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하고, 시작 메뉴에 바로 가기를 만든 뒤 처음 설치할 때만 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 다시 실행하면 새로 빌드한 것으로 덮어쓰고(설치된 뷰어가 켜져 있으면 닫습니다), `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
 
-등록은 앱이 직접 합니다. `MediaPlayer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
+등록은 앱이 직접 합니다. `MediaPlayer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
 
 ## libmpv
 
@@ -49,19 +65,20 @@ Release로 게시한 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하�
 
 ```text
 src/
-  MediaPlayer.Core/     플러그인 인터페이스 (IPlugin, IVideoBackend, IImageDecoder)
-  MediaPlayer.App/      WPF 앱: 창, 조작, 플러그인 로더
+  MediaPlayer.Core/     플러그인 인터페이스
+  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, PDF 쓰기, 플러그인 로더, 기본 앱 등록
 plugins/
-  MediaPlayer.Plugin.Mpv/       libmpv 동영상 엔진
-  MediaPlayer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더
+  MediaPlayer.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
+  MediaPlayer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
+  MediaPlayer.Plugin.Pdf/       Windows 내장 PDF 엔진
 scripts/
   fetch-libmpv.ps1      libmpv 내려받기
   install.ps1           현재 사용자용 설치·기본 앱 등록
 ```
 
-앱은 시작할 때 실행 파일 옆의 `plugins\<이름>\<이름>.dll`을 하나씩 읽어서 `IPlugin`을 구현한 공개 클래스를 만듭니다. 플러그인마다 따로 `AssemblyLoadContext`를 쓰기 때문에 플러그인끼리 의존 DLL 버전이 달라도 부딪히지 않고, `MediaPlayer.Core`만 앱과 같은 것을 공유합니다. 네이티브 DLL(예: `libmpv-2.dll`)도 플러그인 폴더 안에서 찾습니다. 파일을 열 때는 확장자를 `Extensions`에 적어 둔 플러그인 중 먼저 불러온 것을 쓰고, 동영상 엔진을 먼저 찾은 뒤 사진 디코더를 찾습니다. 불러오지 못한 플러그인은 첫 화면 아래쪽에 이유와 함께 표시됩니다.
+앱은 시작할 때 실행 파일 옆의 `plugins\<이름>\<이름>.dll`을 하나씩 읽어서 `IPlugin`을 구현한 공개 클래스를 만듭니다. 플러그인마다 따로 `AssemblyLoadContext`를 쓰기 때문에 플러그인끼리 의존 DLL 버전이 달라도 부딪히지 않고, `MediaPlayer.Core`만 앱과 같은 것을 공유합니다. 네이티브 DLL(예: `libmpv-2.dll`)도 플러그인 폴더 안에서 찾습니다. 파일을 열 때는 확장자를 `Extensions`에 적어 둔 플러그인 중 먼저 불러온 것을 쓰고, 동영상 엔진 → 사진 디코더 → 문서 엔진 순서로 찾습니다. 불러오지 못한 플러그인은 첫 화면 아래쪽에 이유와 함께 표시됩니다.
 
-빌드할 때는 앱 프로젝트가 `plugins/*/*.csproj`를 빌드 순서용으로만 참조하고, 빌드나 게시(publish)가 끝나면 각 플러그인 출력 폴더를 앱 출력의 `plugins\<이름>\`으로 복사합니다. 플러그인의 네이티브 DLL은 `None` 항목으로 두면 앱 출력 폴더에도 따라 복사되므로, mpv 플러그인처럼 빌드 후 자기 출력 폴더에만 직접 복사합니다. 그래서 `plugins` 아래에 프로젝트를 추가하면 따로 등록하지 않아도 함께 빌드되고 배포됩니다.
+빌드할 때는 앱 프로젝트가 `plugins/*/*.csproj`를 빌드 순서용으로만 참조하고, 빌드나 게시(publish)가 끝나면 각 플러그인 출력 폴더를 앱 출력의 `plugins\<이름>\`으로 복사합니다. 플러그인의 네이티브 DLL은 `None` 항목으로 두면 앱 출력 폴더에도 따라 복사되므로, mpv 플러그인처럼 빌드 후 자기 출력 폴더에만 직접 복사합니다. 이 참조에는 `SkipGetTargetFrameworkProperties`를 붙여 두어서, PDF 플러그인처럼 Windows SDK 버전이 붙은 대상 프레임워크(`net10.0-windows10.0.19041.0`)를 쓰는 플러그인도 함께 빌드됩니다. 그래서 `plugins` 아래에 프로젝트를 추가하면 따로 등록하지 않아도 함께 빌드되고 배포됩니다.
 
 ### mpv 플러그인의 스레드 규칙
 
@@ -69,13 +86,17 @@ mpv는 `wid` 옵션으로 받은 창 아래에 자기 스레드에서 자식 창
 
 영상 영역은 Win32 자식 창이라 WPF 요소를 그 위에 겹쳐 그릴 수 없고, 마우스 입력도 mpv 창이 받습니다. 클릭·더블클릭·휠은 mpv `keybind`로 `script-message`를 보내게 해서 `Clicked`, `DoubleClicked`, `Wheel` 이벤트로 앱에 넘깁니다. 같은 이유로 재생 중인 영상 위에는 파일을 끌어다 놓을 수 없고, 아래 조작 막대에 놓아야 합니다.
 
+`MpvEncoder`는 이 규칙과 상관이 없습니다. 창 없이 libmpv의 인코딩 모드(`o` 옵션)로 돌고, 변환할 때마다 mpv 인스턴스를 새로 만들어 백그라운드 스레드에서 끝날 때까지 기다립니다. 필터 그래프처럼 쉼표와 대괄호가 섞인 옵션 값은 mpv의 `%길이%값` 인용으로 넘깁니다.
+
 ## 플러그인 만들기
 
 1. `plugins/MediaPlayer.Plugin.<이름>/`에 클래스 라이브러리를 만들고, 기존 플러그인처럼 `UseWPF`, `EnableDynamicLoading`을 켭니다.
 2. `MediaPlayer.Core`를 참조하되 `<Private>false</Private>`와 `<ExcludeAssets>runtime</ExcludeAssets>`를 붙여 Core가 플러그인 폴더에 복사되지 않게 합니다.
-3. `IVideoBackend`나 `IImageDecoder`를 구현한 공개 클래스를 매개변수 없는 생성자로 만듭니다.
-   - `IImageDecoder.Decode`는 백그라운드 스레드에서 불리므로 `Freeze()`한 이미지를 돌려줘야 합니다.
-   - `IVideoBackend`의 이벤트는 어느 스레드에서 올려도 되고, 앱이 UI 스레드로 넘겨서 처리합니다.
+3. 아래 인터페이스 중 하나를 구현한 공개 클래스를 매개변수 없는 생성자로 만듭니다. 한 플러그인에 여러 클래스를 둬도 됩니다.
+   - `IVideoBackend`: 재생 엔진. 이벤트는 어느 스레드에서 올려도 되고, 앱이 UI 스레드로 넘겨서 처리합니다.
+   - `IImageDecoder`: 사진 디코더. `Decode`는 백그라운드 스레드에서 불리므로 `Freeze()`한 이미지를 돌려줘야 합니다. 움직이는 사진도 열려면 `IAnimatedImageDecoder`를 구현해 앞 장면과 합성을 마친 장면 목록을 돌려줍니다.
+   - `IDocumentRenderer`: 여러 쪽짜리 문서 엔진. 여는 것도, 쪽을 그리는 것도 백그라운드 스레드에서 겹쳐 불릴 수 있습니다.
+   - `IVideoEncoder`: 동영상·GIF 변환기. `Extensions`는 읽을 수 있는 원본 확장자이고, 앱의 저장 메뉴가 이 목록으로 변환 항목을 보여 줍니다.
 4. `dotnet build`를 하면 앱의 `plugins` 폴더에 함께 들어갑니다. 이미 빌드된 앱에 붙일 때는 출력 폴더를 통째로 `plugins\<어셈블리 이름>\`에 넣으면 됩니다.
 
 ## 라이선스

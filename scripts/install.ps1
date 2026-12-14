@@ -66,5 +66,5 @@ $link.WorkingDirectory = $Destination
 $link.Save()
 
 Write-Host "Installed to $Destination"
-# Opens this app's page in Settings > Default apps so the user can pick it.
-Start-Process "ms-settings:defaultapps?registeredAppUser=$([uri]::EscapeDataString($name))"
+# On first install, open this app's page in Settings > Default apps so the user can pick it.
+if (-not $previous) { Start-Process "ms-settings:defaultapps?registeredAppUser=$([uri]::EscapeDataString($name))" }

@@ -14,7 +14,7 @@
         </Grid.RowDefinitions>
 
         <Grid x:Name="Stage" Background="{StaticResource StageBrush}"
-              MouseLeftButtonDown="OnStageMouseDown" MouseWheel="OnStageWheel">
+              MouseLeftButtonDown="OnStageMouseDown" MouseWheel="OnStageWheel" SizeChanged="OnStageSizeChanged">
             <ContentControl x:Name="VideoSlot" Focusable="False" Visibility="Collapsed" />
             <Image x:Name="ImageView" Visibility="Collapsed" Stretch="Uniform" StretchDirection="DownOnly"
                    RenderOptions.BitmapScalingMode="HighQuality" />
@@ -27,9 +27,9 @@
                                    Foreground="{StaticResource AccentBrush}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="동영상이나 사진을 끌어다 놓으세요" FontSize="22" FontWeight="SemiBold"
+                    <TextBlock Text="동영상, 사진, PDF를 끌어다 놓으세요" FontSize="22" FontWeight="SemiBold"
                                Margin="0,24,0,0" HorizontalAlignment="Center" />
-                    <TextBlock Text="재생할 파일을 고르거나 창 안으로 바로 끌어다 놓으면 열려요" FontSize="13"
+                    <TextBlock Text="파일을 고르거나 창 안으로 바로 끌어다 놓으면 열려요" FontSize="13"
                                Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"
                                HorizontalAlignment="Center" />
                     <Button Style="{StaticResource AccentButton}" Margin="0,24,0,0" HorizontalAlignment="Center"
@@ -102,6 +102,12 @@
                                            VerticalAlignment="Center" Margin="0,3,0,0" />
                             </Grid>
                         </Button>
+                        <Button x:Name="PrevPageButton" Style="{StaticResource IconButton}" Content="&#xE76B;"
+                                ToolTip="이전 쪽 (←, 휠)" Click="OnPrevPageClick" />
+                        <TextBlock x:Name="PageText" FontSize="13" MinWidth="64" TextAlignment="Center"
+                                   VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                        <Button x:Name="NextPageButton" Style="{StaticResource IconButton}" Content="&#xE76C;"
+                                ToolTip="다음 쪽 (→, 휠)" Click="OnNextPageClick" />
                         <Button x:Name="NextFileButton" Style="{StaticResource IconButton}" Content="&#xE893;"
                                 ToolTip="다음 파일 (PageDown)" Click="OnNextFileClick" />
                         <Button x:Name="SpeedButton" Style="{StaticResource TextButton}" Content="1×"
@@ -115,6 +121,8 @@
                                 ToolTip="음소거 (M)" Click="OnMuteClick" />
                         <Slider x:Name="VolumeBar" Style="{StaticResource FluentSlider}" Width="96"
                                 Minimum="0" Maximum="100" Value="80" Margin="0,0,8,0" ToolTip="볼륨 (↑ ↓ 키, 영상 위 휠)" />
+                        <Button x:Name="SaveAsButton" Style="{StaticResource IconButton}" Content="&#xE792;"
+                                ToolTip="다른 형식으로 저장 (Ctrl+S)" Click="OnSaveAsClick" />
                         <Button Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="파일 열기 (Ctrl+O)"
                                 Click="OnOpenClick" />
                         <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Content="&#xE740;"

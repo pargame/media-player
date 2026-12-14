@@ -16,6 +16,8 @@ public sealed class PluginHost : IDisposable
     public IReadOnlyList<string> Failures => _failures;
     public IEnumerable<IVideoBackend> VideoBackends => _plugins.OfType<IVideoBackend>();
     public IEnumerable<IImageDecoder> ImageDecoders => _plugins.OfType<IImageDecoder>();
+    public IEnumerable<IDocumentRenderer> DocumentRenderers => _plugins.OfType<IDocumentRenderer>();
+    public IEnumerable<IVideoEncoder> VideoEncoders => _plugins.OfType<IVideoEncoder>();
 
     public static PluginHost Load(string pluginsDirectory)
     {
@@ -51,7 +53,9 @@ public sealed class PluginHost : IDisposable
 
     public IImageDecoder? FindImage(string extension) => ImageDecoders.FirstOrDefault(p => Handles(p, extension));
 
-    public bool CanOpen(string extension) => _plugins.Any(p => Handles(p, extension));
+    public IDocumentRenderer? FindDocument(string extension) => DocumentRenderers.FirstOrDefault(p => Handles(p, extension));
+
+    public IVideoEncoder? FindEncoder(string extension) => VideoEncoders.FirstOrDefault(p => Handles(p, extension));
 
     private static bool Handles(IPlugin plugin, string extension) =>
         plugin.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase);

@@ -17,7 +17,8 @@
   <!-- plugins 아래 프로젝트는 참조하지 않고 빌드 순서만 맞춘 뒤, 결과물을 앱의 plugins\<이름>\ 으로 복사한다. -->
   <ItemGroup>
     <PluginProject Include="..\..\plugins\*\*.csproj" />
-    <ProjectReference Include="@(PluginProject)" ReferenceOutputAssembly="false" />
+    <!-- 플러그인은 대상 프레임워크가 앱과 다를 수 있으므로(예: PDF 플러그인의 Windows SDK 버전) 호환성 검사를 건너뛴다. -->
+    <ProjectReference Include="@(PluginProject)" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 
   <Target Name="CollectPluginFiles">
