@@ -25,7 +25,15 @@ public sealed class TableRow(List<string> cells) : INotifyPropertyChanged
         }
     }
 
-    public string this[int column] => column < Cells.Count ? Cells[column] : "";
+    /// <summary>
+    /// 칸 글자. DataGrid는 한쪽 방향 바인딩이나 setter 없는 속성의 열을 읽기 전용으로 만들기 때문에 setter를 두지만,
+    /// 실제 값은 실행 취소 기록을 남기도록 TableEditor.SetCell로만 바꾸고 바인딩이 되돌려 쓰는 값은 무시한다.
+    /// </summary>
+    public string this[int column]
+    {
+        get => column < Cells.Count ? Cells[column] : "";
+        set { }
+    }
 
     internal void Set(int column, string value)
     {

@@ -76,8 +76,9 @@ public partial class MainWindow
             TableView.Columns.Add(new DataGridTextColumn
             {
                 Header = TableEditor.ColumnName(i),
-                // 칸에 쓰는 것은 CellEditEnding에서 직접 해서 실행 취소 기록을 남기므로, 바인딩은 읽기만 한다.
-                Binding = new Binding($"[{i}]") { Mode = BindingMode.OneWay },
+                // 칸에 쓰는 것은 CellEditEnding에서 TableEditor로 직접 해서 실행 취소 기록을 남긴다.
+                // 바인딩은 열이 편집 가능하도록 양방향으로 두되, 인덱서 setter가 되돌려 쓰는 값을 무시한다.
+                Binding = new Binding($"[{i}]") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.Explicit },
                 ElementStyle = (Style)FindResource("TableCellText"),
                 EditingElementStyle = (Style)FindResource("TableCellEditor"),
                 MinWidth = 64,
