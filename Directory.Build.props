@@ -6,6 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Authors>pargame</Authors>
-    <Product>Media Player</Product>
+    <Product>뷰어</Product>
   </PropertyGroup>
 </Project>

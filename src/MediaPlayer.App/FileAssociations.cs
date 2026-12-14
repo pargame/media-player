@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -10,9 +11,10 @@ namespace MediaPlayer.App;
 /// </summary>
 internal static class FileAssociations
 {
-    public const string DisplayName = "미디어 플레이어";
+    public static readonly string DisplayName =
+        Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyTitleAttribute>()?.Title ?? AppKey;
 
-    private static readonly string AppKey = Path.GetFileNameWithoutExtension(ExePath);
+    private static string AppKey => Path.GetFileNameWithoutExtension(ExePath);
     private static string ExePath => Environment.ProcessPath!;
     private static string ExeName => Path.GetFileName(ExePath);
     private static string CapabilitiesPath => $@"Software\{AppKey}\Capabilities";
@@ -79,8 +81,13 @@ internal static class FileAssociations
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{ImageProgId}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\Applications\{ExeName}", throwOnMissingSubKey: false);
         Registry.CurrentUser.DeleteSubKeyTree($@"Software\{AppKey}", throwOnMissingSubKey: false);
+        // 이름이 바뀌었어도 이전 등록이 남지 않도록 이름이 아니라 가리키는 경로로 찾아 지운다.
         using (var registered = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", writable: true))
-            registered?.DeleteValue(DisplayName, throwOnMissingValue: false);
+        {
+            foreach (var name in registered?.GetValueNames() ?? [])
+                if (string.Equals(registered!.GetValue(name) as string, CapabilitiesPath, StringComparison.OrdinalIgnoreCase))
+                    registered.DeleteValue(name);
+        }
 
         NotifyShell();
     }

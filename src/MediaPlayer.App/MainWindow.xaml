@@ -1,7 +1,7 @@
 <Window x:Class="MediaPlayer.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="미디어 플레이어" Width="1100" Height="700" MinWidth="720" MinHeight="420"
+        Width="1100" Height="700" MinWidth="720" MinHeight="420"
         Background="{StaticResource BarBrush}" FontFamily="{StaticResource TextFont}"
         Foreground="{StaticResource TextPrimaryBrush}" AllowDrop="True" WindowStartupLocation="CenterScreen"
         SourceInitialized="OnSourceInitialized" DragOver="OnDragOver" Drop="OnDrop"

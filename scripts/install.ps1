@@ -54,8 +54,10 @@ finally {
     Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+$previous = Get-DisplayName
 Invoke-App '--register'
 $name = Get-DisplayName
+if ($previous -and $previous -ne $name) { Remove-Item (Join-Path $programs "$previous.lnk") -ErrorAction SilentlyContinue }
 
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut((Join-Path $programs "$name.lnk"))

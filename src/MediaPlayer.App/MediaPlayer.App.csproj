@@ -5,6 +5,9 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>MediaPlayer</AssemblyName>
     <RootNamespace>MediaPlayer.App</RootNamespace>
+    <!-- 창 제목, 시작 메뉴, 기본 앱 목록에 보이는 이름. 코드는 이 값을 읽어 쓴다. -->
+    <AssemblyTitle>뷰어</AssemblyTitle>
+    <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
