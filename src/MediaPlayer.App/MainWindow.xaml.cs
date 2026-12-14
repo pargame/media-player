@@ -174,7 +174,7 @@ public partial class MainWindow : Window
                  })
             element.Visibility = videoOnly;
 
-        PrevFileButton.IsEnabled = NextFileButton.IsEnabled = kind != MediaKind.None;
+        UpdateNavigationButtons();
         var name = _currentPath is null || kind == MediaKind.None ? null : Path.GetFileName(_currentPath);
         TitleText.Text = name ?? "";
         Title = name is null ? AppTitle : $"{name} - {AppTitle}";
@@ -264,10 +264,11 @@ public partial class MainWindow : Window
         SetSpeed(next == 0 ? SpeedPresets[0] : next);
     }
 
-    /// <summary>같은 폴더에서 지금 보고 있는 것과 같은 종류(동영상/사진)의 이전·다음 파일을 연다.</summary>
-    private void Navigate(int direction)
+    /// <summary>같은 폴더에서 지금 보고 있는 것과 같은 종류(동영상/사진)의 파일을 탐색기 순서로 모으고, 지금 파일의 위치를 함께 돌려준다.</summary>
+    private (List<string> Files, int Index) GetSiblings()
     {
-        if (_currentPath is null || Path.GetDirectoryName(_currentPath) is not { } folder) return;
+        if (_kind == MediaKind.None || _currentPath is null || Path.GetDirectoryName(_currentPath) is not { } folder)
+            return ([], -1);
         var isVideo = _plugins.FindVideo(Path.GetExtension(_currentPath)) is not null;
         var files = Directory.EnumerateFiles(folder)
             .Where(f => isVideo
@@ -275,12 +276,23 @@ public partial class MainWindow : Window
                 : _plugins.FindImage(Path.GetExtension(f)) is not null)
             .Order(NaturalFileNameComparer.Instance)
             .ToList();
+        return (files, files.FindIndex(f => string.Equals(f, _currentPath, StringComparison.OrdinalIgnoreCase)));
+    }
 
-        var index = files.FindIndex(f => string.Equals(f, _currentPath, StringComparison.OrdinalIgnoreCase));
+    private void UpdateNavigationButtons()
+    {
+        var (files, index) = GetSiblings();
+        PrevFileButton.IsEnabled = index > 0;
+        NextFileButton.IsEnabled = index >= 0 && index < files.Count - 1;
+    }
+
+    private void Navigate(int direction)
+    {
+        var (files, index) = GetSiblings();
         var target = index + direction;
         if (index < 0 || target < 0 || target >= files.Count)
         {
-            ShowStatus(direction > 0 ? "마지막 파일이에요" : "첫 번째 파일이에요");
+            UpdateNavigationButtons();
             return;
         }
         OpenFile(files[target]);
