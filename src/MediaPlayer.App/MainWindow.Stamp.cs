@@ -40,6 +40,7 @@ public partial class MainWindow
     {
         if (show && !CanStamp) return;
         StampPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        StampButton.IsChecked = show;
         // 도장 층은 도장 모드에서만 빈 곳 클릭(고른 것 풀기)을 받는다.
         StampLayer.Background = show ? Brushes.Transparent : null;
         if (show)
@@ -62,17 +63,19 @@ public partial class MainWindow
             if (thumbnail is null) continue;
             var tile = new Border
             {
-                Width = 72,
-                Height = 72,
+                Width = 76,
+                Height = 76,
                 Margin = new Thickness(0, 0, 8, 8),
-                CornerRadius = new CornerRadius(6),
-                Background = new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF4)),
-                BorderBrush = (Brush)FindResource("DividerBrush"),
-                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF6)),
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(2),
                 Cursor = Cursors.Hand,
                 ToolTip = $"{Path.GetFileName(file)} · 누르면 지금 쪽에 놓아요",
-                Child = new Image { Source = thumbnail, Margin = new Thickness(6), Stretch = Stretch.Uniform },
+                Child = new Image { Source = thumbnail, Margin = new Thickness(8), Stretch = Stretch.Uniform },
             };
+            tile.MouseEnter += (_, _) => tile.BorderBrush = (Brush)FindResource("AccentBrush");
+            tile.MouseLeave += (_, _) => tile.BorderBrush = Brushes.Transparent;
             tile.MouseLeftButtonUp += (_, _) => PlaceStamp(file);
             var remove = new MenuItem { Header = "목록에서 빼기" };
             remove.Click += (_, _) =>
@@ -136,6 +139,41 @@ public partial class MainWindow
         if (first is not null) PlaceStamp(first);
     }
 
+    /// <summary>
+    /// 끌어다 놓은 파일이 그림이고 도장을 넣을 수 있는 상태(문서를 보는 중이거나 도장 패널이 열림)면 놓은 자리에 도장으로 놓는다.
+    /// 처리했으면 true를 돌려주고, 아니면 파일을 여는 원래 동작에 맡긴다.
+    /// </summary>
+    private bool TryDropStamps(string[] files, DragEventArgs e)
+    {
+        if (!CanStamp || !(StampMode || _kind == MediaKind.Document)) return false;
+        var images = files.Where(f => _plugins.FindImage(Path.GetExtension(f)) is not null).ToList();
+        if (images.Count == 0) return false;
+
+        // 패널을 열면 쪽 크기가 바뀌므로, 놓은 자리는 미리 쪽 크기에 대한 비율로 바꿔 둔다.
+        var point = e.GetPosition(StampLayer);
+        double width = StampLayer.ActualWidth, height = StampLayer.ActualHeight;
+        Point? center = width > 0 && height > 0 && point.X >= 0 && point.Y >= 0 && point.X <= width && point.Y <= height
+            ? new Point(point.X / width, point.Y / height)
+            : null;
+        if (!StampMode) ShowStampPanel(true);
+        for (var n = 0; n < images.Count; n++)
+        {
+            try
+            {
+                if (LoadStampImage(images[n]) is null) throw new NotSupportedException("그림으로 읽을 수 없어요");
+                var saved = StampLibrary.Add(images[n]);
+                // 여러 장을 한꺼번에 놓으면 겹치지 않게 조금씩 비껴 놓는다.
+                PlaceStamp(saved, center is { } c ? new Point(c.X + n * 0.03, c.Y + n * 0.03) : null);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                ShowStatus($"{Path.GetFileName(images[n])}을(를) 도장으로 넣지 못했어요: {ex.Message}");
+            }
+        }
+        LoadStampGallery();
+        return true;
+    }
+
     private StampImage? LoadStampImage(string path)
     {
         if (_stampImages.TryGetValue(path, out var cached)) return cached;
@@ -152,7 +190,8 @@ public partial class MainWindow
         }
     }
 
-    private void PlaceStamp(string file)
+    /// <summary>그림을 도장으로 놓는다. center는 쪽 크기에 대한 비율로 준 가운데 자리이고, 없으면 쪽 가운데에 놓는다.</summary>
+    private void PlaceStamp(string file, Point? center = null)
     {
         if (!CanStamp || StampLayer.ActualWidth < 1 || LoadStampImage(file) is not { } image)
         {
@@ -166,10 +205,10 @@ public partial class MainWindow
         {
             Page = _kind == MediaKind.Document ? _page : 0,
             Width = DefaultStampWidth,
-            X = 0.5 - DefaultStampWidth / 2,
-            Y = Math.Max(0, 0.5 - height / 2),
-            // 투명한 부분이 없는 그림(스캔한 도장 등)은 흰 바탕을 지우고 시작한다.
-            RemoveWhite = !HasTransparency(image.Original),
+            X = (center?.X ?? 0.5) - DefaultStampWidth / 2,
+            Y = Math.Max(center is null ? 0 : -height / 2, (center?.Y ?? 0.5) - height / 2),
+            // 투명한 부분이 없는 그림(스캔한 도장, 사진으로 찍은 서명 등)은 배경을 지우고 시작한다.
+            RemoveBackground = !HasTransparency(image.Original),
         };
         _stamps.Add(stamp);
         _stampsDirty = true;
@@ -203,7 +242,7 @@ public partial class MainWindow
         if (stamp is not null)
         {
             _updatingStampEditor = true;
-            StampWhiteCheck.IsChecked = stamp.RemoveWhite;
+            StampBackgroundCheck.IsChecked = stamp.RemoveBackground;
             StampAllPagesCheck.IsChecked = stamp.AllPages;
             StampAllPagesCheck.IsEnabled = _kind == MediaKind.Document && (_document?.PageCount ?? 1) > 1;
             StampOpacitySlider.Value = stamp.Opacity * 100;
@@ -352,7 +391,7 @@ public partial class MainWindow
     private void OnStampOptionChanged(object sender, RoutedEventArgs e)
     {
         if (_updatingStampEditor || _selectedStamp is not { } stamp) return;
-        stamp.RemoveWhite = StampWhiteCheck.IsChecked == true;
+        stamp.RemoveBackground = StampBackgroundCheck.IsChecked == true;
         stamp.AllPages = StampAllPagesCheck.IsChecked == true;
         if (!stamp.AllPages) stamp.Page = _kind == MediaKind.Document ? _page : 0;
         _stampsDirty = true;
@@ -448,7 +487,7 @@ public partial class MainWindow
         var stamps = _stamps.Select(s => new PlacedStamp(s.Image)
         {
             Page = s.Page, AllPages = s.AllPages, X = s.X, Y = s.Y, Width = s.Width,
-            Rotation = s.Rotation, Opacity = s.Opacity, RemoveWhite = s.RemoveWhite,
+            Rotation = s.Rotation, Opacity = s.Opacity, RemoveBackground = s.RemoveBackground,
         }).ToList();
 
         if (_kind == MediaKind.Document && _plugins.FindDocument(Path.GetExtension(source)) is { } renderer)

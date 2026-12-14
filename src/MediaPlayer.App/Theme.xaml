@@ -5,8 +5,15 @@
     <Color x:Key="AccentColor">#4CC2FF</Color>
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="StageBrush" Color="#000000" />
-    <SolidColorBrush x:Key="BarBrush" Color="#202020" />
-    <SolidColorBrush x:Key="DividerBrush" Color="#2E2E2E" />
+    <SolidColorBrush x:Key="BarBrush" Color="#1C1C1F" />
+    <SolidColorBrush x:Key="DividerBrush" Color="#2C2C31" />
+    <SolidColorBrush x:Key="ChipBrush" Color="#2A2A2F" />
+    <SolidColorBrush x:Key="ChipBorderBrush" Color="#38383F" />
+    <!-- 강조 버튼의 바탕: 하늘색에서 보라 쪽으로 옅게 흐른다 -->
+    <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#4CC2FF" Offset="0" />
+        <GradientStop Color="#7A8CFF" Offset="1" />
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9E9E9E" />
     <SolidColorBrush x:Key="TrackBrush" Color="#4DFFFFFF" />
@@ -85,30 +92,99 @@
         </Setter>
     </Style>
 
-    <!-- 아이콘 버튼: 배경 없이 있다가 마우스를 올리면 옅게 밝아진다 -->
+    <!-- 아이콘 버튼: 배경 없이 있다가 마우스를 올리면 둥근 판이 부드럽게 떠오르고, 누르면 살짝 눌린다 -->
     <Style x:Key="IconButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="Width" Value="40" />
-        <Setter Property="Height" Value="40" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="Width" Value="42" />
+        <Setter Property="Height" Value="42" />
         <Setter Property="Margin" Value="2,0" />
         <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <ScaleTransform />
+            </Setter.Value>
+        </Setter>
         <Setter Property="ToolTipService.InitialShowDelay" Value="500" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="6">
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}" CornerRadius="21" />
+                        <Border x:Name="Hover" Background="#FFFFFF" CornerRadius="21" Opacity="0" />
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource HoverBrush}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity"
+                                                         To="0.1" Duration="0:0:0.12" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource PressedBrush}" />
-                            <Setter Property="Opacity" Value="0.8" />
+                            <Setter Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.92" ScaleY="0.92" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.28" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 글자 버튼(+ 행, 배속): 옅은 테두리가 있는 알약 모양 -->
+    <Style x:Key="TextButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Width" Value="NaN" />
+        <Setter Property="MinWidth" Value="48" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="Margin" Value="4,0" />
+        <Setter Property="Background" Value="{StaticResource ChipBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ChipBorderBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="17" />
+                        <Border x:Name="Hover" Background="#FFFFFF" CornerRadius="17" Opacity="0" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Opacity" Value="0.08" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.95" ScaleY="0.95" />
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.3" />
@@ -119,33 +195,54 @@
         </Setter>
     </Style>
 
-    <Style x:Key="TextButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+    <!-- 켜고 끄는 알약 버튼(도장): 켜지면 강조색으로 채워진다 -->
+    <Style x:Key="ChipToggle" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="Background" Value="{StaticResource ChipBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ChipBorderBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Width" Value="52" />
-    </Style>
-
-    <!-- 재생 버튼: 가운데에 놓는 흰 원 -->
-    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
-        <Setter Property="Foreground" Value="#111111" />
-        <Setter Property="Background" Value="#FFFFFF" />
-        <Setter Property="FontSize" Value="18" />
-        <Setter Property="Width" Value="46" />
-        <Setter Property="Height" Value="46" />
-        <Setter Property="Margin" Value="10,0" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="14,0,16,0" />
+        <Setter Property="Margin" Value="6,0" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <ScaleTransform />
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ToolTipService.InitialShowDelay" Value="500" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="23">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid>
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="17" />
+                        <Border x:Name="Hover" Background="#FFFFFF" CornerRadius="17" Opacity="0" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="#E3E3E3" />
+                            <Setter TargetName="Hover" Property="Opacity" Value="0.08" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource AccentGradient}" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="Transparent" />
+                            <Setter Property="Foreground" Value="#0B0B10" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="#C8C8C8" />
+                            <Setter Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.95" ScaleY="0.95" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.3" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -153,29 +250,87 @@
         </Setter>
     </Style>
 
-    <!-- 강조색 버튼: 시작 화면의 "파일 열기" -->
+    <!-- 재생 버튼: 가운데에 놓는 강조색 원, 은은하게 빛난다 -->
+    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Foreground" Value="#0B0B10" />
+        <Setter Property="Background" Value="{StaticResource AccentGradient}" />
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="Width" Value="52" />
+        <Setter Property="Height" Value="52" />
+        <Setter Property="Margin" Value="12,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Ellipse Fill="{TemplateBinding Background}">
+                            <Ellipse.Effect>
+                                <DropShadowEffect Color="{StaticResource AccentColor}" BlurRadius="22" ShadowDepth="0"
+                                                  Opacity="0.45" />
+                            </Ellipse.Effect>
+                        </Ellipse>
+                        <Ellipse x:Name="Hover" Fill="#FFFFFF" Opacity="0" />
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Opacity" Value="0.15" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.92" ScaleY="0.92" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.3" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 강조 버튼("파일 열기", 도장 저장): 그라데이션 알약 -->
     <Style x:Key="AccentButton" TargetType="Button">
-        <Setter Property="Foreground" Value="#000000" />
-        <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+        <Setter Property="Foreground" Value="#0B0B10" />
+        <Setter Property="Background" Value="{StaticResource AccentGradient}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="22,9" />
+        <Setter Property="Padding" Value="24,11" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <ScaleTransform />
+            </Setter.Value>
+        </Setter>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="6"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="22" />
+                        <Border x:Name="Hover" Background="#FFFFFF" CornerRadius="22" Opacity="0" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Opacity" Value="0.9" />
+                            <Setter TargetName="Hover" Property="Opacity" Value="0.12" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter Property="Opacity" Value="0.75" />
+                            <Setter Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.3" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -183,15 +338,16 @@
         </Setter>
     </Style>
 
-    <!-- 패널 안의 보조 버튼: 강조색 버튼과 같은 모양에 회색 바탕 -->
+    <!-- 패널 안의 보조 버튼: 강조 버튼과 같은 모양에 어두운 바탕과 옅은 테두리 -->
     <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource AccentButton}">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="#2D2D2D" />
+        <Setter Property="Background" Value="{StaticResource ChipBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ChipBorderBrush}" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="Padding" Value="16,9" />
     </Style>
 
-    <!-- 어두운 패널용 확인란: 둥근 네모 안에 강조색 체크 -->
+    <!-- 어두운 패널용 켜기/끄기 스위치: 글은 왼쪽, 스위치는 오른쪽 끝 -->
     <Style x:Key="PanelCheck" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="FontSize" Value="13" />
@@ -200,20 +356,42 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <StackPanel Orientation="Horizontal" Background="Transparent">
-                        <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1"
-                                BorderBrush="#8A8A8A" Background="Transparent" VerticalAlignment="Center">
-                            <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="12"
-                                       Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Visibility="Collapsed" />
+                    <Grid Background="Transparent" MinHeight="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <Border x:Name="Track" Grid.Column="1" Width="40" Height="22" CornerRadius="11"
+                                Background="#3A3A41" VerticalAlignment="Center">
+                            <Ellipse x:Name="Knob" Width="16" Height="16" Fill="#D8D8DE" HorizontalAlignment="Left"
+                                     Margin="3,0">
+                                <Ellipse.RenderTransform>
+                                    <TranslateTransform x:Name="KnobShift" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
                         </Border>
-                        <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
-                    </StackPanel>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBrush}" />
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Track" Property="Background" Value="{StaticResource AccentGradient}" />
+                            <Setter TargetName="Knob" Property="Fill" Value="#FFFFFF" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobShift" Storyboard.TargetProperty="X"
+                                                         To="18" Duration="0:0:0.14" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobShift" Storyboard.TargetProperty="X"
+                                                         To="0" Duration="0:0:0.14" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -224,7 +402,7 @@
         </Setter>
     </Style>
 
-    <!-- 슬라이더: 가는 둥근 막대 + Windows 11 식 손잡이(회색 원 안에 강조색 점) -->
+    <!-- 슬라이더: 둥근 막대(채운 쪽은 강조색) + 그림자 진 흰 손잡이 -->
     <Style x:Key="SliderFill" TargetType="RepeatButton">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -232,7 +410,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RepeatButton">
                     <Grid Background="Transparent">
-                        <Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"
+                        <Border Height="5" CornerRadius="2.5" Background="{TemplateBinding Background}"
                                 VerticalAlignment="Center" />
                     </Grid>
                 </ControlTemplate>
@@ -244,18 +422,21 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
-                    <Grid Width="18" Height="18">
-                        <Ellipse Fill="#454545" Stroke="#555555" StrokeThickness="1" />
-                        <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{StaticResource AccentBrush}" />
+                    <Grid Width="18" Height="18" Background="Transparent">
+                        <Ellipse x:Name="Knob" Width="14" Height="14" Fill="#FFFFFF">
+                            <Ellipse.Effect>
+                                <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.5" />
+                            </Ellipse.Effect>
+                        </Ellipse>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Dot" Property="Width" Value="12" />
-                            <Setter TargetName="Dot" Property="Height" Value="12" />
+                            <Setter TargetName="Knob" Property="Width" Value="18" />
+                            <Setter TargetName="Knob" Property="Height" Value="18" />
                         </Trigger>
                         <Trigger Property="IsDragging" Value="True">
-                            <Setter TargetName="Dot" Property="Width" Value="8" />
-                            <Setter TargetName="Dot" Property="Height" Value="8" />
+                            <Setter TargetName="Knob" Property="Width" Value="16" />
+                            <Setter TargetName="Knob" Property="Height" Value="16" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -274,7 +455,7 @@
                     <Grid Background="Transparent">
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
-                                <RepeatButton Style="{StaticResource SliderFill}" Background="{StaticResource AccentBrush}"
+                                <RepeatButton Style="{StaticResource SliderFill}" Background="{StaticResource AccentGradient}"
                                               Command="Slider.DecreaseLarge" />
                             </Track.DecreaseRepeatButton>
                             <Track.IncreaseRepeatButton>

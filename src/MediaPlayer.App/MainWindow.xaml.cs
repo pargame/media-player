@@ -599,7 +599,9 @@ public partial class MainWindow : Window
 
     private void OnDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) OpenFile(files[0]);
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files) return;
+        if (TryDropStamps(files, e)) return;
+        OpenFile(files[0]);
     }
 
     private void OnOpenClick(object sender, RoutedEventArgs e) => ShowOpenDialog();

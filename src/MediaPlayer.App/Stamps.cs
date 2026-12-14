@@ -5,7 +5,7 @@ using System.Windows.Media.Imaging;
 
 namespace MediaPlayer.App;
 
-/// <summary>도장·로고로 쓸 그림 한 장. 흰 바탕을 지운 그림은 처음 쓸 때 한 번만 만든다.</summary>
+/// <summary>도장·로고로 쓸 그림 한 장. 배경을 지운 그림은 처음 쓸 때 한 번만 만든다.</summary>
 internal sealed class StampImage(string path, BitmapSource original)
 {
     private BitmapSource? _clean;
@@ -13,7 +13,7 @@ internal sealed class StampImage(string path, BitmapSource original)
     public string Path { get; } = path;
     public BitmapSource Original { get; } = original;
 
-    public BitmapSource Get(bool removeWhite) => removeWhite ? _clean ??= StampImaging.RemoveWhite(Original) : Original;
+    public BitmapSource Get(bool removeBackground) => removeBackground ? _clean ??= StampImaging.RemoveBackground(Original) : Original;
 }
 
 /// <summary>
@@ -31,9 +31,9 @@ internal sealed class PlacedStamp(StampImage image)
     public double Width { get; set; }
     public double Rotation { get; set; }
     public double Opacity { get; set; } = 1;
-    public bool RemoveWhite { get; set; }
+    public bool RemoveBackground { get; set; }
 
-    public BitmapSource Source => Image.Get(RemoveWhite);
+    public BitmapSource Source => Image.Get(RemoveBackground);
 
     public bool IsOn(int page) => AllPages || Page == page;
 
@@ -61,13 +61,26 @@ internal static class StampLibrary
             ? Directory.EnumerateFiles(Folder).OrderBy(File.GetCreationTimeUtc).ToList()
             : [];
 
+    /// <summary>그림을 목록에 넣는다. 이미 목록에 같은 내용의 그림이 있으면 새로 복사하지 않고 그것을 돌려준다.</summary>
     public static string Add(string source)
     {
         Directory.CreateDirectory(Folder);
+        var full = System.IO.Path.GetFullPath(source);
+        if (string.Equals(System.IO.Path.GetDirectoryName(full)?.TrimEnd('\\'), Folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return full;
+        var length = new FileInfo(full).Length;
+        var hash = Hash(full);
+        foreach (var existing in Files())
+            if (new FileInfo(existing).Length == length && Hash(existing).AsSpan().SequenceEqual(hash)) return existing;
         var target = ImageFiles.UniquePath(System.IO.Path.Combine(Folder, System.IO.Path.GetFileName(source)));
         File.Copy(source, target);
         File.SetCreationTimeUtc(target, DateTime.UtcNow);
         return target;
+    }
+
+    private static byte[] Hash(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return System.Security.Cryptography.SHA256.HashData(stream);
     }
 
     public static void Remove(string path)
@@ -81,10 +94,11 @@ internal static class StampLibrary
 internal static class StampImaging
 {
     /// <summary>
-    /// 흰 종이에 찍어 스캔한 도장처럼 바탕이 흰 그림에서 흰색을 투명하게 바꾼다. 색마다 흰색에서 떨어진 만큼만 남겨서(color to alpha)
-    /// 번진 가장자리도 자연스럽고, 종이 얼룩 정도의 옅은 색은 지운다.
+    /// 그림의 배경을 투명하게 한다. 배경색은 가장자리 띠에서 네 모서리 쪽마다 중앙값으로 어림하고 그 사이를 이어 붙여서,
+    /// 사진으로 찍어 한쪽이 어두워진 종이도 배경으로 본다. 색마다 배경색에서 떨어진 만큼만 남겨(color to alpha)
+    /// 번진 가장자리가 자연스럽고, 가장자리 띠의 얼룩 정도로 흔들리는 색은 지운다.
     /// </summary>
-    public static BitmapSource RemoveWhite(BitmapSource source)
+    public static BitmapSource RemoveBackground(BitmapSource source)
     {
         var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
         var width = converted.PixelWidth;
@@ -92,27 +106,86 @@ internal static class StampImaging
         var stride = width * 4;
         var pixels = new byte[stride * height];
         converted.CopyPixels(pixels, stride, 0);
-        for (var i = 0; i < pixels.Length; i += 4)
+
+        var (corners, noise) = EstimateBackground(pixels, width, height);
+        // 배경의 흔들림이 클수록 더 많이 지운다.
+        var threshold = Math.Clamp((noise * 3 + 14) / 255.0, 0.06, 0.35);
+        var background = new double[3];
+        for (var y = 0; y < height; y++)
         {
-            int b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
-            var distance = Math.Max(255 - r, Math.Max(255 - g, 255 - b)) / 255.0;
-            if (distance < 0.08)
+            var v = height > 1 ? y / (double)(height - 1) : 0;
+            for (var x = 0; x < width; x++)
             {
-                pixels[i + 3] = 0;
-                continue;
+                var u = width > 1 ? x / (double)(width - 1) : 0;
+                for (var c = 0; c < 3; c++)
+                {
+                    var top = corners[0][c] + (corners[1][c] - corners[0][c]) * u;
+                    var bottom = corners[2][c] + (corners[3][c] - corners[2][c]) * u;
+                    background[c] = top + (bottom - top) * v;
+                }
+                var i = y * stride + x * 4;
+                var alpha = 0.0;
+                for (var c = 0; c < 3; c++) alpha = Math.Max(alpha, Distance(pixels[i + c], background[c]));
+                if (alpha <= threshold)
+                {
+                    pixels[i + 3] = 0;
+                    continue;
+                }
+                for (var c = 0; c < 3; c++)
+                    pixels[i + c] = (byte)Math.Clamp(Math.Round(background[c] + (pixels[i + c] - background[c]) / alpha), 0, 255);
+                // 문턱 바로 위는 부드럽게 이어지도록 한 번 더 줄이고, 진한 색은 로고처럼 또렷하게 남도록 조금 올린다.
+                var ramp = Math.Min(1, (alpha - threshold) / threshold);
+                pixels[i + 3] = (byte)Math.Round(pixels[i + 3] * Math.Min(1, alpha / 0.85) * ramp);
             }
-            pixels[i] = Unmix(b, distance);
-            pixels[i + 1] = Unmix(g, distance);
-            pixels[i + 2] = Unmix(r, distance);
-            pixels[i + 3] = (byte)Math.Round(pixels[i + 3] * distance);
         }
         var result = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
         result.Freeze();
         return result;
     }
 
-    // 흰색과 섞이기 전의 색: c = 255 - (255 - c') / a
-    private static byte Unmix(int value, double alpha) => (byte)Math.Clamp(Math.Round(255 - (255 - value) / alpha), 0, 255);
+    // 배경색 b에서 값 p가 떨어진 정도(0~1). 배경보다 어두우면 0까지, 밝으면 255까지의 거리에 대한 비율이다.
+    private static double Distance(byte p, double b) =>
+        p < b ? (b - p) / Math.Max(1, b) : (p - b) / Math.Max(1, 255 - b);
+
+    /// <summary>가장자리 띠의 픽셀을 네 모서리(왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래) 쪽으로 나눠 색마다 중앙값을 낸다.</summary>
+    private static (double[][] Corners, double Noise) EstimateBackground(byte[] pixels, int width, int height)
+    {
+        var band = Math.Max(1, Math.Min(width, height) / 50);
+        var groups = Enumerable.Range(0, 4).Select(_ => new List<int>()).ToArray();
+        for (var y = 0; y < height; y++)
+        {
+            var edgeRow = y < band || y >= height - band;
+            for (var x = 0; x < width; x++)
+            {
+                if (!edgeRow && x >= band && x < width - band) continue;
+                var i = (y * width + x) * 4;
+                if (pixels[i + 3] < 128) continue;
+                groups[(y < height / 2 ? 0 : 2) + (x < width / 2 ? 0 : 1)].Add(i);
+            }
+        }
+        var all = groups.SelectMany(g => g).ToList();
+        var noise = 0.0;
+        var corners = new double[4][];
+        for (var k = 0; k < 4; k++)
+        {
+            var group = groups[k].Count > 0 ? groups[k] : all;
+            if (group.Count == 0)
+            {
+                corners[k] = [255, 255, 255];
+                continue;
+            }
+            corners[k] = new double[3];
+            for (var c = 0; c < 3; c++)
+            {
+                var values = group.Select(i => (int)pixels[i + c]).Order().ToList();
+                var median = values[values.Count / 2];
+                corners[k][c] = median;
+                var deviations = values.Select(v => Math.Abs(v - median)).Order().ToList();
+                noise = Math.Max(noise, deviations[deviations.Count / 2]);
+            }
+        }
+        return (corners, noise);
+    }
 
     /// <summary>쪽 그림 위에 도장을 찍은 새 그림을 만든다. WPF 그리기를 쓰므로 UI 스레드에서 불러야 한다.</summary>
     public static BitmapSource Compose(BitmapSource page, IEnumerable<PlacedStamp> stamps)
