@@ -104,9 +104,9 @@ dotnet run --project tests/MediaPlayer.Tests
 
 ## 설치와 기본 앱 등록
 
-다른 PC에는 [GitHub 릴리스](https://github.com/pargame/media-player/releases)의 `RoboaViewer-<버전>-win-x64.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
+다른 PC에는 [GitHub 릴리스](https://github.com/pargame/media-player/releases)의 `RoboaViewer.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
 
-설치하지 않고 바로 쓰려면 같은 릴리스의 `RoboaViewer-<버전>-win-x64.exe` 하나만 받아 실행하면 됩니다. 앱과 플러그인을 실행 파일 하나에 묶은 휴대용이라, 처음 실행할 때 `%TEMP%\.net\<실행 파일 이름>\` 아래에 스스로 풀어 놓고 그 뒤로는 풀어 둔 것을 씁니다. 그래서 첫 실행만 몇 초 더 걸리고, 기본 앱 등록과 시작 메뉴 바로 가기는 없으므로 파일은 창에 끌어다 놓거나 열기 버튼으로 엽니다. 도장 목록은 설치본과 같은 폴더를 씁니다.
+설치하지 않고 바로 쓰려면 같은 릴리스의 `RoboaViewer.exe` 하나만 받아 실행하면 됩니다. 휴대용은 업데이트할 때 받은 그 파일을 제자리에서 바꿔 끼우고 이름은 그대로 두므로, 릴리스 파일 이름에는 버전을 넣지 않습니다. 그래서 `https://github.com/pargame/media-player/releases/latest/download/RoboaViewer.exe`가 언제나 최신 버전을 가리킵니다. 앱과 플러그인을 실행 파일 하나에 묶은 휴대용이라, 처음 실행할 때 `%TEMP%\.net\<실행 파일 이름>\` 아래에 스스로 풀어 놓고 그 뒤로는 풀어 둔 것을 씁니다. 그래서 첫 실행만 몇 초 더 걸리고, 기본 앱 등록과 시작 메뉴 바로 가기는 없으므로 파일은 창에 끌어다 놓거나 열기 버튼으로 엽니다. 도장 목록은 설치본과 같은 폴더를 씁니다.
 
 ### 자동 업데이트
 
@@ -128,7 +128,7 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/package.ps1
-gh release create v<버전> dist/RoboaViewer-<버전>-win-x64.zip dist/RoboaViewer-<버전>-win-x64.exe
+gh release create v<버전> dist/RoboaViewer.zip dist/RoboaViewer.exe --title "로보아뷰어 <버전>"
 ```
 
 버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, `app/`에는 크기 0인 `MediaPlayer.exe`도 넣습니다. 실행 파일 이름이 `MediaPlayer.exe`이던 1.3.1까지의 업데이트 기능은 그 이름의 파일이 있는 zip만 받아들이기 때문이고, `install.ps1`은 이 파일을 설치 폴더에 복사하지 않습니다. 또 나중에 설정 > 앱에서 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다. 이어서 같은 앱을 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`로 한 번 더 게시해 휴대용 실행 파일을 만듭니다. 앱 프로젝트는 게시할 때 플러그인 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 플러그인이 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래의 `plugins`로 찾힙니다.

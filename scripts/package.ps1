@@ -1,10 +1,12 @@
 # Builds a release zip that installs on any 64-bit Windows 10/11 PC without the .NET SDK or runtime.
-#   dist\RoboaViewer-<version>-win-x64.zip
+#   dist\RoboaViewer.zip
 #     install.cmd   double-click to install (runs app\install.ps1 -Source app)
 #     README.txt    install / uninstall notes for people
 #     app\          self-contained publish output, plus install.ps1 for uninstalling later
-#   dist\RoboaViewer-<version>-win-x64.exe
+#   dist\RoboaViewer.exe
 #     portable single file: the same app and plugins bundled into one exe that unpacks itself on first run
+# The file names carry no version: the portable exe updates itself in place and keeps the name it was downloaded with,
+# so a versioned name would go stale, and a fixed name gives a stable releases/latest/download link.
 # The version comes from Directory.Build.props unless -Version is given.
 param([string]$Version)
 
@@ -16,7 +18,7 @@ if (-not $Version) {
 }
 $appName = ([xml](Get-Content $project -Raw -Encoding UTF8)).Project.PropertyGroup.AssemblyName | Where-Object { $_ } | Select-Object -First 1
 $dist = Join-Path $root 'dist'
-$name = "$appName-$Version-win-x64"
+$name = $appName
 $staging = Join-Path $dist $name
 $zip = Join-Path $dist "$name.zip"
 
