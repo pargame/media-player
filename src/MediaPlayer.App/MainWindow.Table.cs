@@ -32,6 +32,7 @@ public partial class MainWindow
     {
         var version = ++_openVersion;
         _currentPath = path;
+        using var busy = Busy(OpeningText(path), covers: true);
         try
         {
             var file = await Task.Run(() => format.Read(path));
@@ -110,6 +111,7 @@ public partial class MainWindow
         if (_table is not { } table || _tableFormat is not ITableCalculator calculator) return;
         var version = _recalculateVersion;
         var snapshot = table.Snapshot();
+        using var busy = Busy("수식을 다시 계산하는 중이에요");
         try
         {
             var result = await Task.Run(() => calculator.Calculate(snapshot));
@@ -282,6 +284,7 @@ public partial class MainWindow
         if ((target ?? ResolveTableSavePath()) is not { } path) return false;
         var snapshot = table.Snapshot();
         _savingTable = true;
+        using var busy = Busy($"{Path.GetFileName(path)} 저장하는 중이에요");
         try
         {
             await Task.Run(() => format.Write(snapshot, path));

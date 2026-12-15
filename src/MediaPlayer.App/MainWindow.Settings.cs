@@ -33,8 +33,6 @@ public partial class MainWindow
 
         menu.Items.Add(auto);
         menu.Items.Add(check);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = SettingsHeader($"{AppTitle} {AppInfo.Version}", false), IsEnabled = false });
         menu.IsOpen = true;
     }
 

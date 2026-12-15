@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         _statusTimer.Tick += (_, _) =>
         {
             _statusTimer.Stop();
-            StatusText.Text = _defaultStatus;
+            StatusText.Text = _busyText ?? _defaultStatus;
         };
 
         _animationTimer = new DispatcherTimer();
@@ -175,6 +175,7 @@ public partial class MainWindow : Window
     {
         var version = ++_openVersion;
         _currentPath = path;
+        using var busy = Busy(OpeningText(path), covers: true);
         try
         {
             var (image, frames) = await Task.Run<(ImageSource, IReadOnlyList<AnimationFrame>?)>(() =>
@@ -233,6 +234,7 @@ public partial class MainWindow : Window
     {
         var version = ++_openVersion;
         _currentPath = path;
+        using var busy = Busy(OpeningText(path), covers: true);
         try
         {
             var document = await Task.Run(() => renderer.Open(path));
@@ -496,7 +498,7 @@ public partial class MainWindow : Window
     private void SetDefaultStatus(string text)
     {
         _defaultStatus = text;
-        if (!_statusTimer.IsEnabled) StatusText.Text = text;
+        if (!_statusTimer.IsEnabled && _busyText is null) StatusText.Text = text;
     }
 
     private void ShowStatus(string message)
@@ -595,12 +597,15 @@ public partial class MainWindow : Window
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+        e.Effects = files is { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
+        if (files is { Length: > 0 }) ShowDropHint(files);
     }
 
     private void OnDrop(object sender, DragEventArgs e)
     {
+        HideDropHint();
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files) return;
         if (TryDropStamps(files, e)) return;
         OpenFile(files[0]);

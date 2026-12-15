@@ -139,14 +139,19 @@ public partial class MainWindow
         if (first is not null) PlaceStamp(first);
     }
 
+    /// <summary>끌어다 놓은 파일 가운데 지금 화면에 도장으로 넣을 그림. 도장을 넣을 수 없는 화면이면 비어 있다.</summary>
+    private List<string> StampImagesIn(string[] files) =>
+        CanStamp && (StampMode || _kind == MediaKind.Document)
+            ? files.Where(f => _plugins.FindImage(Path.GetExtension(f)) is not null).ToList()
+            : [];
+
     /// <summary>
     /// 끌어다 놓은 파일이 그림이고 도장을 넣을 수 있는 상태(문서를 보는 중이거나 도장 패널이 열림)면 놓은 자리에 도장으로 놓는다.
     /// 처리했으면 true를 돌려주고, 아니면 파일을 여는 원래 동작에 맡긴다.
     /// </summary>
     private bool TryDropStamps(string[] files, DragEventArgs e)
     {
-        if (!CanStamp || !(StampMode || _kind == MediaKind.Document)) return false;
-        var images = files.Where(f => _plugins.FindImage(Path.GetExtension(f)) is not null).ToList();
+        var images = StampImagesIn(files);
         if (images.Count == 0) return false;
 
         // 패널을 열면 쪽 크기가 바뀌므로, 놓은 자리는 미리 쪽 크기에 대한 비율로 바꿔 둔다.

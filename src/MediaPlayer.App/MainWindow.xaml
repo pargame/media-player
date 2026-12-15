@@ -96,6 +96,42 @@
                 <TextBlock x:Name="PluginInfo" FontSize="11" Foreground="#5E5E5E" TextAlignment="Center"
                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" />
             </Grid>
+
+            <!-- 여는 중·계산하는 중 안내. 보여 주기만 하고 조작은 막지 않는다. -->
+            <Grid x:Name="BusyLayer" Visibility="Collapsed" IsHitTestVisible="False">
+                <Border x:Name="BusyScrim" Background="#99000000" />
+                <Border x:Name="BusyPill" Margin="16" Padding="18,12,22,12" CornerRadius="14"
+                        Background="{StaticResource BarBrush}" BorderBrush="{StaticResource ChipBorderBrush}"
+                        BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Grid Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Ellipse Stroke="#33FFFFFF" StrokeThickness="2.5" />
+                            <Path Stroke="{StaticResource AccentBrush}" StrokeThickness="2.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M 9,1.25 A 7.75,7.75 0 0 1 16.75,9">
+                                <Path.RenderTransform>
+                                    <RotateTransform x:Name="BusyRotation" CenterX="9" CenterY="9" />
+                                </Path.RenderTransform>
+                            </Path>
+                        </Grid>
+                        <TextBlock x:Name="BusyText" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 파일을 창 위로 끌어 올린 동안 보이는 안내 -->
+            <Grid x:Name="DropLayer" Visibility="Collapsed" IsHitTestVisible="False" Background="#CC000000">
+                <Rectangle Margin="20" RadiusX="20" RadiusY="20" Fill="#144CC2FF"
+                           Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeDashArray="5 4" />
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="40"
+                               Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="DropText" FontSize="20" FontWeight="SemiBold" Margin="0,16,0,0"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="DropName" FontSize="13" Margin="40,8,40,0" HorizontalAlignment="Center"
+                               Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
         </Grid>
 
         <!-- 도장·로고 넣기 패널 -->
