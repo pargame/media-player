@@ -1,12 +1,11 @@
 using System.IO;
-using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 
 namespace MediaPlayer.App;
 
-// 인쇄. 미리보기를 먼저 띄우고, 거기서 인쇄를 고르면 프린터로 보낸다.
+// 인쇄. 미리보기에서 프린터와 매수 등을 정하고 [인쇄]를 누르면 바로 프린터로 보낸다.
 // 사진과 문서는 쪽에 맞춰(넣은 도장도 함께), 표는 지금 시트를 여러 쪽으로 나눠 찍는다.
 public partial class MainWindow
 {
@@ -35,52 +34,41 @@ public partial class MainWindow
         {
             var isTable = _kind == MediaKind.Table;
             IReadOnlyList<PrinterInfo> printers;
-            PrintPaper paper;
+            PrinterSetup setup;
             using (Busy("인쇄 미리보기를 준비하는 중이에요"))
             {
                 job = await CreatePrintJobAsync(path);
                 if (job is null) return;
                 printers = await Task.Run(Printers.Load);
                 var preferred = Printers.Preferred(printers)?.FullName;
-                paper = await Task.Run(() => PrintPaper.Of(preferred));
+                setup = await Task.Run(() => Printers.Setup(preferred));
             }
 
-            var preview = new PrintPreviewWindow(job, printers, paper) { Owner = this };
+            // 프린터·방향·색·매수·쪽 범위는 미리보기에서 모두 정하고, Windows 인쇄 창은 띄우지 않는다.
+            var preview = new PrintPreviewWindow(job, printers, setup) { Owner = this };
             preview.ShowDialog();
-            if (preview.Accepted is not { } dialog) return;
+            if (preview.Request is not { } request) return;
 
-            // 인쇄 창에서 프린터나 용지를 바꿨을 수 있으므로 거기서 고른 종이로 다시 나눈다.
-            var pages = job.Layout(PrintPaper.From(dialog));
-            var indexes = dialog.PageRangeSelection switch
-            {
-                PageRangeSelection.UserPages => Enumerable.Range(dialog.PageRange.PageFrom - 1, dialog.PageRange.PageTo - dialog.PageRange.PageFrom + 1),
-                PageRangeSelection.CurrentPage => [preview.Current],
-                _ => Enumerable.Range(0, pages.Count),
-            };
-            var list = indexes.Where(i => i >= 0 && i < pages.Count).ToList();
-            if (list.Count == 0)
-            {
-                ShowStatus("인쇄할 쪽이 없어요");
-                return;
-            }
-            if (isTable && list.Count > ConfirmTablePages && MessageBox.Show(this,
-                    $"{list.Count:N0}쪽을 인쇄해요. 계속할까요?", AppTitle,
+            var pages = job.Layout(request.Paper);
+            var sheets = request.Pages.Count * request.Copies;
+            if (isTable && sheets > ConfirmTablePages && MessageBox.Show(this,
+                    $"모두 {sheets:N0}장을 인쇄해요. 계속할까요?", AppTitle,
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
             _printing = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
             using var busy = Busy($"{job.Name} 인쇄하는 중이에요 · 인쇄 버튼을 다시 누르면 멈춰요");
+            var count = request.Pages.Count;
             var progress = new Progress<int>(done =>
             {
-                if (list.Count > 1 && _printing is not null) ShowStatus($"인쇄하는 중이에요 · {done:N0} / {list.Count:N0}쪽");
+                if (count > 1 && _printing is not null) ShowStatus($"인쇄하는 중이에요 · {done:N0} / {count:N0}쪽");
             });
-            dialog.PrintQueue.CurrentJobSettings.Description = job.Name;
-            await Printing.WriteAsync(PrintQueue.CreateXpsDocumentWriter(dialog.PrintQueue), dialog.PrintTicket, list.Count,
-                i => pages.Page(list[i]), progress, _printing.Token);
+            await Printing.PrintAsync(request, job.Name, pages.Page, progress, _printing.Token);
             _printing.Dispose();
             _printing = null;
+            var amount = request.Copies > 1 ? $"{count:N0}쪽 × {request.Copies}부" : $"{count:N0}쪽";
             ShowStatus(preview.Printer is { IsVirtual: true }
-                ? $"인쇄를 마쳤어요: {job.Name} ({list.Count:N0}쪽)"
-                : $"프린터로 보냈어요: {job.Name} ({list.Count:N0}쪽)");
+                ? $"인쇄를 마쳤어요: {job.Name} ({amount})"
+                : $"프린터로 보냈어요: {job.Name} ({amount})");
         }
         catch (OperationCanceledException)
         {

@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Printing;
+using System.Runtime.ExceptionServices;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using System.Windows.Xps;
+using Gdi = System.Drawing;
+using GdiPrinting = System.Drawing.Printing;
 
 namespace MediaPlayer.App;
 
@@ -22,19 +23,26 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
     public PrintPaper Turned() => this with { Width = Height, Height = Width };
 
     /// <summary>
-    /// 인쇄 창을 띄우기 전, 미리보기에 쓸 종이. 그 프린터(null이면 기본 프린터)의 용지와 방향을 따르고, 알아내지 못하면 A4 세로다.
-    /// 프린터에 물어보느라 오래 걸릴 수 있으므로 백그라운드에서 부른다.
+    /// 그 프린터(null이면 기본 프린터)에 지금 정해져 있는 용지와 방향. 여백은 프린터가 찍지 못하는 가장자리 가운데 가장 넓은 쪽으로
+    /// 잡고, 알아내지 못하면 A4 세로다. 프린터 드라이버에 물어보느라 오래 걸릴 수 있으므로 백그라운드에서 부른다.
     /// </summary>
     public static PrintPaper Of(string? printer)
     {
         try
         {
-            using var queue = printer is null ? LocalPrintServer.GetDefaultPrintQueue() : Printers.Find(printer);
-            var ticket = queue?.UserPrintTicket ?? queue?.DefaultPrintTicket;
-            if (ticket?.PageMediaSize is { Width: { } width, Height: { } height })
+            var settings = new GdiPrinting.PrinterSettings();
+            if (printer is not null) settings.PrinterName = printer;
+            if (settings.IsValid)
             {
-                var landscape = ticket.PageOrientation is PageOrientation.Landscape or PageOrientation.ReverseLandscape;
-                return landscape ? new PrintPaper(height, width, 0) : new PrintPaper(width, height, 0);
+                // 프린터 쪽 단위는 1/100인치이고, 찍을 수 있는 영역은 세로로 놓은 종이 기준이다.
+                const double unit = 0.96;
+                var page = settings.DefaultPageSettings;
+                var size = page.PaperSize;
+                var area = page.PrintableArea;
+                var margin = new[] { area.Left, area.Top, size.Width - area.Right, size.Height - area.Bottom }.Max() * unit;
+                var paper = new PrintPaper(size.Width * unit, size.Height * unit,
+                    Math.Clamp(margin, 0, Math.Min(size.Width, size.Height) * unit / 4));
+                return page.Landscape ? paper.Turned() : paper;
             }
         }
         catch (Exception ex) when (Printers.IsPrintFailure(ex))
@@ -42,33 +50,13 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
         }
         return new PrintPaper(793.7, 1122.5, 0);
     }
-
-    /// <summary>인쇄 창에서 고른 용지와 방향. 여백은 프린터가 찍지 못하는 가장자리 가운데 가장 넓은 쪽으로 잡는다.</summary>
-    public static PrintPaper From(PrintDialog dialog)
-    {
-        double width = dialog.PrintableAreaWidth, height = dialog.PrintableAreaHeight;
-        double margin = 0;
-        try
-        {
-            if (dialog.PrintQueue.GetPrintCapabilities(dialog.PrintTicket).PageImageableArea is { } area)
-            {
-                // 가로 방향일 때 이 값이 어느 변 기준인지는 프린터 드라이버마다 달라서, 네 변 가운데 가장 큰 값을 모든 변에 쓴다.
-                double longSide = Math.Max(width, height), shortSide = Math.Min(width, height);
-                double extentLong = Math.Max(area.ExtentWidth, area.ExtentHeight), extentShort = Math.Min(area.ExtentWidth, area.ExtentHeight);
-                margin = new[]
-                {
-                    area.OriginWidth, area.OriginHeight,
-                    longSide - extentLong - Math.Max(area.OriginWidth, area.OriginHeight),
-                    shortSide - extentShort - Math.Min(area.OriginWidth, area.OriginHeight),
-                }.Max();
-            }
-        }
-        catch (PrintQueueException)
-        {
-        }
-        return new PrintPaper(width, height, Math.Clamp(margin, 0, Math.Min(width, height) / 4));
-    }
 }
+
+/// <summary>프린터 하나에 지금 정해져 있는 종이와, 컬러로 찍을 수 있는지.</summary>
+internal sealed record PrinterSetup(PrintPaper Paper, bool Color);
+
+/// <summary>미리보기에서 정한 인쇄 한 번. Pages는 찍을 쪽 번호(0부터)를 찍을 차례대로 담는다.</summary>
+internal sealed record PrintRequest(string Printer, PrintPaper Paper, int Copies, bool Color, IReadOnlyList<int> Pages);
 
 /// <summary>
 /// Windows에 등록된 프린터 하나. 프린터 개체(PrintQueue)는 만든 스레드에서만 쓸 수 있어서, 화면에는 이름 같은 값만 넘긴다.
@@ -129,23 +117,21 @@ internal static class Printers
     public static PrinterInfo? Preferred(IReadOnlyList<PrinterInfo> printers) =>
         printers.FirstOrDefault(p => p.IsDefault) ?? printers.FirstOrDefault();
 
-    /// <summary>이름으로 프린터 개체를 찾는다. 돌려준 개체는 부른 스레드에서만 쓴다.</summary>
-    public static PrintQueue? Find(string fullName)
+    /// <summary>미리보기에 쓸 그 프린터(null이면 기본 프린터)의 종이와 컬러 지원 여부. 오래 걸릴 수 있으므로 백그라운드에서 부른다.</summary>
+    public static PrinterSetup Setup(string? fullName) =>
+        new(PrintPaper.Of(fullName), fullName is null || SupportsColor(fullName));
+
+    /// <summary>컬러로 찍을 수 있는 프린터인지. 알아내지 못하면 고를 수 있게 컬러라고 본다.</summary>
+    public static bool SupportsColor(string fullName)
     {
         try
         {
-            using var server = new LocalPrintServer();
-            PrintQueue? found = null;
-            foreach (var queue in server.GetPrintQueues(Kinds))
-            {
-                if (found is null && queue.FullName == fullName) found = queue;
-                else queue.Dispose();
-            }
-            return found;
+            var settings = new GdiPrinting.PrinterSettings { PrinterName = fullName };
+            return !settings.IsValid || settings.SupportsColor;
         }
         catch (Exception ex) when (IsPrintFailure(ex))
         {
-            return null;
+            return true;
         }
     }
 
@@ -168,7 +154,8 @@ internal static class Printers
     }
 
     public static bool IsPrintFailure(Exception ex) =>
-        ex is PrintSystemException or InvalidOperationException or NullReferenceException;
+        ex is PrintSystemException or InvalidOperationException or NullReferenceException
+            or GdiPrinting.InvalidPrinterException or System.ComponentModel.Win32Exception or ArgumentException;
 }
 
 /// <summary>종이 하나에 맞춰 나눈 쪽들. Page는 부를 때마다 그 쪽을 새로 그려서 준다.</summary>
@@ -189,38 +176,135 @@ internal sealed class PrintJob(string name, Func<PrintPaper, PrintPages> layout,
 
 internal static class Printing
 {
-    // 쪽 그림을 그릴 해상도. 글자가 또렷하면서도 인쇄 작업이 너무 커지지 않는 값이다.
-    public const double PageDpi = 200;
+    // 쪽을 그림으로 바꿔 프린터에 넘길 때의 해상도. 작은 글자도 또렷하면서 한 쪽이 너무 커지지 않는 값이다.
+    public const double PageDpi = 300;
     // 문서·사진의 여백. 프린터가 찍지 못하는 가장자리가 이보다 넓으면 그쪽을 따른다.
     public const double PictureMargin = 12;
     public const double TableMargin = 48;
+    public const int MaxCopies = 99;
 
     /// <summary>
-    /// 쪽을 하나씩 만들어 프린터(또는 XPS 파일)에 넘긴다. 쪽을 한꺼번에 만들어 두지 않으므로 쪽이 많아도 메모리를 한 쪽만큼만 쓴다.
-    /// 화면 스레드에서 부르고, 쪽 사이마다 화면이 움직일 틈을 준다. 취소되면 인쇄 작업을 버린다.
+    /// 쪽을 하나씩 그려서 프린터에 넘긴다. 쪽을 한꺼번에 만들어 두지 않으므로 쪽이 많아도 메모리를 한 쪽만큼만 쓴다.
+    /// 쪽은 그림으로 바꿔 Windows의 기본 인쇄 방식(GDI)으로 보낸다. WPF가 쓰는 XPS 방식은 일부 프린터 드라이버(Windows의 IPP
+    /// 드라이버로 붙인 Canon G3070에서 확인)가 오류 없이 작업을 버려서, 인쇄했다고 나오는데 종이가 안 나오는 일이 있다.
+    /// 화면 스레드에서 부른다. 인쇄는 뒤에서 돌고 쪽을 그릴 때만 화면 스레드로 돌아오므로 그동안 화면이 멈추지 않는다.
+    /// toFile을 주면 프린터가 묻지 않고 그 파일로 내보낸다(PDF로 인쇄하는 프린터에서 점검할 때 쓴다).
     /// </summary>
-    public static async Task WriteAsync(XpsDocumentWriter writer, PrintTicket? ticket, int count, Func<int, Task<Visual>> page,
-        IProgress<int>? progress, CancellationToken token)
+    public static Task PrintAsync(PrintRequest request, string name, Func<int, Task<Visual>> page, IProgress<int>? progress,
+        CancellationToken token, string? toFile = null)
     {
-        var collator = (VisualsToXpsDocument)(ticket is null ? writer.CreateVisualsCollator() : writer.CreateVisualsCollator(ticket, ticket));
-        collator.BeginBatchWrite();
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var paper = request.Paper;
+        return Task.Run(() =>
+        {
+            // 기본 인쇄 제어기는 "인쇄하는 중" 창을 따로 띄우므로, 창 없는 제어기를 쓴다.
+            using var document = new GdiPrinting.PrintDocument
+            {
+                DocumentName = name,
+                PrintController = new GdiPrinting.StandardPrintController(),
+                // 여백을 0으로 두고 여백 기준으로 그리면 원점이 종이의 왼쪽 위 모서리가 된다(세로·가로 모두).
+                OriginAtMargins = true,
+            };
+            var settings = document.PrinterSettings;
+            settings.PrinterName = request.Printer;
+            if (!settings.IsValid) throw new InvalidOperationException($"{request.Printer} 프린터를 찾지 못했어요");
+            settings.Copies = (short)Math.Clamp(request.Copies, 1, MaxCopies);
+            settings.Collate = true;
+            if (toFile is not null)
+            {
+                settings.PrintToFile = true;
+                settings.PrintFileName = toFile;
+            }
+            var setup = document.DefaultPageSettings;
+            setup.Landscape = paper.IsLandscape;
+            setup.Color = request.Color;
+            setup.Margins = new GdiPrinting.Margins(0, 0, 0, 0);
+
+            var done = 0;
+            Exception? failure = null;
+            document.PrintPage += (_, e) =>
+            {
+                if (token.IsCancellationRequested)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                try
+                {
+                    var index = request.Pages[done];
+                    var image = dispatcher.InvokeAsync(async () => Raster(await page(index), paper)).Task.Unwrap()
+                        .GetAwaiter().GetResult();
+                    using var bitmap = ToGdiBitmap(image);
+                    e.Graphics!.DrawImage(bitmap, 0f, 0f, (float)(paper.Width / 96 * 100), (float)(paper.Height / 96 * 100));
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    e.Cancel = true;
+                    return;
+                }
+                done++;
+                progress?.Report(done);
+                e.HasMorePages = done < request.Pages.Count;
+            };
+            document.Print();
+            if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
+            token.ThrowIfCancellationRequested();
+        }, CancellationToken.None);
+    }
+
+    /// <summary>쪽 하나를 종이 크기의 그림으로 바꾼다. 화면 스레드에서 부르고, 돌려준 그림은 다른 스레드에서도 쓸 수 있다.</summary>
+    public static BitmapSource Raster(Visual page, PrintPaper paper)
+    {
+        var bitmap = new RenderTargetBitmap((int)Math.Round(paper.Width / 96 * PageDpi), (int)Math.Round(paper.Height / 96 * PageDpi),
+            PageDpi, PageDpi, PixelFormats.Pbgra32);
+        bitmap.Render(page);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    /// <summary>
+    /// WPF 그림을 인쇄에 넘길 GDI 그림으로 옮긴다. 쪽의 빈 곳은 투명한데, 투명한 그림을 검게 찍는 드라이버가 있어서 흰 바탕에 얹는다.
+    /// </summary>
+    private static Gdi.Bitmap ToGdiBitmap(BitmapSource image)
+    {
+        using var source = new Gdi.Bitmap(image.PixelWidth, image.PixelHeight, Gdi.Imaging.PixelFormat.Format32bppPArgb);
+        var data = source.LockBits(new Gdi.Rectangle(0, 0, source.Width, source.Height),
+            Gdi.Imaging.ImageLockMode.WriteOnly, Gdi.Imaging.PixelFormat.Format32bppPArgb);
         try
         {
-            for (var i = 0; i < count; i++)
-            {
-                token.ThrowIfCancellationRequested();
-                collator.Write(await page(i));
-                progress?.Report(i + 1);
-                await Dispatcher.Yield(DispatcherPriority.Background);
-            }
+            image.CopyPixels(Int32Rect.Empty, data.Scan0, data.Stride * data.Height, data.Stride);
         }
-        catch
+        finally
         {
-            try { collator.Cancel(); }
-            catch (Exception ex) when (ex is InvalidOperationException or PrintSystemException or XpsWriterException) { }
-            throw;
+            source.UnlockBits(data);
         }
-        collator.EndBatchWrite();
+        var flat = new Gdi.Bitmap(source.Width, source.Height, Gdi.Imaging.PixelFormat.Format24bppRgb);
+        using (var graphics = Gdi.Graphics.FromImage(flat))
+        {
+            graphics.Clear(Gdi.Color.White);
+            graphics.DrawImageUnscaled(source, 0, 0);
+        }
+        return flat;
+    }
+
+    /// <summary>
+    /// "1-3, 5"처럼 적은 쪽 범위를 쪽 번호(0부터) 목록으로 바꾼다. 적은 차례대로 담고, 잘못 적었거나 없는 쪽이 있으면 null이다.
+    /// </summary>
+    public static IReadOnlyList<int>? ParsePages(string text, int count)
+    {
+        var pages = new List<int>();
+        foreach (var part in text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var ends = part.Split(['-', '~'], StringSplitOptions.TrimEntries);
+            if (ends.Length is < 1 or > 2) return null;
+            if (!int.TryParse(ends[0], NumberStyles.None, CultureInfo.InvariantCulture, out var from)) return null;
+            var to = from;
+            if (ends.Length == 2 && !int.TryParse(ends[1], NumberStyles.None, CultureInfo.InvariantCulture, out to)) return null;
+            if (from < 1 || to < from || to > count) return null;
+            for (var page = from; page <= to; page++) pages.Add(page - 1);
+        }
+        return pages.Count == 0 ? null : pages;
     }
 
     /// <summary>size(1/96인치) 크기의 쪽이나 사진을 종이에 얹을 때의 배율과 돌릴지 여부. 종이보다 크면 줄이고, 작아도 키우지는 않는다.</summary>

@@ -1,10 +1,8 @@
 using System.IO;
-using System.Printing;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using System.Windows.Xps.Packaging;
 using MediaPlayer.App;
 
 namespace MediaPlayer.Tests;
@@ -81,32 +79,90 @@ public static class PrintingTests
         Check.True(found.Count(p => p.IsDefault) <= 1);
     }
 
-    public static void 쪽을_차례로_만들어_XPS로_쓴다()
+    public static void 쪽_범위는_쉼표와_줄표로_적는다()
     {
+        Check.Equal("0,1,2,4", string.Join(",", Printing.ParsePages("1-3, 5", 5)!));
+        Check.Equal("2,0", string.Join(",", Printing.ParsePages("3,1", 5)!));
+        Check.Equal("1,2", string.Join(",", Printing.ParsePages(" 2~3 ", 5)!));
+        Check.True(Printing.ParsePages("", 5) is null);
+        Check.True(Printing.ParsePages("0", 5) is null);
+        Check.True(Printing.ParsePages("4-6", 5) is null);
+        Check.True(Printing.ParsePages("3-1", 5) is null);
+        Check.True(Printing.ParsePages("1-2-3", 5) is null);
+        Check.True(Printing.ParsePages("둘", 5) is null);
+    }
+
+    public static void 고른_쪽만_차례로_그려서_프린터에_넘긴다()
+    {
+        // 종이를 쓰지 않도록 PDF로 저장하는 프린터에 파일 이름을 주고 보낸다. 그런 프린터가 없는 PC에서는 건너뛴다.
+        var printer = Task.Run(Printers.Load).GetAwaiter().GetResult().FirstOrDefault(p => p.SavesPdf);
+        if (printer is null)
+        {
+            Console.WriteLine("      PDF로 저장하는 프린터가 없어서 건너뛰어요");
+            return;
+        }
         var folder = Directory.CreateTempSubdirectory("print-test-").FullName;
         try
         {
-            var path = Path.Combine(folder, "out.xps");
-            var paper = A4.WithMargin(Printing.TableMargin);
+            var path = Path.Combine(folder, "out.pdf");
+            var paper = Task.Run(() => PrintPaper.Of(printer.FullName)).GetAwaiter().GetResult();
             var rows = Enumerable.Range(1, 100).Select(r => (IReadOnlyList<string>)[$"품목 {r}", $"{r * 1000:N0}", "비고"]).ToList();
-            var table = new TablePrint(rows, "매출.xlsx · 1월", paper);
-            var pages = 0;
-            var written = 0;
+            var table = new TablePrint(rows, "매출.xlsx · 1월", paper.WithMargin(Printing.TableMargin));
+            Check.Equal(3, table.PageCount);
+            var drawn = new List<int>();
+            var reported = 0;
             OnStaThread(async () =>
             {
-                var picture = BitmapSource.Create(400, 200, 96, 96, PixelFormats.Bgr24, null, new byte[400 * 200 * 3], 400 * 3);
-                picture.Freeze();
-                using (var xps = new XpsDocument(path, FileAccess.ReadWrite))
+                var size = Printing.Raster(table.Page(0), paper);
+                Check.Equal((int)Math.Round(paper.Width / 96 * Printing.PageDpi), size.PixelWidth);
+                var request = new PrintRequest(printer.FullName, paper, 1, false, [2, 0]);
+                await Printing.PrintAsync(request, "점검", index =>
                 {
-                    var ticket = new PrintTicket { PageMediaSize = new PageMediaSize(PageMediaSizeName.ISOA4, A4.Width, A4.Height) };
-                    await Printing.WriteAsync(XpsDocument.CreateXpsDocumentWriter(xps), ticket, table.PageCount + 1,
-                        i => Task.FromResult(i < table.PageCount ? table.Page(i) : Printing.PicturePage(picture, new Size(400, 200), paper)),
-                        new Progress<int>(done => written = Math.Max(written, done)), CancellationToken.None);
-                }
-                using var read = new XpsDocument(path, FileAccess.Read);
-                pages = read.GetFixedDocumentSequence().DocumentPaginator.PageCount;
+                    drawn.Add(index);
+                    return Task.FromResult(table.Page(index));
+                }, new Progress<int>(done => reported = Math.Max(reported, done)), CancellationToken.None, path);
             });
-            Check.Equal(4, pages);
+            Check.Equal("2,0", string.Join(",", drawn));
+            var pdf = File.ReadAllBytes(path);
+            Console.WriteLine($"      {printer.Name} → {pdf.Length / 1024:N0} KB");
+            Check.True(pdf.Length > 1000 && pdf[0] == '%' && pdf[1] == 'P' && pdf[2] == 'D' && pdf[3] == 'F');
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    public static void 인쇄를_멈추면_남은_쪽을_그리지_않는다()
+    {
+        var printer = Task.Run(Printers.Load).GetAwaiter().GetResult().FirstOrDefault(p => p.SavesPdf);
+        if (printer is null) return;
+        var folder = Directory.CreateTempSubdirectory("print-test-").FullName;
+        try
+        {
+            var paper = A4;
+            var drawn = 0;
+            var cancelled = false;
+            using var stop = new CancellationTokenSource();
+            OnStaThread(async () =>
+            {
+                var request = new PrintRequest(printer.FullName, paper, 1, true, [0, 1, 2, 3]);
+                try
+                {
+                    await Printing.PrintAsync(request, "점검", _ =>
+                    {
+                        drawn++;
+                        stop.Cancel();
+                        return Task.FromResult<Visual>(new DrawingVisual());
+                    }, null, stop.Token, Path.Combine(folder, "out.pdf"));
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = true;
+                }
+            });
+            Check.Equal(1, drawn);
+            Check.True(cancelled);
         }
         finally
         {

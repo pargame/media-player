@@ -1,4 +1,3 @@
-using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -9,12 +8,14 @@ using System.Windows.Media.Effects;
 namespace MediaPlayer.App;
 
 /// <summary>
-/// 인쇄 미리보기. 종이에 찍힐 모양을 한 쪽씩 보여 주고, 프린터를 고르고 세로·가로를 바꿔 볼 수 있다. [인쇄]를 누르면 고른 프린터로
-/// Windows 인쇄 창을 띄우고, 거기서 인쇄를 고르면 그 창을 <see cref="Accepted"/>에 담고 닫힌다. 실제 인쇄는 부른 쪽이 한다.
+/// 인쇄 미리보기이자 인쇄 창. 왼쪽에는 종이에 찍힐 모양을 한 쪽씩 보여 주고, 오른쪽에서 프린터·방향·색·매수·쪽 범위를 정한다.
+/// [인쇄]를 누르면 정한 내용을 <see cref="Request"/>에 담고 닫힌다. 실제 인쇄는 부른 쪽이 하고, Windows 인쇄 창은 띄우지 않는다.
 /// 종이에 찍는 프린터가 하나도 없으면 그렇다고 알리고, Windows 설정에서 프린터를 등록하게 이끈다.
 /// </summary>
 internal sealed class PrintPreviewWindow : Window
 {
+    private enum Range { All, Current, Custom }
+
     private readonly PrintJob _job;
     private readonly PageHost _host = new();
     private readonly Border _sheet;
@@ -24,30 +25,43 @@ internal sealed class PrintPreviewWindow : Window
     private readonly Button _next;
     private readonly ToggleButton _portrait;
     private readonly ToggleButton _landscape;
+    private readonly ToggleButton _colorChip;
+    private readonly ToggleButton _monoChip;
+    private readonly ToggleButton _allChip;
+    private readonly ToggleButton _currentChip;
+    private readonly ToggleButton _customChip;
+    private readonly TextBox _copiesBox;
+    private readonly TextBox _rangeBox;
+    private readonly TextBlock _rangeHint = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _summary = new() { FontSize = 12, Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
     private readonly Button _printerButton;
-    private readonly TextBlock _printerName = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 170 };
+    private readonly TextBlock _printerName = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Button _print;
     private readonly Border _notice;
     private readonly TextBlock _noticeText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 13, TextWrapping = TextWrapping.Wrap };
     private IReadOnlyList<PrinterInfo> _printers;
     private bool _addingPrinter;
+    private bool _supportsColor;
+    private bool _color;
+    private Range _range = Range.All;
     private PrintPaper _paper;
     private PrintPages _pages;
     private int _version;
 
-    public PrintPreviewWindow(PrintJob job, IReadOnlyList<PrinterInfo> printers, PrintPaper paper)
+    public PrintPreviewWindow(PrintJob job, IReadOnlyList<PrinterInfo> printers, PrinterSetup setup)
     {
         _job = job;
         _printers = printers;
         Printer = Printers.Preferred(printers);
-        _paper = paper;
-        _pages = job.Layout(paper);
+        _paper = setup.Paper;
+        _supportsColor = _color = setup.Color;
+        _pages = job.Layout(_paper);
 
-        Title = $"인쇄 미리보기 - {job.Name}";
-        Width = 920;
+        Title = $"인쇄 - {job.Name}";
+        Width = 1080;
         Height = 820;
-        MinWidth = 760;
-        MinHeight = 420;
+        MinWidth = 860;
+        MinHeight = 600;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         FontFamily = (FontFamily)FindResource("TextFont");
@@ -63,34 +77,18 @@ internal sealed class PrintPreviewWindow : Window
             Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 2, Opacity = 0.35 },
         };
         _note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-        var stage = new Grid { Children = { new Viewbox { Margin = new Thickness(28), Child = _sheet }, _note } };
+        var stage = new Grid { Background = Brushes.Transparent, Children = { new Viewbox { Margin = new Thickness(28), Child = _sheet }, _note } };
 
         _previous = IconButton("", "이전 쪽 (←, PageUp)", () => Show(Current - 1));
         _next = IconButton("", "다음 쪽 (→, PageDown)", () => Show(Current + 1));
-        _portrait = Chip("세로", () => SetLandscape(false));
-        _landscape = Chip("가로", () => SetLandscape(true));
-        _print = new Button
+        var pager = new Border
         {
-            Style = (Style)FindResource("AccentButton"),
-            ToolTip = "매수와 쪽 범위를 고르고 인쇄 (Enter)",
-            MinWidth = 96,
-            Margin = new Thickness(12, 0, 0, 0),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(12, 6, 12, 6),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _previous, _pageText, _next } },
         };
-        _print.Click += (_, _) => Print();
-
-        // 프린터 고르기: 누르면 등록된 프린터 목록과 "프린터 추가"가 메뉴로 뜬다.
-        _printerButton = new Button
-        {
-            Style = (Style)FindResource("SecondaryButton"),
-            ToolTip = "인쇄할 프린터 고르기",
-            Margin = new Thickness(0, 0, 10, 0),
-            Content = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Children = { Glyph("\uE749", 14, new Thickness(0, 0, 8, 0)), _printerName, Glyph("\uE70D", 10, new Thickness(8, 1, 0, 0)) },
-            },
-        };
-        _printerButton.Click += (_, _) => BuildPrinterMenu().IsOpen = true;
+        pager.SetResourceReference(Border.BackgroundProperty, "BarBrush");
+        pager.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
 
         var add = new Button
         {
@@ -102,37 +100,105 @@ internal sealed class PrintPreviewWindow : Window
         add.Click += (_, _) => AddPrinter();
         _notice = new Border
         {
-            VerticalAlignment = VerticalAlignment.Top,
             Padding = new Thickness(16, 9, 12, 9),
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _noticeText, add } },
         };
         _notice.SetResourceReference(Border.BackgroundProperty, "BarBrush");
         _notice.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
-        var cancel = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "닫기", MinWidth = 80, Margin = new Thickness(8, 0, 0, 0) };
+
+        var left = new DockPanel();
+        DockPanel.SetDock(pager, Dock.Bottom);
+        DockPanel.SetDock(_notice, Dock.Top);
+        left.Children.Add(pager);
+        left.Children.Add(_notice);
+        left.Children.Add(stage);
+
+        // 프린터 고르기: 누르면 등록된 프린터 목록과 "프린터 추가"가 메뉴로 뜬다.
+        var chevron = Glyph("", 10, new Thickness(8, 1, 0, 0));
+        DockPanel.SetDock(chevron, Dock.Right);
+        var printerIcon = Glyph("", 14, new Thickness(0, 0, 8, 0));
+        DockPanel.SetDock(printerIcon, Dock.Left);
+        _printerButton = new Button
+        {
+            Style = (Style)FindResource("SecondaryButton"),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new DockPanel { Children = { printerIcon, chevron, _printerName } },
+        };
+        _printerButton.Click += (_, _) => BuildPrinterMenu().IsOpen = true;
+
+        _portrait = Chip("세로", () => SetLandscape(false));
+        _landscape = Chip("가로", () => SetLandscape(true));
+        _colorChip = Chip("컬러", () => SetColor(true));
+        _monoChip = Chip("흑백", () => SetColor(false));
+        _allChip = Chip("전체", () => SetRange(Range.All));
+        _currentChip = Chip("지금 쪽", () => SetRange(Range.Current));
+        _customChip = Chip("범위", () => SetRange(Range.Custom));
+
+        _copiesBox = new TextBox
+        {
+            Style = (Style)FindResource("TableBarBox"),
+            Text = "1",
+            Width = 56,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MaxLength = 2,
+            ToolTip = $"1부터 {Printing.MaxCopies}까지",
+        };
+        _copiesBox.PreviewTextInput += (_, e) => e.Handled = !e.Text.All(char.IsAsciiDigit);
+        _copiesBox.TextChanged += (_, _) => UpdateSummary();
+        _copiesBox.LostKeyboardFocus += (_, _) => _copiesBox.Text = Copies.ToString();
+        var copies = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                IconButton("", "한 부 줄이기", () => _copiesBox.Text = Math.Max(1, Copies - 1).ToString()),
+                _copiesBox,
+                IconButton("", "한 부 늘리기", () => _copiesBox.Text = Math.Min(Printing.MaxCopies, Copies + 1).ToString()),
+            },
+        };
+
+        _rangeBox = new TextBox
+        {
+            Style = (Style)FindResource("TableBarBox"),
+            Margin = new Thickness(0, 8, 0, 0),
+            Visibility = Visibility.Collapsed,
+            ToolTip = "찍을 쪽을 쉼표와 줄표로 적어요. 예: 1-3, 5",
+        };
+        _rangeBox.TextChanged += (_, _) => UpdateSummary();
+        _rangeHint.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        _summary.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+
+        _print = new Button { Style = (Style)FindResource("AccentButton"), ToolTip = "정한 대로 바로 인쇄 (Enter)" };
+        _print.Click += (_, _) => Print();
+        var cancel = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "닫기", Margin = new Thickness(0, 8, 0, 0) };
         cancel.Click += (_, _) => Close();
 
-        var bar = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 10, 16, 10) };
-        bar.SetResourceReference(Border.BackgroundProperty, "BarBrush");
-        bar.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Children = { _previous, _pageText, _next } };
-        var middle = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _printerButton, _portrait, _landscape } };
-        var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { _print, cancel } };
-        var row = new Grid
+        var options = new StackPanel
         {
-            ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition() },
-            Children = { left, middle, right },
+            Children =
+            {
+                Label("프린터"), _printerButton,
+                Label("방향"), Row(_portrait, _landscape),
+                Label("색"), Row(_colorChip, _monoChip),
+                Label("매수"), copies,
+                Label("쪽"), Row(_allChip, _currentChip, _customChip), _rangeBox, _rangeHint,
+            },
         };
-        Grid.SetColumn(middle, 1);
-        Grid.SetColumn(right, 2);
-        bar.Child = row;
+        var actions = new StackPanel { Children = { _summary, _print, cancel } };
+        var side = new DockPanel { Margin = new Thickness(18, 6, 18, 18) };
+        DockPanel.SetDock(actions, Dock.Bottom);
+        side.Children.Add(actions);
+        side.Children.Add(options);
+        var panel = new Border { BorderThickness = new Thickness(1, 0, 0, 0), Child = side };
+        panel.SetResourceReference(Border.BackgroundProperty, "BarBrush");
+        panel.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
 
-        var root = new DockPanel();
-        DockPanel.SetDock(bar, Dock.Bottom);
-        root.Children.Add(bar);
-        DockPanel.SetDock(_notice, Dock.Top);
-        root.Children.Add(_notice);
-        root.Children.Add(stage);
+        var root = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = new GridLength(300) } } };
+        Grid.SetColumn(panel, 1);
+        root.Children.Add(left);
+        root.Children.Add(panel);
         Content = root;
 
         // 프린터를 등록하러 Windows 설정에 다녀오면 목록을 다시 읽는다.
@@ -140,10 +206,9 @@ internal sealed class PrintPreviewWindow : Window
         {
             if (_addingPrinter) ReloadPrinters();
         };
-        UpdatePrinterUi();
-
         PreviewKeyDown += OnKey;
         stage.MouseWheel += (_, e) => Show(Current + (e.Delta < 0 ? 1 : -1));
+        UpdatePrinterUi();
         Show(0);
     }
 
@@ -155,6 +220,33 @@ internal sealed class PrintPreviewWindow : Window
     /// <summary>지금 고른 프린터. 등록된 프린터가 하나도 없으면 null이다.</summary>
     public PrinterInfo? Printer { get; private set; }
 
+    /// <summary>사용자가 [인쇄]를 눌러 정한 내용. 그냥 닫았으면 null이다.</summary>
+    public PrintRequest? Request { get; private set; }
+
+    private int Copies => int.TryParse(_copiesBox.Text, out var copies) ? Math.Clamp(copies, 1, Printing.MaxCopies) : 1;
+
+    /// <summary>지금 정한 쪽 범위의 쪽 번호들(0부터). 범위를 잘못 적었으면 null이다.</summary>
+    private IReadOnlyList<int>? ChosenPages => _range switch
+    {
+        Range.Current => _pages.Count == 0 ? [] : [Current],
+        Range.Custom => Printing.ParsePages(_rangeBox.Text, _pages.Count),
+        _ => Enumerable.Range(0, _pages.Count).ToList(),
+    };
+
+    private TextBlock Label(string text)
+    {
+        var label = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(0, 16, 0, 7) };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        return label;
+    }
+
+    private static StackPanel Row(params UIElement[] children)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var child in children) row.Children.Add(child);
+        return row;
+    }
+
     private TextBlock Glyph(string glyph, double size, Thickness margin) => new()
     {
         Text = glyph,
@@ -164,12 +256,26 @@ internal sealed class PrintPreviewWindow : Window
         VerticalAlignment = VerticalAlignment.Center,
     };
 
+    private Button IconButton(string glyph, string tip, Action action)
+    {
+        var button = new Button { Style = (Style)FindResource("IconButton"), Content = glyph, ToolTip = tip };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private ToggleButton Chip(string text, Action action)
+    {
+        var chip = new ToggleButton { Style = (Style)FindResource("ChipToggle"), Content = text, Margin = new Thickness(0, 0, 6, 0) };
+        chip.Click += (_, _) => action();
+        return chip;
+    }
+
     private ContextMenu BuildPrinterMenu()
     {
-        var menu = new ContextMenu { PlacementTarget = _printerButton, Placement = PlacementMode.Top };
+        var menu = new ContextMenu { PlacementTarget = _printerButton, Placement = PlacementMode.Bottom };
         foreach (var printer in _printers)
         {
-            var mark = Glyph(printer == Printer ? "\uE73E" : "", 13, default);
+            var mark = Glyph(printer == Printer ? "" : "", 13, default);
             mark.Width = 24;
             var item = new MenuItem
             {
@@ -194,26 +300,22 @@ internal sealed class PrintPreviewWindow : Window
     {
         Printer = printer;
         UpdatePrinterUi();
-        var paper = await Task.Run(() => PrintPaper.Of(printer.FullName));
+        var setup = await Task.Run(() => Printers.Setup(printer.FullName));
         if (Printer != printer) return;
-        _paper = paper.IsLandscape == _paper.IsLandscape ? paper : paper.Turned();
+        _supportsColor = setup.Color;
+        if (!_supportsColor) _color = false;
+        _paper = setup.Paper.IsLandscape == _paper.IsLandscape ? setup.Paper : setup.Paper.Turned();
         _pages = _job.Layout(_paper);
         Show(Current);
     }
 
     private void AddPrinter()
     {
-        if (Printers.OpenSettings())
-        {
-            _addingPrinter = true;
-            _noticeText.Text = "Windows 설정에서 \"장치 추가\"를 누르고 프린터를 고르세요. 이 창으로 돌아오면 목록에 나와요.";
-            _notice.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            _noticeText.Text = "Windows 설정을 열지 못했어요. 설정의 \"Bluetooth 및 장치 > 프린터 및 스캐너\"에서 등록해 주세요.";
-            _notice.Visibility = Visibility.Visible;
-        }
+        _addingPrinter = Printers.OpenSettings();
+        _noticeText.Text = _addingPrinter
+            ? "Windows 설정에서 \"장치 추가\"를 누르고 프린터를 고르세요. 이 창으로 돌아오면 목록에 나와요."
+            : "Windows 설정을 열지 못했어요. 설정의 \"Bluetooth 및 장치 > 프린터 및 스캐너\"에서 등록해 주세요.";
+        _notice.Visibility = Visibility.Visible;
     }
 
     private async void ReloadPrinters()
@@ -243,10 +345,10 @@ internal sealed class PrintPreviewWindow : Window
 
     private void UpdatePrinterUi()
     {
-        // 단추에는 짧게 적고, 긴 이름은 메뉴와 풍선 도움말에서 보여 준다.
-        _printerName.Text = Printer is null ? "프린터 없음" : Printer.SavesPdf ? "PDF 파일" : Printer.Name;
+        _printerName.Text = Printer is null ? "프린터 없음" : Printer.SavesPdf ? "PDF 파일로 저장" : Printer.Name;
         _printerButton.ToolTip = Printer is null ? "인쇄할 프린터 고르기" : $"인쇄할 프린터 고르기 · 지금은 {Printer.Name}";
         _print.Content = Printer is { SavesPdf: true } ? "PDF로 저장" : "인쇄";
+        UpdateSummary();
         if (_addingPrinter) return;
         // 종이에 찍는 프린터가 없으면 인쇄를 눌러도 파일로만 나온다. 눌러 보기 전에 알린다.
         if (_printers.Any(p => !p.IsVirtual))
@@ -260,23 +362,6 @@ internal sealed class PrintPreviewWindow : Window
         _notice.Visibility = Visibility.Visible;
     }
 
-    /// <summary>사용자가 인쇄를 고른 Windows 인쇄 창. 그냥 닫았으면 null이다.</summary>
-    public PrintDialog? Accepted { get; private set; }
-
-    private Button IconButton(string glyph, string tip, Action action)
-    {
-        var button = new Button { Style = (Style)FindResource("IconButton"), Content = glyph, ToolTip = tip };
-        button.Click += (_, _) => action();
-        return button;
-    }
-
-    private ToggleButton Chip(string text, Action action)
-    {
-        var chip = new ToggleButton { Style = (Style)FindResource("ChipToggle"), Content = text, Margin = new Thickness(3, 0, 3, 0) };
-        chip.Click += (_, _) => action();
-        return chip;
-    }
-
     private void SetLandscape(bool landscape)
     {
         if (_paper.IsLandscape != landscape)
@@ -287,13 +372,58 @@ internal sealed class PrintPreviewWindow : Window
         Show(Current);
     }
 
+    private void SetColor(bool color)
+    {
+        _color = color && _supportsColor;
+        UpdateOptions();
+    }
+
+    private void SetRange(Range range)
+    {
+        _range = range;
+        UpdateOptions();
+        if (range == Range.Custom)
+        {
+            _rangeBox.Focus();
+            _rangeBox.SelectAll();
+        }
+    }
+
+    private void UpdateOptions()
+    {
+        _portrait.IsChecked = !_paper.IsLandscape;
+        _landscape.IsChecked = _paper.IsLandscape;
+        _colorChip.IsChecked = _color;
+        _monoChip.IsChecked = !_color;
+        _colorChip.IsEnabled = _supportsColor;
+        _allChip.IsChecked = _range == Range.All;
+        _currentChip.IsChecked = _range == Range.Current;
+        _customChip.IsChecked = _range == Range.Custom;
+        _rangeBox.Visibility = _range == Range.Custom ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSummary();
+    }
+
+    private void UpdateSummary()
+    {
+        var pages = ChosenPages;
+        _rangeHint.Visibility = _range == Range.Custom ? Visibility.Visible : Visibility.Collapsed;
+        _rangeHint.Text = pages is null && _rangeBox.Text.Trim().Length > 0
+            ? $"1부터 {_pages.Count:N0}까지의 쪽을 1-3, 5처럼 적어 주세요"
+            : "예: 1-3, 5";
+        _print.IsEnabled = pages is { Count: > 0 } && Printer is not null;
+        _summary.Text = Printer is null ? "프린터를 먼저 등록해 주세요"
+            : pages is not { Count: > 0 } ? ""
+            : Printer.SavesPdf ? $"{pages.Count:N0}쪽을 PDF 파일로 저장해요"
+            : Copies > 1 ? $"{pages.Count:N0}쪽 × {Copies}부, 모두 {pages.Count * Copies:N0}장을 인쇄해요"
+            : $"{pages.Count:N0}쪽을 인쇄해요";
+    }
+
     private async void Show(int index)
     {
         var count = _pages.Count;
         Current = Math.Clamp(index, 0, Math.Max(0, count - 1));
         var version = ++_version;
-        _portrait.IsChecked = !_paper.IsLandscape;
-        _landscape.IsChecked = _paper.IsLandscape;
+        UpdateOptions();
         _pageText.Text = count == 0 ? "" : $"{Current + 1:N0} / {count:N0}";
         _previous.IsEnabled = Current > 0;
         _next.IsEnabled = Current < count - 1;
@@ -327,41 +457,32 @@ internal sealed class PrintPreviewWindow : Window
         }
     }
 
-    private void Print()
+    /// <summary>정한 내용을 담고 닫는다. 쪽 범위를 잘못 적었으면 닫지 않고 그 칸으로 보낸다.</summary>
+    public void Print()
     {
-        if (_pages.Count == 0) return;
-        var dialog = new PrintDialog();
-        if (Printer is { } chosen && Printers.Find(chosen.FullName) is { } queue) dialog.PrintQueue = queue;
-        if (_pages.Count > 1)
+        if (Printer is null) return;
+        if (ChosenPages is not { Count: > 0 } pages)
         {
-            dialog.UserPageRangeEnabled = true;
-            dialog.CurrentPageEnabled = true;
-            dialog.MinPage = 1;
-            dialog.MaxPage = (uint)_pages.Count;
+            if (_range == Range.Custom) _rangeBox.Focus();
+            return;
         }
-        try
-        {
-            dialog.PrintTicket.PageOrientation = _paper.IsLandscape ? PageOrientation.Landscape : PageOrientation.Portrait;
-        }
-        catch (PrintSystemException)
-        {
-        }
-        if (dialog.ShowDialog() != true) return;
-        Accepted = dialog;
+        Request = new PrintRequest(Printer.FullName, _paper, Copies, _color, pages);
         Close();
     }
 
     private void OnKey(object sender, KeyEventArgs e)
     {
+        // 매수나 쪽 범위를 적는 중에는 방향키와 Home·End가 그 칸에서 움직여야 한다.
+        var typing = e.OriginalSource is TextBox;
         switch (e.Key)
         {
             case Key.Escape: Close(); break;
             case Key.Enter: Print(); break;
             case Key.P when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): Print(); break;
-            case Key.Left or Key.Up or Key.PageUp: Show(Current - 1); break;
-            case Key.Right or Key.Down or Key.PageDown: Show(Current + 1); break;
-            case Key.Home: Show(0); break;
-            case Key.End: Show(_pages.Count - 1); break;
+            case Key.Left or Key.Up or Key.PageUp when !typing: Show(Current - 1); break;
+            case Key.Right or Key.Down or Key.PageDown when !typing: Show(Current + 1); break;
+            case Key.Home when !typing: Show(0); break;
+            case Key.End when !typing: Show(_pages.Count - 1); break;
             default: return;
         }
         e.Handled = true;
