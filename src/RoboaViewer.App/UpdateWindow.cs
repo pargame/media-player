@@ -4,7 +4,10 @@ using System.Windows.Media;
 
 namespace RoboaViewer.App;
 
-/// <summary>켤 때 새 버전을 받는 동안 띄우는 작은 창. 받은 비율을 막대와 숫자로 보여 준다.</summary>
+/// <summary>
+/// 켤 때 새 버전을 받는 동안 띄우는 작은 창. 받은 비율을 막대와 숫자로 보여 준다.
+/// 새 버전이 있는지 확인하는 것이 길어질 때도 막대 없이 같은 모양으로 띄운다.
+/// </summary>
 internal sealed class UpdateWindow : Window
 {
     private readonly TextBlock _detail;
@@ -12,7 +15,18 @@ internal sealed class UpdateWindow : Window
     private readonly Border _track;
     private double _fraction;
 
-    public UpdateWindow(Version version)
+    public UpdateWindow(Version version) : this($"로보아뷰어 {version}로 업데이트하는 중이에요") => SetProgress(0);
+
+    /// <summary>새 버전이 있는지 확인하는 동안 띄우는 안내.</summary>
+    public static UpdateWindow Checking()
+    {
+        var window = new UpdateWindow("로보아뷰어를 여는 중이에요");
+        window._detail.Text = "새 버전이 있는지 확인하고 있어요";
+        window._track.Visibility = Visibility.Collapsed;
+        return window;
+    }
+
+    private UpdateWindow(string heading)
     {
         Title = "로보아뷰어 업데이트";
         Width = 400;
@@ -49,13 +63,12 @@ internal sealed class UpdateWindow : Window
             {
                 Children =
                 {
-                    new TextBlock { Text = $"로보아뷰어 {version}로 업데이트하는 중이에요", FontSize = 15, FontWeight = FontWeights.SemiBold },
+                    new TextBlock { Text = heading, FontSize = 15, FontWeight = FontWeights.SemiBold },
                     _detail,
                     _track,
                 },
             },
         };
-        SetProgress(0);
     }
 
     /// <summary>받은 비율(0~1). 전체 크기를 모르면 null이다. 다른 스레드에서 불러도 된다.</summary>
