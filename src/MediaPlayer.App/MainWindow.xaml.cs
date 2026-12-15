@@ -565,20 +565,7 @@ public partial class MainWindow : Window
     // 제목 표시줄을 어두운 조작바와 같은 색으로 맞춘다(Windows 11 22000 이상, 그 아래에서는 무시된다).
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
-        ApplyTitleBarColors();
-    }
-
-    /// <summary>창 제목 줄을 지금 테마의 막대 색과 글자색에 맞춘다. 테마를 바꾼 뒤에도 부른다.</summary>
-    private void ApplyTitleBarColors()
-    {
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero) return;
-        static int Rgb(System.Windows.Media.Color c) => c.R | c.G << 8 | c.B << 16;
-        var bar = ((System.Windows.Media.SolidColorBrush)FindResource("BarBrush")).Color;
-        var text = ((System.Windows.Media.SolidColorBrush)FindResource("TextPrimaryBrush")).Color;
-        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmUseImmersiveDarkMode, Themes.Current.Dark ? 1 : 0);
-        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmCaptionColor, Rgb(bar));
-        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmTextColor, Rgb(text));
+        Themes.ApplyTitleBar(this);
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)

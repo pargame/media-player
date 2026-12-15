@@ -14,7 +14,34 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
 {
     public Rect Content => new(Margin, Margin, Math.Max(1, Width - 2 * Margin), Math.Max(1, Height - 2 * Margin));
 
+    public bool IsLandscape => Width > Height;
+
     public PrintPaper WithMargin(double margin) => this with { Margin = Math.Max(Margin, margin) };
+
+    /// <summary>같은 종이를 가로(또는 세로)로 돌려 놓은 것.</summary>
+    public PrintPaper Turned() => this with { Width = Height, Height = Width };
+
+    /// <summary>
+    /// 인쇄 창을 띄우기 전, 미리보기에 쓸 종이. 기본 프린터의 용지와 방향을 따르고, 알아내지 못하면 A4 세로다.
+    /// 프린터에 물어보느라 오래 걸릴 수 있으므로 백그라운드에서 부른다.
+    /// </summary>
+    public static PrintPaper Default()
+    {
+        try
+        {
+            using var queue = LocalPrintServer.GetDefaultPrintQueue();
+            var ticket = queue.UserPrintTicket ?? queue.DefaultPrintTicket;
+            if (ticket?.PageMediaSize is { Width: { } width, Height: { } height })
+            {
+                var landscape = ticket.PageOrientation is PageOrientation.Landscape or PageOrientation.ReverseLandscape;
+                return landscape ? new PrintPaper(height, width, 0) : new PrintPaper(width, height, 0);
+            }
+        }
+        catch (Exception ex) when (ex is PrintSystemException or InvalidOperationException or NullReferenceException)
+        {
+        }
+        return new PrintPaper(793.7, 1122.5, 0);
+    }
 
     /// <summary>인쇄 창에서 고른 용지와 방향. 여백은 프린터가 찍지 못하는 가장자리 가운데 가장 넓은 쪽으로 잡는다.</summary>
     public static PrintPaper From(PrintDialog dialog)
@@ -41,6 +68,22 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
         }
         return new PrintPaper(width, height, Math.Clamp(margin, 0, Math.Min(width, height) / 4));
     }
+}
+
+/// <summary>종이 하나에 맞춰 나눈 쪽들. Page는 부를 때마다 그 쪽을 새로 그려서 준다.</summary>
+internal sealed record PrintPages(int Count, Func<int, Task<Visual>> Page);
+
+/// <summary>
+/// 인쇄할 것 하나. 쪽 나누기는 종이에 따라 달라지므로(표는 종이가 넓으면 열이 더 들어간다), 미리보기와 인쇄가 저마다 종이를 주고
+/// 쪽을 받아 간다. 다 쓰면 Dispose해서 따로 열어 둔 문서를 닫는다.
+/// </summary>
+internal sealed class PrintJob(string name, Func<PrintPaper, PrintPages> layout, IDisposable? resource = null) : IDisposable
+{
+    public string Name => name;
+
+    public PrintPages Layout(PrintPaper paper) => layout(paper);
+
+    public void Dispose() => resource?.Dispose();
 }
 
 internal static class Printing

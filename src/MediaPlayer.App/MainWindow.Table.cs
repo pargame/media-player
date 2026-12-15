@@ -69,6 +69,8 @@ public partial class MainWindow
         if (_sheet is { } previous) _sheetCursors[previous] = CurrentPosition();
         _sheet = sheet;
         if (SheetTabs.SelectedItem != sheet) SheetTabs.SelectedItem = sheet;
+        // 탭이 화면 밖에 있으면 보이는 자리로 끌어온다.
+        SheetTabs.ScrollIntoView(sheet);
         BuildTableColumns();
         TableView.ItemsSource = sheet.Rows;
         UpdateTableUi();
@@ -81,6 +83,25 @@ public partial class MainWindow
     {
         if (IsEditingCell) TableView.CommitEdit(DataGridEditingUnit.Row, true);
         CommitFormulaBox();
+    }
+
+    /// <summary>시트 탭 위에서 휠을 굴리면 탭 줄을 가로로 넘긴다.</summary>
+    private void OnSheetTabsWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (FindChild<ScrollViewer>(SheetTabs) is not { ScrollableWidth: > 0 } scroller) return;
+        scroller.ScrollToHorizontalOffset(scroller.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found) return found;
+            if (FindChild<T>(child) is { } deeper) return deeper;
+        }
+        return null;
     }
 
     private void OnSheetTabChanged(object sender, SelectionChangedEventArgs e)

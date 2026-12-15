@@ -13,7 +13,10 @@ public partial class MainWindow
     private bool _checkingUpdate;
     private bool _closingForUpdate;
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e)
+    private void OnSettingsClick(object sender, RoutedEventArgs e) => BuildSettingsMenu().IsOpen = true;
+
+    /// <summary>설정 메뉴. 자동 업데이트, 지금 업데이트 확인, 그리고 테마를 고르는 하위 메뉴가 있다.</summary>
+    private ContextMenu BuildSettingsMenu()
     {
         var settings = Settings.Current;
         var menu = new ContextMenu { PlacementTarget = SettingsButton, Placement = PlacementMode.Top };
@@ -34,18 +37,19 @@ public partial class MainWindow
         menu.Items.Add(auto);
         menu.Items.Add(check);
         menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = SettingsHeader("테마", false), IsEnabled = false });
+        var themes = new MenuItem { Header = SettingsHeader("테마", false) };
         foreach (var theme in Themes.All)
         {
-            menu.Items.Add(Item(SettingsHeader(theme.Name, theme == Themes.Current), () =>
+            themes.Items.Add(Item(SettingsHeader(theme.Name, theme == Themes.Current), () =>
             {
                 Themes.Apply(theme);
-                ApplyTitleBarColors();
+                Themes.ApplyTitleBar(this);
                 settings.Theme = theme.Key;
                 if (!settings.Save()) ShowStatus("설정을 저장하지 못했어요. 이번에 켜 둔 동안에만 적용돼요");
             }));
         }
-        menu.IsOpen = true;
+        menu.Items.Add(themes);
+        return menu;
     }
 
     /// <summary>앞에 체크 표시 자리를 둔 메뉴 글자. 표시가 없는 항목도 같은 자리를 비워 글자 줄을 맞춘다.</summary>

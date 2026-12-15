@@ -45,15 +45,24 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="CellNameText" VerticalAlignment="Center" TextAlignment="Center" FontSize="12"
                                    Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
-                        <TextBox x:Name="FormulaBox" Grid.Column="1" Style="{StaticResource TableBarBox}"
-                                 ToolTip="고른 칸에 든 내용 · 수식은 =로 시작해요 (Enter로 넣고 Esc로 취소)"
-                                 GotKeyboardFocus="OnFormulaBoxGotFocus" LostKeyboardFocus="OnFormulaBoxLostFocus"
-                                 PreviewKeyDown="OnFormulaBoxKeyDown" />
+                        <Grid Grid.Column="1">
+                            <TextBox x:Name="FormulaBox" Style="{StaticResource TableBarBox}" Padding="34,4,6,4"
+                                     ToolTip="고른 칸에 든 내용 · 수식은 =로 시작해요 (Enter로 넣고 Esc로 취소)"
+                                     GotKeyboardFocus="OnFormulaBoxGotFocus" LostKeyboardFocus="OnFormulaBoxLostFocus"
+                                     PreviewKeyDown="OnFormulaBoxKeyDown" />
+                            <TextBlock Text="fx" IsHitTestVisible="False" Margin="11,0,0,1" VerticalAlignment="Center"
+                                       HorizontalAlignment="Left" FontSize="14" FontStyle="Italic"
+                                       FontFamily="Cambria, Times New Roman"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Grid>
                         <Grid Grid.Column="2" Margin="8,0,0,0">
-                            <TextBox x:Name="FindBox" Style="{StaticResource TableBarBox}"
+                            <TextBox x:Name="FindBox" Style="{StaticResource TableBarBox}" Padding="30,4,6,4"
                                      ToolTip="Enter는 다음, Shift+Enter는 이전 (F3 · Shift+F3)"
                                      TextChanged="OnFindTextChanged" PreviewKeyDown="OnFindKeyDown" />
-                            <TextBlock x:Name="FindHint" Text="찾기 (Ctrl+F)" IsHitTestVisible="False" Margin="10,0"
+                            <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" IsHitTestVisible="False"
+                                       Margin="10,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                       FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="FindHint" Text="찾기 (Ctrl+F)" IsHitTestVisible="False" Margin="34,0,10,0"
                                        VerticalAlignment="Center" FontSize="12"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Grid>
@@ -68,7 +77,7 @@
                     </DataGrid.ContextMenu>
                 </DataGrid>
                 <ListBox x:Name="SheetTabs" Grid.Row="2" Style="{StaticResource SheetTabs}" Visibility="Collapsed"
-                         SelectionChanged="OnSheetTabChanged" />
+                         SelectionChanged="OnSheetTabChanged" PreviewMouseWheel="OnSheetTabsWheel" />
             </Grid>
 
             <Grid x:Name="Placeholder">
@@ -206,9 +215,9 @@
         </Border>
         </Grid>
 
-        <!-- 조작 막대: 화면 아래에 떠 있는 둥근 판 -->
-        <Border x:Name="ControlBar" Grid.Row="1" Background="{DynamicResource BarBrush}" Margin="12,0,12,12"
-                CornerRadius="18" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" Padding="18,6,14,10">
+        <!-- 조작 막대: 창 아래 가장자리에 붙어 있다 -->
+        <Border x:Name="ControlBar" Grid.Row="1" Background="{DynamicResource BarBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="16,6,12,8">
             <StackPanel>
                 <Grid x:Name="SeekRow">
                     <Grid.ColumnDefinitions>
@@ -301,7 +310,7 @@
                         <Slider x:Name="VolumeBar" Style="{StaticResource FluentSlider}" Width="96"
                                 Minimum="0" Maximum="100" Value="80" Margin="0,0,8,0" ToolTip="볼륨 (↑ ↓ 키, 영상 위 휠)" />
                         <Button x:Name="PrintButton" Style="{StaticResource IconButton}" Content="&#xE749;"
-                                ToolTip="인쇄 (Ctrl+P)" Click="OnPrintClick" />
+                                ToolTip="인쇄 미리보기와 인쇄 (Ctrl+P)" Click="OnPrintClick" />
                         <Button x:Name="SaveAsButton" Style="{StaticResource IconButton}" Content="&#xE792;"
                                 ToolTip="다른 형식으로 저장 (Ctrl+S)" Click="OnSaveAsClick" />
                         <Button Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="파일 열기 (Ctrl+O)"

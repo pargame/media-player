@@ -29,12 +29,6 @@ internal static class Themes
             "#4CC2FF", "#7A8CFF", "#0B0B10",
             "#26262B", "#29292E", "#2E2E34", "#3A3A41", "#3C3C43",
             "#34343A", "#4A4A52", "#44444C"),
-        new("black", "검정", true,
-            "#000000", "#1C1C1F", "#2A2A2F", "#38383F", "#2C2C31",
-            "#FFFFFF", "#9E9E9E", "#5E5E5E",
-            "#4CC2FF", "#7A8CFF", "#0B0B10",
-            "#141414", "#171717", "#1C1C1C", "#2B2B2B", "#2C2C2C",
-            "#2C2C2C", "#3D3D3D", "#3A3A3A"),
         new("navy", "남색", true,
             "#16202C", "#1F2C3B", "#2A3A4D", "#3B4E65", "#2F4054",
             "#EEF3F8", "#9DB0C4", "#64788D",
@@ -124,6 +118,17 @@ internal static class Themes
             brush.Freeze();
             resources[key] = brush;
         }
+    }
+
+    /// <summary>창 제목 줄을 지금 테마의 막대 색과 글자색에 맞춘다. 창이 만들어진 뒤와 테마를 바꾼 뒤에 부른다.</summary>
+    public static void ApplyTitleBar(Window window)
+    {
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        static int Rgb(Color c) => c.R | c.G << 8 | c.B << 16;
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmUseImmersiveDarkMode, Current.Dark ? 1 : 0);
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmCaptionColor, Rgb(Parse(Current.Bar)));
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmTextColor, Rgb(Parse(Current.Text)));
     }
 
     private static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
