@@ -122,6 +122,7 @@ public partial class MainWindow : Window
             item.Click += (_, _) => action();
             return item;
         }
+        menu.Items.Add(Item("새 탭", NewTab));
         menu.Items.Add(Item("새 창으로 옮기기", () => MoveToNewWindow(tab), _tabs.Count > 1));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("탭 닫기", () => CloseTab(tab)));
@@ -174,8 +175,16 @@ public partial class MainWindow : Window
         if (IsActive) Keyboard.Focus(this);
     }
 
-    private void UpdateTabBar() =>
-        TabBar.Visibility = _tabs.Count > 1 && !_fullscreen ? Visibility.Visible : Visibility.Collapsed;
+    private void UpdateTabBar() => TabBar.Visibility = _fullscreen ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>빈 탭을 새로 만들어 보여 준다.</summary>
+    public void NewTab() => AddTab((string?)null);
+
+    private void OnNewTabClick(object sender, RoutedEventArgs e) => NewTab();
+
+    // 탭이 넘칠 때도 새 탭 버튼이 밀려나지 않게 탭들이 차지할 너비를 막아 둔다.
+    private void OnTabBarSizeChanged(object sender, SizeChangedEventArgs e) =>
+        TabScroll.MaxWidth = Math.Max(0, TabBar.ActualWidth - NewTabButton.Width - 28);
 
     /// <summary>탭을 닫는다. 저장하지 않은 내용이 있으면 먼저 묻고, 닫지 않기로 했으면 false. 마지막 탭을 닫으면 창도 닫힌다.</summary>
     private bool CloseTab(Tab tab)
@@ -283,12 +292,13 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 다른 프로세스가 넘긴 열기 요청을 받는다(탐색기에서 파일을 더블클릭했을 때). 가장 최근에 쓴 창에 열고, 파일이 보이는 창을 앞으로 올린다.
-    /// 떠 있는 창이 없으면 false.
+    /// 파일 없이 앱만 또 켰으면 켤 때마다 빈 탭을 하나 새로 만든다. 떠 있는 창이 없으면 false.
     /// </summary>
     public static bool OpenExternal(IReadOnlyList<string> paths)
     {
         var window = _lastActive is not null && All.Contains(_lastActive) ? _lastActive : All.FirstOrDefault();
         if (window is null) return false;
+        if (paths.Count == 0) window.NewTab();
         window.OpenFiles(paths).BringToFront();
         return true;
     }
@@ -343,13 +353,35 @@ public partial class MainWindow : Window
     /// <summary>앱을 끝내기 전에 모든 창의 모든 탭에 묻는다.</summary>
     public static bool ConfirmCloseAll(Action retry) => All.ToList().All(window => window.ConfirmCloseTabs(retry));
 
+    /// <summary>어느 창의 어느 탭에든 저장하지 않은 내용이 있는지.</summary>
+    public static bool HasUnsavedChanges => All.Any(window => window._tabs.Any(tab => tab.Pane.HasUnsavedChanges));
+
+    /// <summary>
+    /// 앱을 껐다 켤 때(업데이트) 다시 열 파일들. 열어 둔 탭을 모두 담고, 다시 켰을 때 보일 탭이 되도록 last(없으면 지금 보는 탭)를 맨 뒤에 둔다.
+    /// </summary>
+    public static IReadOnlyList<string> FilesToReopen(string? last = null)
+    {
+        var files = All.SelectMany(window => window._tabs).Select(tab => tab.Pane.FilePath).OfType<string>().Select(FullPath).Where(File.Exists)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var window = _lastActive is not null && All.Contains(_lastActive) ? _lastActive : All.FirstOrDefault();
+        last = last is not null ? FullPath(last) : window?._active?.Pane.FilePath is { } shown ? FullPath(shown) : null;
+        if (last is null) return files;
+        files.RemoveAll(file => string.Equals(file, last, StringComparison.OrdinalIgnoreCase));
+        files.Add(last);
+        return files;
+    }
+
     public static void SetAllEnabled(bool enabled)
     {
         foreach (var window in All) window.IsEnabled = enabled;
     }
 
     // 제목 표시줄을 조작 막대와 같은 색으로 맞춘다(Windows 11 22000 이상, 그 아래에서는 무시된다).
-    private void OnSourceInitialized(object? sender, EventArgs e) => Themes.ApplyTitleBar(this);
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        Themes.ApplyTitleBar(this);
+        Motion.FadeIn((FrameworkElement)Content, rise: 0);
+    }
 
     private void OnActivated(object? sender, EventArgs e) => _lastActive = this;
 
@@ -361,6 +393,11 @@ public partial class MainWindow : Window
         {
             var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
             Select(_tabs[(_tabs.IndexOf(_active!) + step + _tabs.Count) % _tabs.Count]);
+            e.Handled = true;
+        }
+        else if (control && key == Key.T)
+        {
+            NewTab();
             e.Handled = true;
         }
         else if (control && key is Key.W or Key.F4 && _active is not null)

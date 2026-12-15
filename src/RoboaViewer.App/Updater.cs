@@ -60,17 +60,6 @@ internal static class Updater
         }
     }
 
-    /// <summary>
-    /// 켤 때 부른다. 새 버전이 있으면 받아서 바꿔 끼울 준비를 하고 true를 돌려준다. 그때 앱은 창을 열지 말고 바로 끝내야 하고,
-    /// 바꿔 끼운 뒤 새 버전이 openPath를 열며 다시 켜진다. 자동 업데이트를 껐거나 새 버전이 없거나 확인·받기에 실패하면 false다.
-    /// </summary>
-    public static async Task<bool> UpdateBeforeStartAsync(string? openPath)
-    {
-        if (!Settings.Current.AutoUpdate) return false;
-        var (_, release) = await CheckAsync();
-        return release is not null && await InstallAsync(release, openPath);
-    }
-
     /// <summary>최신 릴리스를 확인한다. 새 버전이 있을 때만 Release를 함께 돌려준다.</summary>
     public static async Task<(Check Result, Release? Release)> CheckAsync()
     {
@@ -94,10 +83,10 @@ internal static class Updater
     }
 
     /// <summary>
-    /// 새 버전을 받아서 바꿔 끼울 준비를 한다. true면 앱을 바로 끝내야 하고, 끝난 뒤 새 버전이 openPath를 열며 다시 켜진다.
+    /// 새 버전을 받아서 바꿔 끼울 준비를 한다. true면 앱을 바로 끝내야 하고, 끝난 뒤 새 버전이 openPaths를 탭으로 열며 다시 켜진다.
     /// 받지 못했으면 false이고 앱은 지금 버전으로 계속 쓴다.
     /// </summary>
-    public static async Task<bool> InstallAsync(Release release, string? openPath)
+    public static async Task<bool> InstallAsync(Release release, IReadOnlyList<string> openPaths)
     {
         UpdateWindow? window = null;
         try
@@ -113,7 +102,7 @@ internal static class Updater
 
             window.SetPreparing();
             var payload = release.SingleFile ? download : await Task.Run(() => Extract(download, folder));
-            StartHelper(release.SingleFile ? Kind.SingleFile : Kind.Installed, payload, folder, openPath);
+            StartHelper(release.SingleFile ? Kind.SingleFile : Kind.Installed, payload, folder, openPaths);
             return true;
         }
         catch (Exception ex)
@@ -211,7 +200,7 @@ internal static class Updater
                ?? throw new InvalidDataException("업데이트 zip에 앱 폴더가 없어요");
     }
 
-    private static void StartHelper(Kind mode, string payload, string folder, string? openPath)
+    private static void StartHelper(Kind mode, string payload, string folder, IReadOnlyList<string> openPaths)
     {
         var script = Path.Combine(folder, "apply.ps1");
         // BOM을 붙여야 Windows PowerShell 5.1이 한글 안내문을 UTF-8로 읽는다.
@@ -231,7 +220,8 @@ internal static class Updater
                      "-Target", mode == Kind.SingleFile ? Environment.ProcessPath! : AppContext.BaseDirectory.TrimEnd('\\'),
                      "-Exe", Environment.ProcessPath!,
                      "-Folder", folder,
-                     "-OpenPath", openPath ?? "",
+                     // 경로에 쓸 수 없는 글자로 이어서 하나의 인자로 넘긴다.
+                     "-OpenPath", string.Join('|', openPaths),
                  })
             start.ArgumentList.Add(argument);
         Process.Start(start);
@@ -251,7 +241,8 @@ internal static class Updater
     private static bool SamePath(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
-    // 앱이 끝나기를 기다렸다가 바꿔 끼우고 새 버전을 다시 연다. 설치하는 동안 작은 안내 창을 띄워 둔다.
+    // 앱이 끝나기를 기다렸다가 바꿔 끼우고 새 버전을 다시 연다. 새 버전은 처음 켤 때 압축을 푸느라 창이 늦게 뜨므로,
+    // 설치하는 동안 띄운 작은 안내 창을 새 버전의 창이 뜰 때까지 그대로 둔다.
     private const string HelperScript = """
         param([int]$ProcessId, [string]$Kind, [string]$Payload, [string]$Target, [string]$Exe, [string]$Folder, [string]$OpenPath)
         $ErrorActionPreference = 'Stop'
@@ -259,12 +250,15 @@ internal static class Updater
         $form = New-Object Windows.Forms.Form
         $form.Text = '로보아뷰어 업데이트'
         $form.FormBorderStyle = 'FixedDialog'; $form.ControlBox = $false; $form.StartPosition = 'CenterScreen'
-        $form.ClientSize = New-Object Drawing.Size(380, 96); $form.BackColor = [Drawing.Color]::FromArgb(28, 28, 31)
+        $form.ClientSize = New-Object Drawing.Size(380, 112); $form.BackColor = [Drawing.Color]::FromArgb(28, 28, 31)
+        $form.TopMost = $true
         $label = New-Object Windows.Forms.Label
         $label.Text = "업데이트를 설치하는 중이에요.`n잠시 뒤 로보아뷰어가 다시 열려요."
         $label.ForeColor = [Drawing.Color]::White; $label.Font = New-Object Drawing.Font('Malgun Gothic', 10)
         $label.Dock = 'Fill'; $label.TextAlign = 'MiddleCenter'
-        $form.Controls.Add($label)
+        $bar = New-Object Windows.Forms.ProgressBar
+        $bar.Style = 'Marquee'; $bar.MarqueeAnimationSpeed = 25; $bar.Dock = 'Bottom'; $bar.Height = 6
+        $form.Controls.Add($label); $form.Controls.Add($bar)
         $form.Show(); [Windows.Forms.Application]::DoEvents()
         try {
             try { Wait-Process -Id $ProcessId -Timeout 120 } catch { }
@@ -279,10 +273,20 @@ internal static class Updater
         }
         catch { }
         finally {
-            $form.Close()
-            Set-Location $env:TEMP
-            Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue
-            if ($OpenPath) { Start-Process -FilePath $Exe -ArgumentList ('"' + $OpenPath + '"') } else { Start-Process -FilePath $Exe }
+            try {
+                Set-Location $env:TEMP
+                Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue
+                $label.Text = "새 버전을 여는 중이에요.`n처음 켤 때는 조금 걸릴 수 있어요."
+                [Windows.Forms.Application]::DoEvents()
+                $files = @($OpenPath.Split('|') | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' })
+                $app = if ($files.Count) { Start-Process -FilePath $Exe -ArgumentList $files -PassThru } else { Start-Process -FilePath $Exe -PassThru }
+                for ($i = 0; $i -lt 450 -and -not $app.HasExited; $i++) {
+                    $app.Refresh()
+                    if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
+                    Start-Sleep -Milliseconds 200; [Windows.Forms.Application]::DoEvents()
+                }
+            }
+            finally { $form.Close() }
         }
         """;
 }

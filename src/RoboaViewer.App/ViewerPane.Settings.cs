@@ -50,13 +50,13 @@ public partial class ViewerPane
                 ? "Windows 설정에서 로보아뷰어로 열 파일 종류를 골라 주세요"
                 : "Windows 설정을 열지 못했어요. 설정의 [앱 > 기본 앱]에서 골라 주세요")));
         var themes = new MenuItem { Header = SettingsHeader("테마", false) };
-        foreach (var theme in Themes.All)
+        foreach (var (key, name) in Themes.Choices)
         {
-            themes.Items.Add(Item(SettingsHeader(theme.Name, theme == Themes.Current), () =>
+            themes.Items.Add(Item(SettingsHeader(name, key == Themes.Selected), () =>
             {
-                Themes.Apply(theme);
+                Themes.Select(key);
                 foreach (Window window in Application.Current.Windows) Themes.ApplyTitleBar(window);
-                settings.Theme = theme.Key;
+                settings.Theme = key;
                 if (!settings.Save()) ShowStatus("설정을 저장하지 못했어요. 이번에 켜 둔 동안에만 적용돼요");
             }));
         }
@@ -100,7 +100,7 @@ public partial class ViewerPane
                 });
                 return;
             }
-            await InstallUpdateAsync(release, _kind == MediaKind.None ? null : _currentPath, CheckForUpdate);
+            await InstallUpdateAsync(release, null, CheckForUpdate);
         }
         finally
         {
@@ -132,7 +132,7 @@ public partial class ViewerPane
     }
 
     /// <summary>
-    /// 새 버전을 받아 앱을 끝낸다. 끝난 뒤 새 버전이 reopen을 열며 다시 켜진다. 업데이트하면 앱이 꺼졌다 켜지므로 저장하지 않은 내용을
+    /// 새 버전을 받아 앱을 끝낸다. 끝난 뒤 새 버전이 열어 둔 탭들을 다시 열고 reopen(없으면 보던 탭)을 보여 준다. 업데이트하면 앱이 꺼졌다 켜지므로 저장하지 않은 내용을
     /// 먼저 묻고, 도장을 저장하기로 했으면 저장이 끝난 뒤 retry로 다시 온다.
     /// </summary>
     private async Task InstallUpdateAsync(Updater.Release release, string? reopen, Action retry)
@@ -141,7 +141,7 @@ public partial class ViewerPane
         if (!MainWindow.ConfirmCloseAll(retry)) return;
         // 받는 동안 고친 내용은 묻지 않고 닫히므로 창을 잠가 둔다.
         MainWindow.SetAllEnabled(false);
-        if (await Updater.InstallAsync(release, reopen))
+        if (await Updater.InstallAsync(release, MainWindow.FilesToReopen(reopen)))
         {
             MainWindow.ClosingForUpdate = true;
             Application.Current.Shutdown();

@@ -31,7 +31,8 @@ public partial class ViewerPane
     private async Task OpenTableAsync(ITableFormat format, string path)
     {
         var version = BeginOpen(path);
-        using var busy = Busy(OpeningText(path), covers: true);
+        var wasEmpty = _kind == MediaKind.None;
+        using var busy = BusyOpening(path);
         try
         {
             var file = await Task.Run(() => format.Read(path));
@@ -55,6 +56,7 @@ public partial class ViewerPane
             SheetTabs.Visibility = editor.Sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             SetKind(MediaKind.Table);
             ShowSheet(editor.Sheets[0]);
+            if (wasEmpty) Motion.FadeIn(TableHost);
         }
         catch (Exception ex)
         {

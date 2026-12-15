@@ -11,13 +11,18 @@
             <RowDefinition Height="Auto" />
             <RowDefinition />
         </Grid.RowDefinitions>
-        <!-- 탭 줄. 탭이 하나뿐이면 숨긴다. 탭이 많아 넘치면 휠로 옆으로 넘긴다. -->
+        <!-- 탭 줄. 탭들 바로 뒤에 새 탭 버튼이 붙고, 탭이 많아 넘치면 휠로 옆으로 넘긴다. -->
         <Border x:Name="TabBar" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource DividerBrush}"
-                BorderThickness="0,0,0,1" Visibility="Collapsed">
-            <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                          Focusable="False" PreviewMouseWheel="OnTabWheel">
-                <StackPanel x:Name="TabStrip" Orientation="Horizontal" Margin="8,6,8,0" />
-            </ScrollViewer>
+                BorderThickness="0,0,0,1" SizeChanged="OnTabBarSizeChanged">
+            <DockPanel LastChildFill="False" Margin="8,6,8,0">
+                <ScrollViewer x:Name="TabScroll" DockPanel.Dock="Left" HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="OnTabWheel">
+                    <StackPanel x:Name="TabStrip" Orientation="Horizontal" />
+                </ScrollViewer>
+                <Button x:Name="NewTabButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE710;"
+                        FontSize="11" Width="28" Height="28" Margin="4,0,0,4" VerticalAlignment="Center"
+                        ToolTip="새 탭 (Ctrl+T)" Click="OnNewTabClick" />
+            </DockPanel>
         </Border>
         <Grid x:Name="Panes" Grid.Row="1" />
     </Grid>

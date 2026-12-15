@@ -258,7 +258,8 @@ public partial class ViewerPane : UserControl
     private async Task OpenImageAsync(IImageDecoder decoder, string path)
     {
         var version = BeginOpen(path);
-        using var busy = Busy(OpeningText(path), covers: true);
+        var wasEmpty = _kind == MediaKind.None;
+        using var busy = BusyOpening(path);
         try
         {
             var (image, frames) = await Task.Run<(ImageSource, IReadOnlyList<AnimationFrame>?)>(() =>
@@ -277,6 +278,7 @@ public partial class ViewerPane : UserControl
             else if (frames is not null) _frames = frames;
             var size = image is BitmapSource bitmap ? $"{bitmap.PixelWidth} × {bitmap.PixelHeight}" : null;
             SetDefaultStatus(DescribeFile(path, size, frames is null ? null : $"{frames.Count}장면"));
+            if (wasEmpty) Motion.FadeIn(PageHost);
         }
         catch (Exception ex)
         {
@@ -317,7 +319,8 @@ public partial class ViewerPane : UserControl
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
     {
         var version = BeginOpen(path);
-        using var busy = Busy(OpeningText(path), covers: true);
+        var wasEmpty = _kind == MediaKind.None;
+        using var busy = BusyOpening(path);
         try
         {
             var document = await Task.Run(() => renderer.Open(path));
@@ -334,7 +337,10 @@ public partial class ViewerPane : UserControl
             _page = 0;
             SetKind(MediaKind.Document);
             SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
+            // 첫 쪽이 그려진 뒤에 나타나게 한다.
+            if (wasEmpty) PageHost.Opacity = 0;
             await RenderPageAsync();
+            if (wasEmpty) Motion.FadeIn(PageHost);
         }
         catch (Exception ex)
         {

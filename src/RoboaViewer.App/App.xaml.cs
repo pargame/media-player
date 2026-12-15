@@ -38,19 +38,32 @@ public partial class App : Application
         _instance?.Listen(received => Dispatcher.BeginInvoke(() => OpenFromOtherProcess(received)));
 
         Themes.EnsureApplied();
-        // 새 버전이 있으면 창을 열기 전에 업데이트한다. 업데이트 창을 닫아도 앱이 끝나지 않도록 그동안은 직접 끝낸다.
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        if (await Updater.UpdateBeforeStartAsync(paths.FirstOrDefault()))
-        {
-            Shutdown();
-            return;
-        }
+        // 창부터 띄운다. 새 버전 확인은 인터넷이 느리면 몇 초 걸리는데, 그동안 아무것도 안 보이면 켜지는 줄 모른다.
         _plugins = LoadPlugins();
         var waiting = _waiting!;
         _waiting = null;
         new MainWindow(_plugins, paths.Concat(waiting).ToList()).Show();
-        ShutdownMode = ShutdownMode.OnLastWindowClose;
         RegisterQuietly(_plugins);
+        await UpdateAfterStartAsync();
+    }
+
+    /// <summary>
+    /// 창을 띄운 뒤 새 버전을 확인해서, 있으면 받아서 다시 켠다. 열어 둔 파일은 새 버전이 다시 연다.
+    /// 확인하는 사이에 고친 내용이 생겼으면 묻지 않고 건너뛰고 다음에 켤 때 한다.
+    /// </summary>
+    private async Task UpdateAfterStartAsync()
+    {
+        if (!Settings.Current.AutoUpdate) return;
+        var (_, release) = await Updater.CheckAsync();
+        if (release is null || RoboaViewer.App.MainWindow.HasUnsavedChanges) return;
+        RoboaViewer.App.MainWindow.SetAllEnabled(false);
+        if (await Updater.InstallAsync(release, RoboaViewer.App.MainWindow.FilesToReopen()))
+        {
+            RoboaViewer.App.MainWindow.ClosingForUpdate = true;
+            Shutdown();
+            return;
+        }
+        RoboaViewer.App.MainWindow.SetAllEnabled(true);
     }
 
     private void OpenFromOtherProcess(IReadOnlyList<string> paths)

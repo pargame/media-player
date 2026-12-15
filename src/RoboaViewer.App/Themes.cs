@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace RoboaViewer.App;
 
@@ -49,19 +50,72 @@ internal static class Themes
             "#FDF9F0", "#D6C9AF", "#F0E8D8"),
     ];
 
+    /// <summary>Windows의 앱 모드(밝게·어둡게)를 따라가는 선택지의 키. 기본값이다.</summary>
+    public const string SystemKey = "system";
+
+    private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    /// <summary>설정 메뉴에 보일 선택지. 맨 앞이 시스템이고 나머지는 All이다.</summary>
+    public static IReadOnlyList<(string Key, string Name)> Choices { get; } =
+        [(SystemKey, "시스템 설정에 맞춤"), .. All.Select(t => (t.Key, t.Name))];
+
+    /// <summary>화면에 적용된 색 묶음. 시스템을 골랐으면 그때의 Windows 설정에 맞는 것이다.</summary>
     public static Theme Current { get; private set; } = All[0];
 
-    private static bool _applied;
+    /// <summary>사용자가 고른 선택지의 키(SystemKey이거나 All의 키).</summary>
+    public static string Selected { get; private set; } = SystemKey;
 
-    public static Theme Find(string? key) => All.FirstOrDefault(t => t.Key == key) ?? All[0];
+    private static bool _applied;
+    private static bool _watching;
+
+    /// <summary>모르는 키는 시스템으로 본다.</summary>
+    public static string Normalize(string? key) => All.Any(t => t.Key == key) ? key! : SystemKey;
+
+    /// <summary>선택지의 키를 색 묶음으로 바꾼다. 시스템이면 Windows가 어둡게일 때 다크, 밝게일 때 라이트다.</summary>
+    public static Theme Resolve(string key, bool systemDark) =>
+        All.FirstOrDefault(t => t.Key == key) ?? All.First(t => t.Key == (systemDark ? "dark" : "light"));
+
+    /// <summary>Windows의 앱 모드가 어둡게인지. 값을 읽지 못하면 밝게로 본다(Windows의 기본값).</summary>
+    private static bool SystemIsDark()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(PersonalizeKey);
+            return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>아직 적용한 테마가 없으면 설정에 저장된 테마를 적용한다. 창을 만들기 전에 부른다.</summary>
     public static void EnsureApplied()
     {
-        if (!_applied) Apply(Find(Settings.Current.Theme));
+        if (!_applied) Select(Settings.Current.Theme);
     }
 
-    public static void Apply(Theme theme)
+    /// <summary>선택지를 골라 적용한다. 시스템을 골라 둔 동안에는 Windows 설정이 바뀌면 따라 바뀐다.</summary>
+    public static void Select(string? key)
+    {
+        Selected = Normalize(key);
+        Apply(Resolve(Selected, SystemIsDark()));
+        if (_watching) return;
+        _watching = true;
+        SystemEvents.UserPreferenceChanged += (_, e) =>
+        {
+            if (e.Category != UserPreferenceCategory.General || Selected != SystemKey) return;
+            Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                var theme = Resolve(SystemKey, SystemIsDark());
+                if (theme == Current) return;
+                Apply(theme);
+                foreach (Window window in Application.Current.Windows) ApplyTitleBar(window);
+            });
+        };
+    }
+
+    private static void Apply(Theme theme)
     {
         _applied = true;
         Current = theme;
