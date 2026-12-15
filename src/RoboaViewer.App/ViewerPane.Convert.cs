@@ -64,6 +64,8 @@ public partial class ViewerPane
                     yield return new Separator();
                     yield return Item("PDF로 저장", () => SaveDocumentAsPdf(renderer, path));
                 }
+                foreach (var converter in _plugins.FindConverters(extension))
+                    yield return Item($"{converter.TargetName}로 저장", () => SaveConverted(converter, path));
                 break;
 
             case MediaKind.Table:
@@ -210,6 +212,18 @@ public partial class ViewerPane
             }
             return $"저장했어요: {Path.GetFileName(output)}";
         }, token));
+    }
+
+    /// <summary>다른 문서 형식으로 바꿔 저장하고, 바꾼 문서를 탭으로 연다(바꾼 형식으로 고치려는 경우가 많다).</summary>
+    private void SaveConverted(IDocumentConverter converter, string source)
+    {
+        if (AskSavePath(source, converter.TargetExtension, converter.TargetName) is not { } output) return;
+        _ = RunConversionAsync($"{converter.TargetName}로 바꾸는 중", "바꾸지 못했어요", async (progress, token) =>
+        {
+            await converter.ConvertAsync(source, output, progress, token);
+            Shell?.OpenFiles([output], this);
+            return $"저장하고 새 탭으로 열었어요: {Path.GetFileName(output)}";
+        });
     }
 
     private string? AskSavePath(string source, string extension, string description, string suffix = "")

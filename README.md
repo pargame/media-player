@@ -69,7 +69,8 @@ Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번
 | --- | --- |
 | 텍스트(.txt), 마크다운(.md) | 원문 전체가 입력 상자 하나에 뜹니다. |
 | 한글(.hwpx), Word(.docx) | 문단마다 입력 칸이 하나씩 뜨고(표 안의 문단 포함), 글자만 고칩니다. Enter는 다음 문단으로 넘어갑니다. |
-| 예전 한글(.hwp), 예전 Word(.doc), PDF | 고칠 수 없습니다. 한글·Word에서 .hwpx·.docx로 저장하면 고칠 수 있습니다. |
+| 예전 한글(.hwp) | 고칠 수 없습니다. 저장 메뉴의 "한글 문서(HWPX)로 저장"으로 바꾸면 바꾼 문서가 새 탭으로 열리고, 거기서 고칠 수 있습니다. |
+| 예전 Word(.doc), PDF | 고칠 수 없습니다. Word에서 .docx로 저장하면 고칠 수 있습니다. |
 
 텍스트·마크다운은 읽을 때의 인코딩(UTF-8, BOM 있는 UTF-8, UTF-16, CP949)과 줄 끝 모양(CRLF·LF)을 지켜 저장합니다. CP949로 된 파일에 그 인코딩에 없는 글자(이모지 등)를 넣었으면 글자가 물음표로 바뀌지 않도록 BOM 있는 UTF-8로 바꿔 씁니다.
 
@@ -128,9 +129,16 @@ CSV는 저장할 때 읽을 때 본 인코딩(BOM이 있으면 그대로, 없으
 | 사진 | JPG, PNG, 이 사진 한 장 또는 같은 폴더의 사진 전부를 PDF 하나로 |
 | PDF | 지금 쪽을 PNG·JPG로, 모든 쪽을 고른 폴더에 PNG로 |
 | 한글·Word·마크다운·텍스트 문서 | PDF와 같은 항목에 더해, 모든 쪽을 PDF 하나로 |
+| 예전 한글(.hwp) | 위 항목에 더해, 한글 문서(HWPX)로 |
 | 표 | 원본에 저장, 다른 이름으로 저장 (.xls는 .xlsx로) |
 
 GIF는 장면 전체에서 고른 256색 팔레트로 만들고, 초당 장면 수와 최대 가로 크기는 `MpvEncoder`의 상수가 정합니다. 사진을 PDF로 묶을 때는 사진 한 장이 한 쪽이 되고, 쪽 크기는 사진을 96dpi로 본 크기입니다. 문서 쪽을 사진으로 저장하거나 PDF가 아닌 문서를 PDF로 바꿀 때는 `MainWindow`의 `PageExportScale` 배율로 쪽을 그림으로 그려 넣으므로, 이렇게 만든 PDF 안의 글자는 고르거나 찾을 수 없습니다. 변환은 한 번에 하나씩 돌고, 진행률과 결과는 아래 상태 줄에 나옵니다.
+
+#### hwp를 hwpx로 바꾸기
+
+예전 한글 문서(.hwp)를 HWPX로 바꾸는 일은 공개 HWP 엔진 [rhwp](https://github.com/edwardkim/rhwp)(MIT)의 명령줄 도구가 합니다. 문단·글자 모양·표·그림을 그대로 옮기고, `--verify`로 바꾼 파일을 다시 읽어 원본과 내용이 다르면 저장하지 않습니다. 이 도구는 70MB쯤 되어 뷰어에 넣지 않고, 처음 바꿀 때 GitHub 릴리스에서 한 번 받아 `%LOCALAPPDATA%\<앱 이름>\Tools\rhwp-<버전>\`에 풀어 둡니다(받는 파일은 30MB쯤). 받을 버전·주소·SHA-256은 문서 플러그인의 `RhwpTool`에 고정해 두고, 받은 파일이 그 SHA-256과 맞을 때만 풉니다. 받아 둔 폴더에는 rhwp의 라이선스와 고지 파일이 함께 들어 있습니다.
+
+앱은 이 기능을 `IDocumentConverter`(원본 확장자 → 결과 확장자)로만 알고, 저장 메뉴에 "<결과 형식>로 저장" 항목을 더해 바꾼 뒤 결과를 탭으로 엽니다(`ViewerPane.Convert.cs`).
 
 ## 빌드와 실행
 
@@ -267,4 +275,4 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
 
 ## 라이선스
 
-[GPL-3.0](LICENSE). 함께 배포되는 libmpv(shinchiro 빌드)는 GPL 구성 요소를 포함하고, 마크다운 해석에 쓰는 Markdig는 BSD-2-Clause, 엑셀을 다루는 ClosedXML과 그 의존 패키지(ClosedXML.Parser, DocumentFormat.OpenXml, ExcelNumberFormat, RBush)는 MIT, SixLabors.Fonts 1.0은 Apache-2.0 라이선스입니다.
+[GPL-3.0](LICENSE). 함께 배포되는 libmpv(shinchiro 빌드)는 GPL 구성 요소를 포함하고, 마크다운 해석에 쓰는 Markdig는 BSD-2-Clause, 엑셀을 다루는 ClosedXML과 그 의존 패키지(ClosedXML.Parser, DocumentFormat.OpenXml, ExcelNumberFormat, RBush)는 MIT, SixLabors.Fonts 1.0은 Apache-2.0 라이선스입니다. hwp를 hwpx로 바꿀 때 처음 한 번 내려받는 rhwp 명령줄 도구는 뷰어와 함께 배포하지 않으며 MIT 라이선스입니다.

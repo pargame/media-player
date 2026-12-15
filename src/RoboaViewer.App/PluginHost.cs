@@ -89,6 +89,10 @@ public sealed class PluginHost : IDisposable
     public IParagraphDocumentFormat? FindParagraphs(string extension) =>
         _plugins.OfType<IParagraphDocumentFormat>().FirstOrDefault(p => Handles(p, extension));
 
+    /// <summary>이 확장자의 문서를 다른 문서 형식으로 바꿔 주는 변환기들.</summary>
+    public IEnumerable<IDocumentConverter> FindConverters(string extension) =>
+        _plugins.OfType<IDocumentConverter>().Where(p => Handles(p, extension));
+
     public IVideoEncoder? FindEncoder(string extension) => VideoEncoders.FirstOrDefault(p => Handles(p, extension));
 
     private static bool Handles(IPlugin plugin, string extension) =>
