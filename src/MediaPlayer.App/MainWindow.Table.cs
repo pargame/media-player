@@ -237,6 +237,7 @@ public partial class MainWindow
         {
             case Key.O when ctrl: ShowOpenDialog(); return true;
             case Key.S when ctrl && shift: SaveTableAs(); return true;
+            case Key.P when ctrl: Print(); return true;
             case Key.S when ctrl:
                 CommitTableInput();
                 Dispatcher.BeginInvoke(() => _ = SaveTableAsync());

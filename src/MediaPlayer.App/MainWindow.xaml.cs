@@ -358,6 +358,7 @@ public partial class MainWindow : Window
         foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton, SaveTableButton })
             element.Visibility = tableOnly;
         SaveAsButton.Visibility = kind == MediaKind.None ? Visibility.Collapsed : Visibility.Visible;
+        PrintButton.Visibility = CanPrint ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateNavigationButtons();
         var name = _currentPath is null || kind == MediaKind.None ? null : Path.GetFileName(_currentPath);
@@ -599,6 +600,7 @@ public partial class MainWindow : Window
         {
             case Key.O when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): ShowOpenDialog(); break;
             case Key.S when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): ShowSaveMenu(); break;
+            case Key.P when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): Print(); break;
             case Key.Space: TogglePlay(); break;
             case Key.Left: if (video) SeekBy(-5); else if (document) GoToPage(_page - 1); else Navigate(-1); break;
             case Key.Right: if (video) SeekBy(5); else if (document) GoToPage(_page + 1); else Navigate(1); break;

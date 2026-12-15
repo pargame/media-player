@@ -300,6 +300,8 @@
                                 ToolTip="음소거 (M)" Click="OnMuteClick" />
                         <Slider x:Name="VolumeBar" Style="{StaticResource FluentSlider}" Width="96"
                                 Minimum="0" Maximum="100" Value="80" Margin="0,0,8,0" ToolTip="볼륨 (↑ ↓ 키, 영상 위 휠)" />
+                        <Button x:Name="PrintButton" Style="{StaticResource IconButton}" Content="&#xE749;"
+                                ToolTip="인쇄 (Ctrl+P)" Click="OnPrintClick" />
                         <Button x:Name="SaveAsButton" Style="{StaticResource IconButton}" Content="&#xE792;"
                                 ToolTip="다른 형식으로 저장 (Ctrl+S)" Click="OnSaveAsClick" />
                         <Button Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="파일 열기 (Ctrl+O)"
