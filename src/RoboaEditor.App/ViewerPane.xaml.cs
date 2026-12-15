@@ -318,6 +318,7 @@ public partial class ViewerPane : UserControl
         ClearWebEditor();
         _textFormat = null;
         _paragraphFormat = null;
+        _previewFormat = null;
     }
 
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
@@ -341,6 +342,7 @@ public partial class ViewerPane : UserControl
             _page = 0;
             _textFormat = _plugins.FindText(Path.GetExtension(path));
             _paragraphFormat = _plugins.FindParagraphs(Path.GetExtension(path));
+            _previewFormat = _plugins.FindPreview(Path.GetExtension(path));
             SetKind(MediaKind.Document);
             SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
             // 편집기가 있는 형식은 편집기로 보여 준다. 다 열릴 때까지 여는 중 화면이 그대로 덮고 있다.

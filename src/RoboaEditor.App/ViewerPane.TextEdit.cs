@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 using System.Xml;
@@ -26,6 +27,13 @@ public partial class ViewerPane
     // 고치는 동안 저장한 적이 있어서, 끝낼 때 문서를 다시 그려야 하는지.
     private bool _textSaved;
     private bool _fillingText;
+    // 고치는 글을 옆에 미리 보여 줄 형식. 마크다운만 있고, 없으면 원문 입력 상자만 쓴다.
+    private ITextPreviewFormat? _previewFormat;
+    private DispatcherTimer? _previewTimer;
+    // 미리보기를 다시 그리기 전에 보던 자리.
+    private double _previewOffset;
+    // 칠 때마다 다시 그리지 않고 손을 멈추면 그린다.
+    private static readonly TimeSpan PreviewDelay = TimeSpan.FromMilliseconds(300);
 
     private bool TextEditing => _textDocument is not null || _paragraphDocument is not null;
     // 편집기로 보고 있는 문서는 편집기에서 고치므로 여기 고치기 화면은 쓰지 않는다.
@@ -88,6 +96,8 @@ public partial class ViewerPane
             TextEditBox.Text = text.Text;
             TextEditBox.IsUndoEnabled = true;
             _fillingText = false;
+            ShowTextPreview(_previewFormat is not null);
+            RefreshTextPreview();
             UpdateTextEditUi();
             Motion.FadeIn(TextEditHost, rise: 8);
             TextEditBox.CaretIndex = 0;
@@ -109,7 +119,79 @@ public partial class ViewerPane
         }
     }
 
-    private void OnTextEditChanged(object sender, TextChangedEventArgs e) => MarkTextDirty();
+    private void OnTextEditChanged(object sender, TextChangedEventArgs e)
+    {
+        MarkTextDirty();
+        ScheduleTextPreview();
+    }
+
+    /// <summary>미리보기 칸을 펴거나 접는다. 펼 때는 원문과 반씩 나눈다.</summary>
+    private void ShowTextPreview(bool on)
+    {
+        TextPreview.Visibility = TextPreviewSplitter.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        TextSourceColumn.Width = new GridLength(1, GridUnitType.Star);
+        TextPreviewColumn.Width = on ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        TextPreviewColumn.MinWidth = on ? 160 : 0;
+    }
+
+    private void ScheduleTextPreview()
+    {
+        if (_fillingText || _previewFormat is null || _textDocument is null) return;
+        if (_previewTimer is null)
+        {
+            _previewTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = PreviewDelay };
+            _previewTimer.Tick += (_, _) => RefreshTextPreview();
+        }
+        _previewTimer.Stop();
+        _previewTimer.Start();
+    }
+
+    /// <summary>입력 상자의 글로 미리보기를 다시 그린다. 보던 자리는 그대로 둔다.</summary>
+    private void RefreshTextPreview()
+    {
+        _previewTimer?.Stop();
+        if (_previewFormat is not { } format || _textDocument is null || _currentPath is not { } path) return;
+        FlowDocument document;
+        try
+        {
+            document = format.BuildPreview(TextEditBox.Text, Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ShowStatus($"미리보기를 그리지 못했어요: {ex.Message}");
+            return;
+        }
+        // 문서를 바꾸면 스크롤이 맨 위로 돌아가므로, 새 문서가 자리를 잡는 대로 보던 자리로 되돌린다.
+        _previewOffset = FindChild<ScrollViewer>(TextPreview)?.VerticalOffset ?? 0;
+        TextPreview.Document = document;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (TextPreview.Document == document) PlaceTextPreview();
+        });
+    }
+
+    private void OnTextEditScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange != 0) PlaceTextPreview();
+    }
+
+    /// <summary>긴 문서는 미리보기가 조금씩 자리를 잡아 높이가 늘어나므로, 늘어날 때마다 자리를 다시 맞춘다.</summary>
+    private void OnTextPreviewScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.ExtentHeightChange != 0) PlaceTextPreview();
+    }
+
+    /// <summary>
+    /// 원문에서 보고 있는 자리와 같은 비율의 자리로 미리보기를 옮긴다.
+    /// 원문이 한 화면에 다 들어가서 비율을 잴 수 없으면, 다시 그리기 전에 보던 자리에 둔다.
+    /// </summary>
+    private void PlaceTextPreview()
+    {
+        if (TextPreview.Visibility != Visibility.Visible || FindChild<ScrollViewer>(TextPreview) is not { } target) return;
+        if (FindChild<ScrollViewer>(TextEditBox) is { ScrollableHeight: > 0 } source)
+            target.ScrollToVerticalOffset(source.VerticalOffset / source.ScrollableHeight * target.ScrollableHeight);
+        else target.ScrollToVerticalOffset(_previewOffset);
+    }
 
     private void MarkTextDirty()
     {
@@ -184,6 +266,9 @@ public partial class ViewerPane
         TextEditBox.Clear();
         ParagraphList.ItemsSource = null;
         _fillingText = false;
+        _previewTimer?.Stop();
+        TextPreview.Document = null;
+        ShowTextPreview(false);
     }
 
     /// <summary>고치는 중인지에 따라 화면과 단추, 탭 이름을 맞춘다.</summary>

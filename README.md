@@ -84,7 +84,8 @@ Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번
 
 | 문서 | 고치는 방식 |
 | --- | --- |
-| 텍스트(.txt), 마크다운(.md) | 원문 전체가 입력 상자 하나에 뜹니다. |
+| 텍스트(.txt) | 원문 전체가 입력 상자 하나에 뜹니다. |
+| 마크다운(.md) | 왼쪽에 원문 입력 상자, 오른쪽에 미리보기가 뜹니다. 미리보기는 쪽을 나누지 않은 한 장으로, 글을 치다 멈추면 바로 다시 그리고 원문에서 보고 있는 자리를 따라 스크롤합니다. 가운데 경계선을 끌어 두 칸의 너비를 바꿉니다. |
 | 편집기를 띄우지 못한 .docx, .hwpx | 문단마다 입력 칸이 하나씩 뜨고(표 안의 문단 포함), 글자만 고칩니다. Enter는 다음 문단으로 넘어갑니다. |
 | 한글(.hwp, .hwpx), Word(.docx) | 편집기에서 바로 고칩니다(위 "한글·Word 편집기"). |
 | 예전 Word(.doc), PDF | 고칠 수 없습니다. Word에서 .docx로 저장하면 고칠 수 있습니다. |
@@ -93,7 +94,7 @@ Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번
 
 한글·Word 문서는 글자가 달라진 문단만 바꾸고 문단 수, 글자·문단 모양, 표·그림, zip 안의 다른 파일은 그대로 둡니다. 한 문단 안에서 모양이 다른 글자 조각이 여럿이면 앞뒤에서 그대로인 글자는 원래 조각에 남기고 달라진 가운데만 바꾸며, 새로 넣은 글자는 고친 자리 바로 앞 글자의 모양을 따릅니다. 문단을 새로 만들거나 합치는 일, 서식을 바꾸는 일은 하지 못합니다. Word는 본문만 다루고 머리말·꼬리말·각주는 건드리지 않습니다. 한글 문서에서 글자가 바뀐 문단은 줄 나눔 기록(`linesegarray`)을 지워 한글이 열 때 다시 계산하게 합니다. 연 뒤에 파일이 다른 곳에서 바뀌었으면 덮어쓰지 않고 다시 열라고 알립니다.
 
-고칠 수 있는 형식은 문서 플러그인이 정합니다. 원문을 통째로 고치는 형식은 `ITextDocumentFormat`, 문단 단위로 고치는 형식은 `IParagraphDocumentFormat`을 구현하고, 앱은 그런 문서를 열었을 때만 버튼을 보여 줍니다(`ViewerPane.TextEdit.cs`). 읽고 쓰는 일은 문서 플러그인의 `TextFile`과 `ParagraphEditing`(`DocxEditor`, `HwpxEditor`)이 합니다.
+고칠 수 있는 형식은 문서 플러그인이 정합니다. 원문을 통째로 고치는 형식은 `ITextDocumentFormat`(미리보기까지 주면 `ITextPreviewFormat`도), 문단 단위로 고치는 형식은 `IParagraphDocumentFormat`을 구현하고, 앱은 그런 문서를 열었을 때만 버튼을 보여 줍니다(`ViewerPane.TextEdit.cs`). 읽고 쓰는 일은 문서 플러그인의 `TextFile`과 `ParagraphEditing`(`DocxEditor`, `HwpxEditor`)이 합니다.
 
 ### 표 고치기
 
@@ -289,7 +290,7 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
    - `ITableFormat`: 표 파일 형식. `Read`가 돌려준 `TableFile.Format`(인코딩·구분자, 원본 통합 문서 같은 형식 정보)을 앱이 그대로 `Write`에 넘기므로, 형식은 원래 모양대로 저장하는 데 필요한 것을 여기에 담아 둡니다. 원래 확장자로 다시 쓸 수 없으면 `SaveExtension`을, 저장하면 빠지는 것이 있으면 `SaveWarning`을 채웁니다. 수식처럼 칸 사이에 계산이 있으면 `ITableCalculator`를 함께 구현하고, `TableSheet.Shown`에 화면 글자를 채웁니다. `Write`가 저장할 내용의 기준은 `TableFile.Sheets`의 칸 글자이고 `TableFile.Edits`는 읽은 원본에서 거기까지 간 길이므로, 칸 글자만으로 파일을 다 만들 수 있는 형식은 `Sheets`를, 서식이나 수식 참조처럼 칸 글자에 없는 것을 지켜야 하는 형식은 `Edits`를 씁니다. 파일은 `AtomicFile.Write`로 쓰면 도중에 실패해도 원본이 남습니다. 읽을 때는 `File.ReadAllBytes`나 `File.OpenRead` 대신 `SharedFile`을 씁니다. 엑셀·Word처럼 파일을 고칠 수 있게 열어 두는 프로그램이 있어도 읽으려면 쓰기 공유까지 허용해야 하는데, 앞의 둘은 그런 파일을 "다른 프로세스에서 사용 중"이라며 거절하기 때문입니다.
    - `IVideoEncoder`: 동영상·GIF 변환기. `Extensions`는 읽을 수 있는 원본 확장자이고, 앱의 저장 메뉴가 이 목록으로 변환 항목을 보여 줍니다.
    - `IDocumentConverter`: 문서를 다른 문서 형식으로 바꾸는 변환기. 저장 메뉴에 "<`TargetName`>로 저장"이 생기고, 바꾼 결과는 탭으로 열립니다.
-   - `ITextDocumentFormat`, `IParagraphDocumentFormat`: 문서 엔진이 함께 구현하면 "글 고치기"가 생깁니다. 앞의 것은 원문을 통째로, 뒤의 것은 문단의 글자만 고쳐 씁니다(위 "글 고치기").
+   - `ITextDocumentFormat`, `IParagraphDocumentFormat`: 문서 엔진이 함께 구현하면 "글 고치기"가 생깁니다. 앞의 것은 원문을 통째로, 뒤의 것은 문단의 글자만 고쳐 씁니다(위 "글 고치기"). `ITextPreviewFormat`을 더 구현하면 원문을 고치는 동안 옆에 미리보기(`FlowDocument`)를 띄웁니다.
 4. `dotnet build`를 하면 앱의 `plugins` 폴더에 함께 들어갑니다. 이미 빌드된 앱에 붙일 때는 출력 폴더를 통째로 `plugins\<어셈블리 이름>\`에 넣으면 됩니다.
 
 ## 라이선스

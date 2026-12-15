@@ -1,3 +1,5 @@
+using System.Windows.Documents;
+
 namespace RoboaEditor.Core;
 
 /// <summary>
@@ -14,6 +16,19 @@ public interface ITextDocumentFormat : IPlugin
 
 /// <summary>고칠 글과, 다시 쓸 때 형식이 쓰려고 붙여 둔 것(인코딩, 줄 끝 모양). Format은 앱이 들여다보지 않고 그대로 돌려준다.</summary>
 public sealed record TextDocument(string Text, object? Format = null);
+
+/// <summary>
+/// 고치는 글을 옆에 미리 보여 줄 수 있는 형식(마크다운). ITextDocumentFormat을 구현한 플러그인이 이것도 구현하면
+/// 앱이 고치기 화면을 원문과 미리보기로 나눈다.
+/// </summary>
+public interface ITextPreviewFormat : IPlugin
+{
+    /// <summary>
+    /// 글을 쪽으로 나누지 않은 한 장짜리 문서로 만든다. UI 스레드에서 불린다.
+    /// folder는 그림처럼 상대 경로로 적힌 파일을 찾을 기준 폴더다.
+    /// </summary>
+    FlowDocument BuildPreview(string text, string folder);
+}
 
 /// <summary>
 /// 서식이 있는 문서(한글, Word)의 글을 문단 단위로 고쳐 저장할 수 있는 형식. 문단의 글자만 바꾸고 문단 수와 서식, 표·그림은 그대로 둔다.

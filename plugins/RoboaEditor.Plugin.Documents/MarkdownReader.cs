@@ -44,17 +44,21 @@ internal sealed partial class MarkdownReader
 
     private readonly string _folder;
 
-    private MarkdownReader(string path) => _folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
+    private MarkdownReader(string folder) => _folder = folder;
 
-    public static List<DocSection> Read(string path)
+    public static List<DocSection> Read(string path) =>
+        [Parse(ReadText(path), Path.GetDirectoryName(Path.GetFullPath(path)) ?? "")];
+
+    /// <summary>마크다운 글을 A4 쪽 하나짜리 구역으로 옮긴다. 그림의 상대 경로는 folder를 기준으로 찾는다.</summary>
+    public static DocSection Parse(string text, string folder)
     {
-        var document = Markdown.Parse(ReadText(path), Pipeline);
-        var reader = new MarkdownReader(path);
+        var document = Markdown.Parse(text, Pipeline);
+        var reader = new MarkdownReader(folder);
         // A4에 2cm 여백.
         var margin = Units.FromMillimeter(20);
         var section = new DocSection(new PageSetup(794, 1123, new Thickness(margin)));
         foreach (var block in document) reader.AddBlock(section.Blocks, block, 0, Body);
-        return [section];
+        return section;
     }
 
     /// <summary>일반 텍스트 파일: 줄마다 문단 하나로, 마크다운과 같은 쪽 모양에 고정폭이 아닌 본문 글꼴로 놓는다.</summary>

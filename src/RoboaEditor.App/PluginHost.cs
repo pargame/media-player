@@ -85,6 +85,10 @@ public sealed class PluginHost : IDisposable
     public ITextDocumentFormat? FindText(string extension) =>
         _plugins.OfType<ITextDocumentFormat>().FirstOrDefault(p => Handles(p, extension));
 
+    /// <summary>고치는 글을 옆에 미리 보여 줄 수 있는 문서 형식.</summary>
+    public ITextPreviewFormat? FindPreview(string extension) =>
+        _plugins.OfType<ITextPreviewFormat>().FirstOrDefault(p => Handles(p, extension));
+
     /// <summary>문단의 글자를 고쳐 저장할 수 있는 문서 형식.</summary>
     public IParagraphDocumentFormat? FindParagraphs(string extension) =>
         _plugins.OfType<IParagraphDocumentFormat>().FirstOrDefault(p => Handles(p, extension));
