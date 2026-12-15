@@ -27,6 +27,7 @@ internal static class AutomationTools
 {
     // 단추를 누른 뒤 이만큼 기다려도 끝나지 않으면, 저장할지 묻는 창처럼 사람의 답을 기다리는 창이 뜬 것으로 본다.
     private static readonly TimeSpan ActionWait = TimeSpan.FromSeconds(2.5);
+    private static readonly TimeSpan DialogSettle = TimeSpan.FromMilliseconds(400);
     private const string MenuPrefix = "menu:";
     private const int MaxTextLength = 200;
 
@@ -104,11 +105,13 @@ internal static class AutomationTools
     private static AutomationResult RunOnUI(Action work, string done)
     {
         var operation = UI.BeginInvoke(work, DispatcherPriority.Normal);
-        if (operation.Wait(ActionWait) == DispatcherOperationStatus.Completed) return AutomationResult.Ok(done);
+        var finished = operation.Wait(ActionWait) == DispatcherOperationStatus.Completed;
+        // 메뉴 항목은 메뉴를 닫고 화면을 다시 그린 뒤에야 할 일을 하므로, 끝난 것 같아도 잠깐 더 보고 뜬 창을 확인한다.
+        Thread.Sleep(DialogSettle);
         var dialogs = Win32Dialogs();
-        return AutomationResult.Ok(dialogs.Count > 0
-            ? $"{done}. 답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(d => d.Title))}. list_controls로 단추를 보고 click으로 답해 주세요."
-            : $"{done}. 아직 끝나지 않았어요. 조금 뒤 get_state로 확인해 주세요.");
+        if (dialogs.Count > 0)
+            return AutomationResult.Ok($"{done}. 답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(d => d.Title))}. list_controls로 단추와 입력 칸을 보고 click·set_text로 답해 주세요.");
+        return AutomationResult.Ok(finished ? done : $"{done}. 아직 끝나지 않았어요. 조금 뒤 get_state로 확인해 주세요.");
     }
 
     private static IEnumerable<MainWindow> Windows() => Application.Current.Windows.OfType<MainWindow>();
@@ -324,8 +327,12 @@ internal static class AutomationTools
         {
             if (dialog.FindButton(target) is not { } button) continue;
             ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-            Thread.Sleep(300);
-            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에서 \"{target}\"를 눌렀어요");
+            Thread.Sleep(DialogSettle);
+            // 누른 결과로 알림 창(이름이 올바르지 않음, 덮어쓸지 등)이 이어서 뜨면 그 글까지 알려 준다.
+            var after = Win32Dialogs();
+            var note = after.Count == 0 ? "" : " 떠 있는 창: " + string.Join("; ", after.Select(d =>
+                $"\"{d.Title}\" {string.Join(" ", d.Controls.Where(c => c.Type == "text").Select(c => c.Name))}".Trim()));
+            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에서 \"{target}\"를 눌렀어요.{note}");
         }
         return AutomationResult.Fail($"\"{target}\"를 찾지 못했어요. list_controls로 id나 label을 확인해 주세요");
     }
@@ -347,7 +354,8 @@ internal static class AutomationTools
         foreach (var dialog in Win32Dialogs())
         {
             if (dialog.FindEdit(target) is not { } edit) continue;
-            ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
+            // Windows 파일 이름에는 '/'가 들어갈 수 없으므로, '/'로 쓴 경로는 '\'로 바꿔 넣는다.
+            ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text.Replace('/', '\\'));
             return submit ? Click(dialog.DefaultButtonName ?? "저장") : AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"의 \"{target}\"에 글을 넣었어요");
         }
         return AutomationResult.Fail($"입력 칸 \"{target}\"를 찾지 못했어요");
@@ -377,15 +385,22 @@ internal static class AutomationTools
         return string.Equals(Clean(actual), Clean(wanted), StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>이 프로세스가 띄운 Win32 대화 상자들. WPF 창이 아니라 UI 자동화로 읽고 누른다. UI 스레드가 아닌 곳에서 부른다.</summary>
+    /// <summary>
+    /// 이 프로세스가 띄운 Win32 대화 상자들(창 클래스 #32770). WPF 창이 아니라 UI 자동화로 읽고 누른다. UI 스레드가 아닌 곳에서 부른다.
+    /// 주인 창이 있는 대화 상자는 UI 자동화에서 그 주인 창 아래에 붙어 나오므로 앱 창의 바로 아래도 본다.
+    /// </summary>
     private static List<Dialog> Win32Dialogs()
     {
-        var process = Environment.ProcessId;
-        var condition = new AndCondition(
-            new PropertyCondition(AutomationElement.ProcessIdProperty, process),
-            new PropertyCondition(AutomationElement.ClassNameProperty, "#32770"));
+        var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, Environment.ProcessId);
+        var isDialog = new PropertyCondition(AutomationElement.ClassNameProperty, "#32770");
+        var found = new List<AutomationElement>();
+        foreach (AutomationElement top in AutomationElement.RootElement.FindAll(TreeScope.Children, mine))
+        {
+            if (top.Current.ClassName == "#32770") found.Add(top);
+            found.AddRange(top.FindAll(TreeScope.Children, isDialog).Cast<AutomationElement>());
+        }
         var dialogs = new List<Dialog>();
-        foreach (AutomationElement element in AutomationElement.RootElement.FindAll(TreeScope.Children, condition))
+        foreach (var element in found)
         {
             var controls = new List<(string, string)>();
             foreach (AutomationElement child in element.FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition))
