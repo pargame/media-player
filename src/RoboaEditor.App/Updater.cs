@@ -60,6 +60,14 @@ internal static class Updater
         }
     }
 
+    /// <summary>같은 앱의 다른 프로세스가 끝나기를 길어야 timeout만큼 기다린다.</summary>
+    public static async Task WaitForOtherProcessesAsync(TimeSpan timeout)
+    {
+        var name = Path.GetFileNameWithoutExtension(Environment.ProcessPath!);
+        var until = DateTime.UtcNow + timeout;
+        while (Process.GetProcessesByName(name).Length > 1 && DateTime.UtcNow < until) await Task.Delay(100);
+    }
+
     /// <summary>최신 릴리스를 확인한다. 새 버전이 있을 때만 Release를 함께 돌려준다.</summary>
     public static async Task<(Check Result, Release? Release)> CheckAsync()
     {

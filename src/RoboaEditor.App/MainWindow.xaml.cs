@@ -9,7 +9,7 @@ using System.Windows.Media;
 namespace RoboaEditor.App;
 
 /// <summary>
-/// 뷰어 창. 파일마다 탭(ViewerPane) 하나를 두고, 탭 줄·전체 화면·키 넘겨주기·닫을 때 묻기처럼 창이 할 일만 맡는다.
+/// 앱 창. 파일마다 탭(ViewerPane) 하나를 두고, 탭 줄·전체 화면·키 넘겨주기·닫을 때 묻기처럼 창이 할 일만 맡는다.
 /// 창은 여러 개일 수 있고 모두 한 프로세스에서 돈다.
 /// </summary>
 public partial class MainWindow : Window

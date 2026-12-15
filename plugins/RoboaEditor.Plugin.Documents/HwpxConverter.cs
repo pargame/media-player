@@ -12,7 +12,7 @@ namespace RoboaEditor.Plugin.Documents;
 
 /// <summary>
 /// 예전 한글 문서(.hwp)를 HWPX로 바꾼다. 바꾸는 일은 공개 HWP 엔진 rhwp(MIT 라이선스)의 명령줄 도구가 하고,
-/// 이 도구는 뷰어에 넣지 않고 처음 바꿀 때 한 번 내려받는다.
+/// 이 도구는 앱에 넣지 않고 처음 바꿀 때 한 번 내려받는다.
 /// </summary>
 public sealed class HwpxConverter : IDocumentConverter
 {

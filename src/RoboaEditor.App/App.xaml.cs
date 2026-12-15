@@ -7,6 +7,10 @@ namespace RoboaEditor.App;
 public partial class App : Application
 {
     private static readonly TimeSpan CheckNoticeDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan CheckOnOpenInterval = TimeSpan.FromMinutes(10);
+
+    private bool _checkingOnOpen;
+    private DateTime _lastCheckedOnOpen = DateTime.UtcNow;
 
     private SingleInstance? _instance;
     private PluginHost? _plugins;
@@ -81,10 +85,51 @@ public partial class App : Application
         return release is not null && await Updater.InstallAsync(release, openPaths);
     }
 
-    private void OpenFromOtherProcess(IReadOnlyList<string> paths)
+    private async void OpenFromOtherProcess(IReadOnlyList<string> paths)
     {
-        if (_waiting is not null) _waiting.AddRange(paths);
-        else RoboaEditor.App.MainWindow.OpenExternal(paths);
+        if (_waiting is not null)
+        {
+            _waiting.AddRange(paths);
+            return;
+        }
+        if (await UpdateOnOpenAsync(paths)) return;
+        RoboaEditor.App.MainWindow.OpenExternal(paths);
+    }
+
+    /// <summary>
+    /// 켜 둔 앱으로 파일을 열 때(탐색기에서 두 번 누르기 등)도 새 버전이 있으면 열기 전에 업데이트한다. 열어 둔 탭과 새로 연 파일은
+    /// 새 버전이 모두 다시 연다. 저장하지 않은 내용이 있으면 닫을 수 없으므로 이번에는 건너뛴다. 업데이트했으면 true.
+    /// </summary>
+    private async Task<bool> UpdateOnOpenAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0 || _checkingOnOpen || !Settings.Current.AutoUpdate || !Updater.IsSupported) return false;
+        // 자주 여는 동안 매번 묻지 않도록, 새 버전이 없다고 확인한 뒤 얼마 동안은 다시 확인하지 않는다.
+        if (DateTime.UtcNow - _lastCheckedOnOpen < CheckOnOpenInterval) return false;
+        if (RoboaEditor.App.MainWindow.HasUnsavedChanges) return false;
+        _checkingOnOpen = true;
+        try
+        {
+            // 파일을 넘겨준 프로세스가 아직 끝나지 않았으면 다른 창이 켜져 있다고 보고 확인하지 않으므로 잠깐 기다린다.
+            await Updater.WaitForOtherProcessesAsync(TimeSpan.FromSeconds(2));
+            var (_, release) = await Updater.CheckAsync();
+            _lastCheckedOnOpen = DateTime.UtcNow;
+            if (release is null || RoboaEditor.App.MainWindow.HasUnsavedChanges) return false;
+            var reopen = RoboaEditor.App.MainWindow.FilesToReopen()
+                .Where(file => !paths.Contains(file, StringComparer.OrdinalIgnoreCase)).Concat(paths).ToList();
+            RoboaEditor.App.MainWindow.SetAllEnabled(false);
+            if (await Updater.InstallAsync(release, reopen))
+            {
+                RoboaEditor.App.MainWindow.ClosingForUpdate = true;
+                Shutdown();
+                return true;
+            }
+            RoboaEditor.App.MainWindow.SetAllEnabled(true);
+            return false;
+        }
+        finally
+        {
+            _checkingOnOpen = false;
+        }
     }
 
     private static string FullPath(string path)
