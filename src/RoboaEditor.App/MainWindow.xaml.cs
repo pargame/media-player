@@ -205,12 +205,14 @@ public partial class MainWindow : Window
             menu.Items.Add(MenuEntry("새 탭 (Ctrl+T)", NewTab));
             menu.Items.Add(MenuEntry("열기… (Ctrl+O)", pane.ShowOpenDialog));
             foreach (var item in pane.FileMenuItems()) menu.Items.Add(item);
+            // 설정은 하위 메뉴로 한 번 더 들어가지 않게 그대로 펼친다. 테마만 고를 것이 많아 하위 메뉴로 둔다.
             menu.Items.Add(new Separator());
-            var settings = new MenuItem { Header = "설정" };
-            foreach (var item in pane.SettingsMenuItems()) settings.Items.Add(item);
-            menu.Items.Add(settings);
+            foreach (var item in pane.SettingsMenuItems()) menu.Items.Add(item);
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Header = WindowTitle, IsEnabled = false });
+            // 설정 항목은 앞에 체크 표시 자리가 있으므로, 나머지 항목도 같은 자리를 비워 글자 줄을 맞춘다.
+            foreach (var item in menu.Items.OfType<MenuItem>().Where(i => i.Header is string))
+                item.Header = ViewerPane.MenuHeader((string)item.Header, false);
         }
         if (menu.Items.Count == 0) return;
         menu.IsOpen = true;

@@ -11,13 +11,13 @@ public partial class ViewerPane
 
     private bool _checkingUpdate;
 
-    /// <summary>창 메뉴의 설정 항목. 자동 업데이트, 지금 업데이트 확인, 새 창으로 열기, 기본 앱으로 설정, 그리고 테마를 고르는 하위 메뉴가 있다.</summary>
+    /// <summary>창 메뉴에 그대로 펼쳐 넣는 설정 항목. 자동 업데이트, 지금 업데이트 확인, 새 창으로 열기, 기본 앱으로 설정, 그리고 테마를 고르는 하위 메뉴가 있다.</summary>
     public IEnumerable<Control> SettingsMenuItems()
     {
         var settings = Settings.Current;
         var menu = new List<Control>();
 
-        var auto = Item(SettingsHeader("켤 때 자동으로 업데이트", settings.AutoUpdate), () =>
+        var auto = Item(MenuHeader("켤 때 자동으로 업데이트", settings.AutoUpdate), () =>
         {
             settings.AutoUpdate = !settings.AutoUpdate;
             var saved = settings.Save();
@@ -25,7 +25,7 @@ public partial class ViewerPane
                 : settings.AutoUpdate ? "켤 때마다 새 버전을 확인해서 업데이트해요"
                 : "자동 업데이트를 껐어요. 설정의 [지금 업데이트 확인]으로 업데이트할 수 있어요");
         });
-        var check = Item(SettingsHeader("지금 업데이트 확인", false), CheckForUpdate);
+        var check = Item(MenuHeader("지금 업데이트 확인", false), CheckForUpdate);
         // zip을 풀어 그 자리에서 쓰는 앱과 개발 빌드는 업데이트하지 않으므로 고를 것이 없다.
         auto.IsEnabled = Updater.IsSupported;
         check.IsEnabled = Updater.IsSupported && !_checkingUpdate;
@@ -33,7 +33,7 @@ public partial class ViewerPane
         menu.Add(auto);
         menu.Add(check);
         menu.Add(new Separator());
-        menu.Add(Item(SettingsHeader("파일을 탭 말고 새 창으로 열기", settings.OpenInNewWindow), () =>
+        menu.Add(Item(MenuHeader("파일을 탭 말고 새 창으로 열기", settings.OpenInNewWindow), () =>
         {
             settings.OpenInNewWindow = !settings.OpenInNewWindow;
             var saved = settings.Save();
@@ -42,14 +42,14 @@ public partial class ViewerPane
                 : "이제부터 여는 파일은 이 창의 새 탭에 열려요");
         }));
         // 이미 다른 앱이 기본으로 잡힌 파일 종류는 Windows가 프로그램이 바꾸지 못하게 하므로, 고르는 화면까지만 데려간다.
-        menu.Add(Item(SettingsHeader("기본 앱으로 설정…", false), () => ShowStatus(
+        menu.Add(Item(MenuHeader("기본 앱으로 설정…", false), () => ShowStatus(
             FileAssociations.OpenDefaultAppsSettings(_plugins)
                 ? "Windows 설정에서 로보아 에디터로 열 파일 종류를 골라 주세요"
                 : "Windows 설정을 열지 못했어요. 설정의 [앱 > 기본 앱]에서 골라 주세요")));
-        var themes = new MenuItem { Header = SettingsHeader("테마", false) };
+        var themes = new MenuItem { Header = MenuHeader("테마", false) };
         foreach (var (key, name) in Themes.Choices)
         {
-            themes.Items.Add(Item(SettingsHeader(name, key == Themes.Selected), () =>
+            themes.Items.Add(Item(MenuHeader(name, key == Themes.Selected), () =>
             {
                 Themes.Select(key);
                 foreach (Window window in Application.Current.Windows) Themes.ApplyTitleBar(window);
@@ -62,7 +62,7 @@ public partial class ViewerPane
     }
 
     /// <summary>앞에 체크 표시 자리를 둔 메뉴 글자. 표시가 없는 항목도 같은 자리를 비워 글자 줄을 맞춘다.</summary>
-    private UIElement SettingsHeader(string text, bool isChecked) => new StackPanel
+    internal static UIElement MenuHeader(string text, bool isChecked) => new StackPanel
     {
         Orientation = Orientation.Horizontal,
         Children =
@@ -70,7 +70,7 @@ public partial class ViewerPane
             new TextBlock
             {
                 Text = isChecked ? CheckGlyph : "",
-                FontFamily = (FontFamily)FindResource("IconFont"),
+                FontFamily = (FontFamily)Application.Current.FindResource("IconFont"),
                 Width = 24,
                 VerticalAlignment = VerticalAlignment.Center,
             },
