@@ -47,6 +47,17 @@ public static class PrintingTests
         Check.True(!tall.Rotate && tall.Scale < 0.4);
     }
 
+    public static void 미리보기는_기본_프린터의_종이를_백그라운드에서_알아낸다()
+    {
+        // 앱이 부르는 방식 그대로 UI 스레드가 아닌 곳에서 부른다. 프린터가 없는 PC에서는 A4로 돌아온다.
+        var paper = Task.Run(PrintPaper.Default).GetAwaiter().GetResult();
+        Console.WriteLine($"      기본 종이: {paper.Width:0} × {paper.Height:0}");
+        Check.True(paper.Width > 200 && paper.Height > 200);
+        var turned = paper.Turned();
+        Check.Equal(paper.Height, turned.Width);
+        Check.Equal(!paper.IsLandscape, turned.IsLandscape);
+    }
+
     public static void 쪽을_차례로_만들어_XPS로_쓴다()
     {
         var folder = Directory.CreateTempSubdirectory("print-test-").FullName;
