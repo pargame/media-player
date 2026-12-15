@@ -257,7 +257,7 @@ mpv는 `wid` 옵션으로 받은 창 아래에 자기 스레드에서 자식 창
 
 ### 문서 플러그인의 구조
 
-문서 플러그인 하나에 형식별 문서 엔진(`HwpRenderer`, `WordRenderer`, `MarkdownRenderer`, `TextRenderer`)이 들어 있고, 엔진마다 자기 형식을 읽어 같은 모델(`Model.cs`)로 모은 뒤 `LaidOutDocument`에 넘깁니다. 모델의 길이는 모두 1/96인치이고, 문단의 왼쪽 여백은 한글처럼 첫 줄이 시작하는 자리입니다. 그래서 둘째 줄부터의 자리를 왼쪽 여백으로 보는 Word의 내어쓰기는 `DocxReader`가 내어쓰기만큼 당겨서 옮깁니다.
+문서 플러그인 하나에 형식별 문서 엔진(`HwpRenderer`, `WordRenderer`, `MarkdownRenderer`, `TextRenderer`)이 들어 있고, 엔진마다 자기 형식을 읽어 같은 모델(`Model.cs`)로 모은 뒤 `LaidOutDocument`에 넘깁니다. 마크다운 엔진은 글을 고치는 동안의 미리보기도 같은 모델을 `FlowBuilder`로 옮겨 만들되, 쪽을 나누지 않고 A4 너비에 맞춰 둔 표 칸과 그림 크기를 미리보기 너비에 따라 줄어드는 비율로 바꿉니다. 모델의 길이는 모두 1/96인치이고, 문단의 왼쪽 여백은 한글처럼 첫 줄이 시작하는 자리입니다. 그래서 둘째 줄부터의 자리를 왼쪽 여백으로 보는 Word의 내어쓰기는 `DocxReader`가 내어쓰기만큼 당겨서 옮깁니다.
 
 HWP 5.0은 OLE 복합 파일(CFB) 안에 `FileHeader`, `DocInfo`, `BodyText/SectionN`, `BinData/BINxxxx` 스트림이 있고, 스트림은 raw deflate로 압축된 태그 레코드(태그 10비트, 깊이 10비트, 크기 12비트) 열입니다. `CompoundFile`이 CFB를 직접 읽고, `HwpReader`가 `DocInfo`에서 글꼴·글자 모양·문단 모양·테두리/배경·번호/글머리표·그림 목록을 모은 뒤 구역마다 문단 레코드를 따라가며 표(`tbl `), 그리기 개체(`gso `), 구역 정의(`secd`), 단 정의(`cold`), 머리말·꼬리말(`head`, `foot`), 쪽 번호 위치(`pgnp`), 자동 번호(`atno`), 각주·미주(`fn  `, `en  `) 컨트롤을 읽고 나머지는 건너뜁니다. 문단 글자 속 확장 컨트롤 문자는 같은 문단의 `CTRL_HEADER`와 나온 순서대로 짝을 짓습니다. HWPX는 zip 안의 `Contents/header.xml`, `Contents/section*.xml`, `content.hpf`를 `HwpxReader`가 요소의 로컬 이름으로 읽습니다. 두 형식 모두 같은 모델로 모이고, `FlowBuilder`가 이것을 구역마다 WPF `FlowDocument`로 옮겨 쪽을 나눕니다.
 
