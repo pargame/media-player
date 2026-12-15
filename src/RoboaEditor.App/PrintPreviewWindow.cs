@@ -289,7 +289,7 @@ internal sealed class PrintPreviewWindow : Window
             menu.Items.Add(item);
         }
         if (_printers.Count > 0) menu.Items.Add(new Separator());
-        var add = new MenuItem { Header = new TextBlock { Text = "프린터 추가…", Margin = new Thickness(24, 0, 0, 0) } };
+        var add = new MenuItem { Header = new TextBlock { Text = "프린터 추가", Margin = new Thickness(24, 0, 0, 0) } };
         add.Click += (_, _) => AddPrinter();
         menu.Items.Add(add);
         return menu;

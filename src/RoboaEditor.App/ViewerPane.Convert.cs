@@ -28,17 +28,17 @@ public partial class ViewerPane
         var editor = _webActive && !StampMode;
         if (_kind == MediaKind.Table)
         {
-            yield return Item("저장 (Ctrl+S)", () => _ = SaveTableAsync());
-            yield return Item("다른 이름으로 저장… (Ctrl+Shift+S)", SaveTableAs);
+            yield return Item("저장", () => _ = SaveTableAsync(), gesture: "Ctrl+S");
+            yield return Item("다른 이름으로 저장", SaveTableAs, gesture: "Ctrl+Shift+S");
         }
         else
         {
-            if (editor) yield return Item("저장 (Ctrl+S)", () => _ = SaveWebEditorAsync(), _webDirty);
-            else if (TextEditing) yield return Item("저장 (Ctrl+S)", () => SaveText(), _textDirty);
+            if (editor) yield return Item("저장", () => _ = SaveWebEditorAsync(), _webDirty, "Ctrl+S");
+            else if (TextEditing) yield return Item("저장", () => SaveText(), _textDirty, "Ctrl+S");
             if (_kind != MediaKind.None && _currentPath is not null && !TextEditing)
-                yield return Item(editor ? "다른 형식으로 저장…" : "다른 형식으로 저장… (Ctrl+S)", ShowSaveMenu, !_converting);
+                yield return Item("다른 형식으로 저장", ShowSaveMenu, !_converting, editor ? null : "Ctrl+S");
         }
-        if (CanPrint && !TextEditing) yield return Item("인쇄… (Ctrl+P)", Print);
+        if (CanPrint && !TextEditing) yield return Item("인쇄", Print, gesture: "Ctrl+P");
     }
 
     private IEnumerable<Control> BuildSaveMenu(string path)
@@ -52,7 +52,7 @@ public partial class ViewerPane
         switch (_kind)
         {
             case MediaKind.Video when _plugins.FindEncoder(extension) is { } encoder:
-                if (CanClip) yield return Item("구간 잘라 GIF·MP4로 저장…", () => ShowClipPanel(true));
+                if (CanClip) yield return Item("구간 잘라 GIF·MP4로 저장", () => ShowClipPanel(true));
                 if (extension != ".mp4") yield return Item("전체를 MP4로 저장", () => ConvertVideo(encoder, path, EncodeFormat.Mp4, 0, null));
                 break;
 
@@ -88,15 +88,16 @@ public partial class ViewerPane
                 break;
 
             case MediaKind.Table:
-                yield return Item("저장 (Ctrl+S)", () => _ = SaveTableAsync());
-                yield return Item("다른 이름으로 저장 (Ctrl+Shift+S)", SaveTableAs);
+                yield return Item("저장", () => _ = SaveTableAsync(), gesture: "Ctrl+S");
+                yield return Item("다른 이름으로 저장", SaveTableAs, gesture: "Ctrl+Shift+S");
                 break;
         }
     }
 
-    private static MenuItem Item(object header, Action action, bool enabled = true)
+    /// <summary>메뉴 항목. 단축키(gesture)는 글자 뒤에 붙이지 않고 메뉴 오른쪽 칸에 따로 보인다.</summary>
+    private static MenuItem Item(object header, Action action, bool enabled = true, string? gesture = null)
     {
-        var item = new MenuItem { Header = header, IsEnabled = enabled };
+        var item = new MenuItem { Header = header, IsEnabled = enabled, InputGestureText = gesture ?? "" };
         item.Click += (_, _) => action();
         return item;
     }

@@ -42,7 +42,7 @@ public partial class ViewerPane
                 : "이제부터 여는 파일은 이 창의 새 탭에 열려요");
         }));
         // 이미 다른 앱이 기본으로 잡힌 파일 종류는 Windows가 프로그램이 바꾸지 못하게 하므로, 고르는 화면까지만 데려간다.
-        menu.Add(Item(MenuHeader("기본 앱으로 설정…", false), () => ShowStatus(
+        menu.Add(Item(MenuHeader("기본 앱으로 설정", false), () => ShowStatus(
             FileAssociations.OpenDefaultAppsSettings(_plugins)
                 ? "Windows 설정에서 로보아 에디터로 열 파일 종류를 골라 주세요"
                 : "Windows 설정을 열지 못했어요. 설정의 [앱 > 기본 앱]에서 골라 주세요")));

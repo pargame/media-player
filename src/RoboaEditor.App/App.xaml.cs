@@ -21,6 +21,8 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // 탐색기에서 파일을 열었으면 지금 앞에 있는 창이 그 탐색기다. 업데이트 안내 창이 뜨기 전에 잡아 둔다.
+        var launcher = NativeMethods.GetForegroundWindow();
         switch (e.Args.FirstOrDefault())
         {
             case "--register":
@@ -61,7 +63,7 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnLastWindowClose;
         _waiting = null;
         // 안내 창이 먼저 떴으면 그 창이 앱의 주 창으로 잡혀 있으므로 바로잡는다.
-        MainWindow = new MainWindow(_plugins, open);
+        MainWindow = new MainWindow(_plugins, open) { OpenedFrom = launcher };
         MainWindow.Show();
         RegisterQuietly(_plugins);
         WebEditorView.Prewarm();

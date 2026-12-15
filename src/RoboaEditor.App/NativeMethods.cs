@@ -54,6 +54,55 @@ internal static class NativeMethods
         TrackMouseEvent(ref info);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Rect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public Rect Monitor;
+        public Rect Work;
+        public uint Flags;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    /// <summary>창이 놓인(가장 가까운) 모니터의 작업 영역(작업 표시줄을 뺀 곳). 읽지 못하면 null.</summary>
+    public static Rect? WorkAreaOf(IntPtr hwnd)
+    {
+        const uint nearest = 2;
+        var monitor = MonitorFromWindow(hwnd, nearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info) ? info.Work : null;
+    }
+
+    /// <summary>크기와 겹침 순서는 그대로 두고 창 자리만 옮긴다.</summary>
+    public static void MoveWindow(IntPtr hwnd, int x, int y)
+    {
+        const uint noSize = 0x0001, noZOrder = 0x0004, noActivate = 0x0010;
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, noSize | noZOrder | noActivate);
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
