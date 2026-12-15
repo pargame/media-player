@@ -17,7 +17,7 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <Grid x:Name="Stage" Background="{DynamicResource StageBrush}"
-              MouseLeftButtonDown="OnStageMouseDown" MouseWheel="OnStageWheel" SizeChanged="OnStageSizeChanged">
+              MouseWheel="OnStageWheel" SizeChanged="OnStageSizeChanged">
             <ContentControl x:Name="VideoSlot" Focusable="False" Visibility="Collapsed" />
             <!-- 쪽(사진) 위에 도장 층을 같은 크기로 겹친다. 도장 위치는 이 층 크기에 대한 비율로 잡는다. -->
             <Grid x:Name="PageHost" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -366,14 +366,6 @@
                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                         <Button x:Name="NextPageButton" Style="{StaticResource IconButton}" Content="&#xE76C;"
                                 ToolTip="다음 쪽 (→, 휠)" Click="OnNextPageClick" />
-                        <ToggleButton x:Name="StampButton" Style="{StaticResource ChipToggle}"
-                                      ToolTip="도장·서명·로고 그림 넣기" Click="OnStampButtonClick">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xEE56;" FontFamily="{StaticResource IconFont}" FontSize="16"
-                                           VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <TextBlock Text="도장" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ToggleButton>
                         <ToggleButton x:Name="EditTextButton" Style="{StaticResource ChipToggle}"
                                       ToolTip="글을 고쳐서 저장하기 · 다시 누르면 고치기를 끝내요" Click="OnEditTextClick">
                             <StackPanel Orientation="Horizontal">
@@ -407,6 +399,8 @@
                                 ToolTip="음소거 (M)" Click="OnMuteClick" />
                         <Slider x:Name="VolumeBar" Style="{StaticResource FluentSlider}" Width="96"
                                 Minimum="0" Maximum="100" Value="80" Margin="0,0,8,0" ToolTip="볼륨 (↑ ↓ 키, 영상 위 휠)" />
+                        <ToggleButton x:Name="StampButton" Style="{StaticResource IconToggle}" Content="&#xEE56;"
+                                      ToolTip="도장·서명·로고 그림 넣기" Click="OnStampButtonClick" />
                         <Button x:Name="PrintButton" Style="{StaticResource IconButton}" Content="&#xE749;"
                                 ToolTip="인쇄 미리보기와 인쇄 (Ctrl+P)" Click="OnPrintClick" />
                         <Button x:Name="SaveAsButton" Style="{StaticResource IconButton}" Content="&#xE792;"
@@ -416,7 +410,7 @@
                         <Button x:Name="SettingsButton" Style="{StaticResource IconButton}" Content="&#xE713;"
                                 ToolTip="설정" Click="OnSettingsClick" />
                         <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Content="&#xE740;"
-                                ToolTip="전체 화면 (F, 더블클릭 · 나갈 때는 Esc)" Click="OnFullscreenClick" />
+                                ToolTip="전체 화면 (F · 나갈 때는 Esc)" Click="OnFullscreenClick" />
                     </StackPanel>
                 </Grid>
             </StackPanel>

@@ -91,7 +91,6 @@ public partial class ViewerPane : UserControl
             backend.Volume = VolumeBar.Value;
             backend.Failed += (_, message) => Dispatcher.BeginInvoke(() => ShowStatus(message));
             backend.Clicked += (_, _) => Dispatcher.BeginInvoke(TakeKeyboardFocus);
-            backend.DoubleClicked += (_, _) => Dispatcher.BeginInvoke(RequestFullscreen);
             backend.Wheel += (_, delta) => Dispatcher.BeginInvoke(() => ChangeVolume(delta * 5));
         }
 
@@ -686,11 +685,6 @@ public partial class ViewerPane : UserControl
             default: return;
         }
         e.Handled = true;
-    }
-
-    private void OnStageMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ClickCount == 2 && _kind != MediaKind.Table && !TextEditing) RequestFullscreen();
     }
 
     private void OnStageWheel(object sender, MouseWheelEventArgs e)
