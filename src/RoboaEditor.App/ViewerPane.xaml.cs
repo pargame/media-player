@@ -529,8 +529,9 @@ public partial class ViewerPane : UserControl
         var current = _pendingPath ?? (_kind == MediaKind.None ? null : _currentPath);
         if (current is null || Path.GetDirectoryName(current) is not { } folder) return ([], -1);
         var kind = KindOf(current);
+        var audio = IsAudio(current);
         var files = Directory.EnumerateFiles(folder)
-            .Where(f => KindOf(f) == kind)
+            .Where(f => KindOf(f) == kind && IsAudio(f) == audio)
             .Order(NaturalFileNameComparer.Instance)
             .ToList();
         return (files, files.FindIndex(f => string.Equals(f, current, StringComparison.OrdinalIgnoreCase)));
@@ -546,6 +547,11 @@ public partial class ViewerPane : UserControl
         if (_plugins.FindTable(extension) is not null) return MediaKind.Table;
         return MediaKind.None;
     }
+
+    /// <summary>동영상 엔진이 맡는 형식 가운데 음악인지. 이전·다음 파일은 음악과 동영상을 섞지 않는다.</summary>
+    private bool IsAudio(string path) =>
+        _plugins.FindVideo(Path.GetExtension(path)) is { } engine
+        && engine.AudioExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     private void UpdateNavigationButtons()
     {

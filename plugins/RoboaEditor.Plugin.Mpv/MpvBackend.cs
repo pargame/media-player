@@ -32,11 +32,15 @@ public sealed class MpvBackend : IVideoBackend
 
     public string Name => "mpv 동영상 엔진";
 
-    public IReadOnlyCollection<string> Extensions { get; } =
+    public IReadOnlyCollection<string> AudioExtensions { get; } =
+        [".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma"];
+
+    public IReadOnlyCollection<string> Extensions { get; }
+
+    private static readonly string[] VideoExtensions =
     [
         ".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mov", ".wmv", ".flv", ".ts", ".m2ts", ".mts",
         ".mpg", ".mpeg", ".vob", ".3gp", ".ogv", ".rmvb",
-        ".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma",
     ];
 
     public FrameworkElement View => _host;
@@ -46,7 +50,11 @@ public sealed class MpvBackend : IVideoBackend
     public event EventHandler? DoubleClicked;
     public event EventHandler<int>? Wheel;
 
-    public MpvBackend() => _host.HandleCreated += hwnd => _initTask ??= Task.Run(() => Initialize(hwnd));
+    public MpvBackend()
+    {
+        Extensions = [.. VideoExtensions, .. AudioExtensions];
+        _host.HandleCreated += hwnd => _initTask ??= Task.Run(() => Initialize(hwnd));
+    }
 
     private void Initialize(IntPtr hwnd)
     {
