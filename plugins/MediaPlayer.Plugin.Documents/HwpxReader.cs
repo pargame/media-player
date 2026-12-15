@@ -1,3 +1,4 @@
+using MediaPlayer.Core;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -33,7 +34,7 @@ internal sealed class HwpxReader
 
     public static List<DocSection> Read(string path)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var zip = new ZipArchive(SharedFile.OpenRead(path), ZipArchiveMode.Read);
         var reader = new HwpxReader(zip);
         reader.ReadManifest();
         reader.ReadHeader();

@@ -82,6 +82,19 @@ public static class TableEditorTests
         Check.Rows(sales.Rows.Select(r => Enumerable.Range(0, sales.ColumnCount).Select(c => r[c])), reread.Sheets[0].Shown!);
     }
 
+    public static void 다른_프로그램이_고치려고_열어_둔_파일도_읽는다()
+    {
+        using var books = new Workbooks();
+        var excel = books.CreateSales();
+        var csv = books.PathOf("held.csv");
+        File.WriteAllText(csv, "이름,값\r\n가,1\r\n");
+        // 엑셀은 파일을 쓰기로 열고 다른 프로그램에는 읽기만 허용해 둔다.
+        using var heldExcel = new FileStream(excel, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        using var heldCsv = new FileStream(csv, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        Check.Equal(2, books.Format.Read(excel).Sheets.Count);
+        Check.Equal("가", new CsvFormat().Read(csv).Sheets[0].Rows[1][0]);
+    }
+
     public static void CSV는_고친_칸_글자를_그대로_쓰고_인코딩과_구분자를_지킨다()
     {
         using var books = new Workbooks();

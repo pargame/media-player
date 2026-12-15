@@ -32,7 +32,7 @@ public sealed class ExcelFormat : ITableCalculator
     public TableFile Read(string path)
     {
         var legacy = Path.GetExtension(path).Equals(".xls", StringComparison.OrdinalIgnoreCase);
-        var bytes = legacy ? ConvertWithExcel(path) : File.ReadAllBytes(path);
+        var bytes = legacy ? ConvertWithExcel(path) : SharedFile.ReadAllBytes(path);
         var session = new WorkbookSession(bytes);
         var sheets = session.Read(w => w.Visibility == XLWorksheetVisibility.Visible ? w.Name : $"{w.Name} (숨김)");
         var dropped = Dropped(bytes);

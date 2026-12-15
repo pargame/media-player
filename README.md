@@ -112,7 +112,7 @@ dotnet run --project tests/MediaPlayer.Tests
 
 ### 자동 업데이트
 
-설치본과 휴대용 실행 파일은 켤 때 GitHub의 최신 릴리스를 확인해서, 지금보다 새 버전이 있으면 창을 열기 전에 업데이트합니다. 지금 쓰는 버전은 창 제목 줄에 앱 이름과 함께 보입니다(설정 메뉴에는 따로 적지 않습니다). 조작 막대의 설정(톱니바퀴) 버튼에서 [켤 때 자동으로 업데이트]를 끄면 켤 때 확인하지 않고, 같은 메뉴의 [지금 업데이트 확인]을 누를 때만 업데이트합니다. 이때는 저장하지 않은 내용을 먼저 묻고, 받는 동안 창을 잠갔다가 앱을 끝내고 새 버전으로 보던 파일을 다시 엽니다. 설정은 `%LOCALAPPDATA%\<어셈블리 이름>\settings.json`에 두므로 설치본과 휴대용이 함께 쓰고, 업데이트하거나 다시 설치해도 남습니다.
+설치본과 휴대용 실행 파일은 켤 때 GitHub의 최신 릴리스를 확인해서, 지금보다 새 버전이 있으면 창을 열기 전에 업데이트합니다. 지금 쓰는 버전은 창 제목 줄에 앱 이름과 함께 보입니다(설정 메뉴에는 따로 적지 않습니다). 조작 막대의 설정(톱니바퀴) 버튼에서 [켤 때 자동으로 업데이트]를 끄면 켤 때 확인하지 않고, 같은 메뉴의 [지금 업데이트 확인]을 누를 때만 업데이트합니다. 이때는 저장하지 않은 내용을 먼저 묻고, 받는 동안 창을 잠갔다가 앱을 끝내고 새 버전으로 보던 파일을 다시 엽니다. 켜 둔 채로 오래 써서 그사이 나온 버전이 여는 형식을 모르는 경우를 위해, 열 수 있는 플러그인이 없는 파일을 만나면 새 버전이 있는지 확인해서 업데이트하고 그 파일을 다시 열어 볼지 묻습니다(자동 업데이트를 껐으면 확인하지 않습니다). 설정은 `%LOCALAPPDATA%\<어셈블리 이름>\settings.json`에 두므로 설치본과 휴대용이 함께 쓰고, 업데이트하거나 다시 설치해도 남습니다.
 
 자동으로 업데이트할 때는 받는 동안 진행률 창을 띄우고, 다 받으면 앱을 끝낸 뒤 바꿔 끼우고 새 버전으로 다시 엽니다. 열려던 파일이 있으면 새 버전이 그 파일을 엽니다. 확인은 `Updater.CheckTimeout`만큼만 기다리므로, 인터넷이 끊겼거나 느리면 업데이트 없이 지금 버전으로 열립니다. 확인할 저장소는 `Directory.Build.props`의 `UpdateRepository`가 정하고(비우면 확인하지 않음), 이 값은 앱 어셈블리의 메타데이터로 들어갑니다.
 
@@ -147,7 +147,7 @@ gh release create v<버전> dist/RoboaViewer.zip dist/RoboaViewer.exe --title "�
 
 ```text
 src/
-  MediaPlayer.Core/     플러그인 인터페이스, 플러그인이 함께 쓰는 안전한 파일 쓰기(AtomicFile)
+  MediaPlayer.Core/     플러그인 인터페이스, 플러그인이 함께 쓰는 파일 읽기(SharedFile)·쓰기(AtomicFile)
   MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor, TableText), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 설정(Settings), 앱 이름·버전·사용자 폴더(AppInfo)
 plugins/
   MediaPlayer.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
@@ -210,7 +210,7 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
    - `IVideoBackend`: 재생 엔진. 이벤트는 어느 스레드에서 올려도 되고, 앱이 UI 스레드로 넘겨서 처리합니다.
    - `IImageDecoder`: 사진 디코더. `Decode`는 백그라운드 스레드에서 불리므로 `Freeze()`한 이미지를 돌려줘야 합니다. 움직이는 사진도 열려면 `IAnimatedImageDecoder`를 구현해 앞 장면과 합성을 마친 장면 목록을 돌려줍니다.
    - `IDocumentRenderer`: 여러 쪽짜리 문서 엔진. 여는 것도, 쪽을 그리는 것도 백그라운드 스레드에서 겹쳐 불릴 수 있습니다.
-   - `ITableFormat`: 표 파일 형식. `Read`가 돌려준 `TableFile.Format`(인코딩·구분자, 원본 통합 문서 같은 형식 정보)을 앱이 그대로 `Write`에 넘기므로, 형식은 원래 모양대로 저장하는 데 필요한 것을 여기에 담아 둡니다. 원래 확장자로 다시 쓸 수 없으면 `SaveExtension`을, 저장하면 빠지는 것이 있으면 `SaveWarning`을 채웁니다. 수식처럼 칸 사이에 계산이 있으면 `ITableCalculator`를 함께 구현하고, `TableSheet.Shown`에 화면 글자를 채웁니다. `Write`가 저장할 내용의 기준은 `TableFile.Sheets`의 칸 글자이고 `TableFile.Edits`는 읽은 원본에서 거기까지 간 길이므로, 칸 글자만으로 파일을 다 만들 수 있는 형식은 `Sheets`를, 서식이나 수식 참조처럼 칸 글자에 없는 것을 지켜야 하는 형식은 `Edits`를 씁니다. 파일은 `AtomicFile.Write`로 쓰면 도중에 실패해도 원본이 남습니다.
+   - `ITableFormat`: 표 파일 형식. `Read`가 돌려준 `TableFile.Format`(인코딩·구분자, 원본 통합 문서 같은 형식 정보)을 앱이 그대로 `Write`에 넘기므로, 형식은 원래 모양대로 저장하는 데 필요한 것을 여기에 담아 둡니다. 원래 확장자로 다시 쓸 수 없으면 `SaveExtension`을, 저장하면 빠지는 것이 있으면 `SaveWarning`을 채웁니다. 수식처럼 칸 사이에 계산이 있으면 `ITableCalculator`를 함께 구현하고, `TableSheet.Shown`에 화면 글자를 채웁니다. `Write`가 저장할 내용의 기준은 `TableFile.Sheets`의 칸 글자이고 `TableFile.Edits`는 읽은 원본에서 거기까지 간 길이므로, 칸 글자만으로 파일을 다 만들 수 있는 형식은 `Sheets`를, 서식이나 수식 참조처럼 칸 글자에 없는 것을 지켜야 하는 형식은 `Edits`를 씁니다. 파일은 `AtomicFile.Write`로 쓰면 도중에 실패해도 원본이 남습니다. 읽을 때는 `File.ReadAllBytes`나 `File.OpenRead` 대신 `SharedFile`을 씁니다. 엑셀·Word처럼 파일을 고칠 수 있게 열어 두는 프로그램이 있어도 읽으려면 쓰기 공유까지 허용해야 하는데, 앞의 둘은 그런 파일을 "다른 프로세스에서 사용 중"이라며 거절하기 때문입니다.
    - `IVideoEncoder`: 동영상·GIF 변환기. `Extensions`는 읽을 수 있는 원본 확장자이고, 앱의 저장 메뉴가 이 목록으로 변환 항목을 보여 줍니다.
 4. `dotnet build`를 하면 앱의 `plugins` 폴더에 함께 들어갑니다. 이미 빌드된 앱에 붙일 때는 출력 폴더를 통째로 `plugins\<어셈블리 이름>\`에 넣으면 됩니다.
 

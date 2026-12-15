@@ -21,7 +21,7 @@ public sealed class WicImageDecoder : IAnimatedImageDecoder
 
     public ImageSource Decode(string path)
     {
-        using var stream = File.OpenRead(path);
+        using var stream = SharedFile.OpenRead(path);
         var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         var frame = decoder.Frames[0];
         var result = ApplyOrientation(frame, ReadOrientation(frame));
@@ -35,7 +35,7 @@ public sealed class WicImageDecoder : IAnimatedImageDecoder
     public IReadOnlyList<AnimationFrame>? DecodeAnimation(string path)
     {
         if (!string.Equals(Path.GetExtension(path), ".gif", StringComparison.OrdinalIgnoreCase)) return null;
-        using var stream = File.OpenRead(path);
+        using var stream = SharedFile.OpenRead(path);
         var decoder = new GifBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         if (decoder.Frames.Count < 2) return null;
 

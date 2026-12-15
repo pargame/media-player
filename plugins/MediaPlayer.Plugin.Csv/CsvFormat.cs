@@ -22,7 +22,7 @@ public sealed class CsvFormat : ITableFormat
 
     public TableFile Read(string path)
     {
-        var bytes = File.ReadAllBytes(path);
+        var bytes = SharedFile.ReadAllBytes(path);
         var (encoding, text) = Decode(bytes);
         var delimiter = Path.GetExtension(path).Equals(".tsv", StringComparison.OrdinalIgnoreCase) ? '\t' : GuessDelimiter(text);
         var newLine = text.Contains("\r\n", StringComparison.Ordinal) || !text.Contains('\n') ? "\r\n" : "\n";

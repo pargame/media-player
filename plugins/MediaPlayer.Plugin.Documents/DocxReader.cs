@@ -1,3 +1,4 @@
+using MediaPlayer.Core;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -52,7 +53,7 @@ internal sealed class DocxReader
 
     public static List<DocSection> Read(string path)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var zip = new ZipArchive(SharedFile.OpenRead(path), ZipArchiveMode.Read);
         return new DocxReader(zip).ReadDocument();
     }
 

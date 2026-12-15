@@ -72,23 +72,53 @@ public partial class MainWindow
                 });
                 return;
             }
-
-            // 업데이트하면 앱이 꺼졌다 켜지므로, 저장하지 않은 내용을 먼저 묻는다. 도장을 저장하기로 했으면 저장이 끝난 뒤 다시 온다.
-            if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(CheckForUpdate)) return;
-            // 받는 동안 고친 내용은 묻지 않고 닫히므로 창을 잠가 둔다.
-            IsEnabled = false;
-            if (await Updater.InstallAsync(release, _kind == MediaKind.None ? null : _currentPath))
-            {
-                _closingForUpdate = true;
-                Application.Current.Shutdown();
-                return;
-            }
-            IsEnabled = true;
-            ShowStatus("업데이트하지 못했어요. 잠시 뒤 다시 해 주세요");
+            await InstallUpdateAsync(release, _kind == MediaKind.None ? null : _currentPath, CheckForUpdate);
         }
         finally
         {
             _checkingUpdate = false;
         }
+    }
+
+    /// <summary>
+    /// 이 버전이 열지 못하는 파일을 만났을 때 부른다. 켜 둔 채로 오래 쓰면 그사이 나온 버전이 여는 형식을 모를 수 있으므로,
+    /// 새 버전이 있으면 업데이트해서 그 파일을 다시 열어 볼지 묻는다. 자동 업데이트를 껐으면 확인하지 않는다.
+    /// </summary>
+    private async void OfferUpdateFor(string path)
+    {
+        if (_checkingUpdate || !Settings.Current.AutoUpdate || !Updater.IsSupported) return;
+        _checkingUpdate = true;
+        try
+        {
+            var (_, release) = await Updater.CheckAsync();
+            if (release is null) return;
+            var answer = MessageBox.Show(this,
+                $"지금 버전({AppInfo.Version})은 이 파일을 열 수 없어요.\n새 버전({release.Version})으로 업데이트하고 다시 열어 볼까요?",
+                AppTitle, MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Yes) await InstallUpdateAsync(release, path, () => OfferUpdateFor(path));
+        }
+        finally
+        {
+            _checkingUpdate = false;
+        }
+    }
+
+    /// <summary>
+    /// 새 버전을 받아 앱을 끝낸다. 끝난 뒤 새 버전이 reopen을 열며 다시 켜진다. 업데이트하면 앱이 꺼졌다 켜지므로 저장하지 않은 내용을
+    /// 먼저 묻고, 도장을 저장하기로 했으면 저장이 끝난 뒤 retry로 다시 온다.
+    /// </summary>
+    private async Task InstallUpdateAsync(Updater.Release release, string? reopen, Action retry)
+    {
+        if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(retry)) return;
+        // 받는 동안 고친 내용은 묻지 않고 닫히므로 창을 잠가 둔다.
+        IsEnabled = false;
+        if (await Updater.InstallAsync(release, reopen))
+        {
+            _closingForUpdate = true;
+            Application.Current.Shutdown();
+            return;
+        }
+        IsEnabled = true;
+        ShowStatus("업데이트하지 못했어요. 잠시 뒤 다시 해 주세요");
     }
 }

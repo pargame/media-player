@@ -143,7 +143,10 @@ public partial class MainWindow : Window
         else if (_plugins.FindTable(extension) is { } table)
             _ = OpenTableAsync(table, path);
         else
+        {
             ShowStatus($"{extension} 파일을 열 수 있는 플러그인이 없어요");
+            OfferUpdateFor(path);
+        }
     }
 
     private void OpenVideo(IVideoBackend backend, string path)

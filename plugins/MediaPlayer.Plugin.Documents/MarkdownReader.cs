@@ -1,3 +1,4 @@
+using MediaPlayer.Core;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -73,7 +74,7 @@ internal sealed partial class MarkdownReader
     /// <summary>BOM이 없으면 UTF-8로 읽어 보고, 깨지면 한글 Windows 기본 인코딩(CP949)으로 읽는다.</summary>
     private static string ReadText(string path)
     {
-        var bytes = File.ReadAllBytes(path);
+        var bytes = SharedFile.ReadAllBytes(path);
         using (var probe = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true))
         {
             try { return probe.ReadToEnd(); }
@@ -369,7 +370,7 @@ internal sealed partial class MarkdownReader
             var path = absolute?.IsFile == true
                 ? absolute.LocalPath
                 : Path.Combine(_folder, Uri.UnescapeDataString(url.Split('?', '#')[0]).Replace('/', Path.DirectorySeparatorChar));
-            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            return File.Exists(path) ? SharedFile.ReadAllBytes(path) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {

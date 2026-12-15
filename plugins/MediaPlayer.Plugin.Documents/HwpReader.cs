@@ -1,3 +1,4 @@
+using MediaPlayer.Core;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -50,7 +51,7 @@ internal sealed class HwpReader
 
     public static List<DocSection> Read(string path)
     {
-        var reader = new HwpReader(new CompoundFile(File.ReadAllBytes(path)));
+        var reader = new HwpReader(new CompoundFile(SharedFile.ReadAllBytes(path)));
         reader.ReadDocInfo();
         return reader.ReadSections();
     }
