@@ -17,8 +17,6 @@ public partial class ViewerPane
 
     private bool CanPrint => _kind is MediaKind.Image or MediaKind.Document or MediaKind.Table;
 
-    private void OnPrintClick(object sender, RoutedEventArgs e) => Print();
-
     private async void Print()
     {
         // 인쇄는 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.

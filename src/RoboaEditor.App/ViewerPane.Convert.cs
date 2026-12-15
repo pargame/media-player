@@ -16,10 +16,29 @@ public partial class ViewerPane
         if (_kind == MediaKind.None || _currentPath is null || _converting) return;
         // 다른 형식으로 저장은 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
         if (!ConfirmLeaveWebEditor(ShowSaveMenu, "다른 형식으로 저장")) return;
-        var menu = new ContextMenu { PlacementTarget = SaveAsButton, Placement = PlacementMode.Top };
-        foreach (var item in BuildSaveMenu(_currentPath)) menu.Items.Add(item);
-        if (menu.Items.Count == 0) return;
-        menu.IsOpen = true;
+        Shell?.ShowMenu(BuildSaveMenu(_currentPath).ToList());
+    }
+
+    /// <summary>
+    /// 창 메뉴의 파일 항목. 지금 탭에서 할 수 있는 저장·다른 형식으로 저장·인쇄만 담는다.
+    /// 고치는 중인 글은 저장된 파일을 바꿔 쓰는 일과 섞이지 않게 저장만 둔다.
+    /// </summary>
+    public IEnumerable<Control> FileMenuItems()
+    {
+        var editor = _webActive && !StampMode;
+        if (_kind == MediaKind.Table)
+        {
+            yield return Item("저장 (Ctrl+S)", () => _ = SaveTableAsync());
+            yield return Item("다른 이름으로 저장… (Ctrl+Shift+S)", SaveTableAs);
+        }
+        else
+        {
+            if (editor) yield return Item("저장 (Ctrl+S)", () => _ = SaveWebEditorAsync(), _webDirty);
+            else if (TextEditing) yield return Item("저장 (Ctrl+S)", () => SaveText(), _textDirty);
+            if (_kind != MediaKind.None && _currentPath is not null && !TextEditing)
+                yield return Item(editor ? "다른 형식으로 저장…" : "다른 형식으로 저장… (Ctrl+S)", ShowSaveMenu, !_converting);
+        }
+        if (CanPrint && !TextEditing) yield return Item("인쇄… (Ctrl+P)", Print);
     }
 
     private IEnumerable<Control> BuildSaveMenu(string path)
@@ -248,7 +267,6 @@ public partial class ViewerPane
         Func<IProgress<double>, CancellationToken, Task<string>> work)
     {
         _converting = true;
-        SaveAsButton.IsEnabled = false;
         ShowStatus($"{busyText}…");
         var progress = new Progress<double>(p => ShowStatus($"{busyText}… {p:P0}"));
         try
@@ -265,7 +283,6 @@ public partial class ViewerPane
         finally
         {
             _converting = false;
-            SaveAsButton.IsEnabled = true;
         }
     }
 }

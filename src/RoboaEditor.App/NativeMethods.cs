@@ -27,6 +27,33 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool AllowSetForegroundWindow(int processId);
 
+    public const int WmNcHitTest = 0x0084;
+    public const int WmNcMouseMove = 0x00A0;
+    public const int WmNcLButtonDown = 0x00A1;
+    public const int WmNcLButtonUp = 0x00A2;
+    public const int WmNcMouseLeave = 0x02A2;
+    public static readonly IntPtr HtMaxButton = new(9);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TrackMouseEventInfo
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr Window;
+        public uint HoverTime;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool TrackMouseEvent(ref TrackMouseEventInfo info);
+
+    /// <summary>마우스가 창의 제목 줄 영역을 떠날 때 WM_NCMOUSELEAVE를 받게 한다.</summary>
+    public static void TrackNonClientLeave(IntPtr hwnd)
+    {
+        const uint leave = 0x00000002, nonClient = 0x00000010;
+        var info = new TrackMouseEventInfo { Size = Marshal.SizeOf<TrackMouseEventInfo>(), Flags = leave | nonClient, Window = hwnd };
+        TrackMouseEvent(ref info);
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 

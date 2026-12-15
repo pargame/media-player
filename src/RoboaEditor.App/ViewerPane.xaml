@@ -418,15 +418,9 @@
                         <Slider x:Name="VolumeBar" Style="{StaticResource FluentSlider}" Width="96"
                                 Minimum="0" Maximum="100" Value="80" Margin="0,0,8,0" ToolTip="볼륨 (↑ ↓ 키, 영상 위 휠)" />
                         <ToggleButton x:Name="EditButton" Style="{StaticResource IconToggle}" Content="&#xE70F;"
-                                      ToolTip="고치기 · 도장 넣기" Click="OnEditButtonClick" />
-                        <Button x:Name="PrintButton" Style="{StaticResource IconButton}" Content="&#xE749;"
-                                ToolTip="인쇄 미리보기와 인쇄 (Ctrl+P)" Click="OnPrintClick" />
-                        <Button x:Name="SaveAsButton" Style="{StaticResource IconButton}" Content="&#xE792;"
-                                ToolTip="다른 형식으로 저장 (Ctrl+S)" Click="OnSaveAsClick" />
-                        <Button Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="파일 열기 (Ctrl+O)"
-                                Click="OnOpenClick" />
-                        <Button x:Name="SettingsButton" Style="{StaticResource IconButton}" Content="&#xE713;"
-                                ToolTip="설정" Click="OnSettingsClick" />
+                                      ToolTip="글 고치기 · 다시 누르면 고치기를 끝내요" Click="OnEditButtonClick" />
+                        <ToggleButton x:Name="StampButton" Style="{StaticResource IconToggle}" Content="&#xEE56;"
+                                      ToolTip="도장·서명·로고 넣기" Click="OnStampButtonClick" />
                         <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Content="&#xE740;"
                                 ToolTip="전체 화면 (F · 나갈 때는 Esc)" Click="OnFullscreenClick" />
                     </StackPanel>

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace RoboaEditor.App;
@@ -12,13 +11,11 @@ public partial class ViewerPane
 
     private bool _checkingUpdate;
 
-    private void OnSettingsClick(object sender, RoutedEventArgs e) => BuildSettingsMenu().IsOpen = true;
-
-    /// <summary>설정 메뉴. 자동 업데이트, 지금 업데이트 확인, 새 창으로 열기, 기본 앱으로 설정, 그리고 테마를 고르는 하위 메뉴가 있다.</summary>
-    private ContextMenu BuildSettingsMenu()
+    /// <summary>창 메뉴의 설정 항목. 자동 업데이트, 지금 업데이트 확인, 새 창으로 열기, 기본 앱으로 설정, 그리고 테마를 고르는 하위 메뉴가 있다.</summary>
+    public IEnumerable<Control> SettingsMenuItems()
     {
         var settings = Settings.Current;
-        var menu = new ContextMenu { PlacementTarget = SettingsButton, Placement = PlacementMode.Top };
+        var menu = new List<Control>();
 
         var auto = Item(SettingsHeader("켤 때 자동으로 업데이트", settings.AutoUpdate), () =>
         {
@@ -33,10 +30,10 @@ public partial class ViewerPane
         auto.IsEnabled = Updater.IsSupported;
         check.IsEnabled = Updater.IsSupported && !_checkingUpdate;
 
-        menu.Items.Add(auto);
-        menu.Items.Add(check);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(Item(SettingsHeader("파일을 탭 말고 새 창으로 열기", settings.OpenInNewWindow), () =>
+        menu.Add(auto);
+        menu.Add(check);
+        menu.Add(new Separator());
+        menu.Add(Item(SettingsHeader("파일을 탭 말고 새 창으로 열기", settings.OpenInNewWindow), () =>
         {
             settings.OpenInNewWindow = !settings.OpenInNewWindow;
             var saved = settings.Save();
@@ -45,7 +42,7 @@ public partial class ViewerPane
                 : "이제부터 여는 파일은 이 창의 새 탭에 열려요");
         }));
         // 이미 다른 앱이 기본으로 잡힌 파일 종류는 Windows가 프로그램이 바꾸지 못하게 하므로, 고르는 화면까지만 데려간다.
-        menu.Items.Add(Item(SettingsHeader("기본 앱으로 설정…", false), () => ShowStatus(
+        menu.Add(Item(SettingsHeader("기본 앱으로 설정…", false), () => ShowStatus(
             FileAssociations.OpenDefaultAppsSettings(_plugins)
                 ? "Windows 설정에서 로보아 에디터로 열 파일 종류를 골라 주세요"
                 : "Windows 설정을 열지 못했어요. 설정의 [앱 > 기본 앱]에서 골라 주세요")));
@@ -60,7 +57,7 @@ public partial class ViewerPane
                 if (!settings.Save()) ShowStatus("설정을 저장하지 못했어요. 이번에 켜 둔 동안에만 적용돼요");
             }));
         }
-        menu.Items.Add(themes);
+        menu.Add(themes);
         return menu;
     }
 

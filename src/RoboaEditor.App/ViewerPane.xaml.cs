@@ -425,8 +425,6 @@ public partial class ViewerPane : UserControl
         var tableOnly = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton, SaveTableButton })
             element.Visibility = tableOnly;
-        SaveAsButton.Visibility = kind == MediaKind.None ? Visibility.Collapsed : Visibility.Visible;
-        PrintButton.Visibility = CanPrint ? Visibility.Visible : Visibility.Collapsed;
         UpdateTextEditUi();
 
         UpdateNavigationButtons();
@@ -623,7 +621,7 @@ public partial class ViewerPane : UserControl
         _statusTimer.Start();
     }
 
-    private void ShowOpenDialog()
+    public void ShowOpenDialog()
     {
         var video = _plugins.VideoBackends.SelectMany(p => p.Extensions).Distinct().ToList();
         var image = _plugins.ImageDecoders.SelectMany(p => p.Extensions).Distinct().ToList();
@@ -748,7 +746,6 @@ public partial class ViewerPane : UserControl
     private void OnFullscreenClick(object sender, RoutedEventArgs e) => RequestFullscreen();
     private void OnPrevPageClick(object sender, RoutedEventArgs e) => GoToPage(_page - 1);
     private void OnNextPageClick(object sender, RoutedEventArgs e) => GoToPage(_page + 1);
-    private void OnSaveAsClick(object sender, RoutedEventArgs e) => ShowSaveMenu();
 
     /// <summary>
     /// 탭이나 창을 닫기 전에 저장하지 않은 내용을 묻는다. 닫아도 되면 true.

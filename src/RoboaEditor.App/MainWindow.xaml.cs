@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shell;
 
 namespace RoboaEditor.App;
 
@@ -15,6 +16,10 @@ namespace RoboaEditor.App;
 public partial class MainWindow : Window
 {
     private const string CloseGlyph = "";
+    private const string MaximizeGlyph = "\uE922";
+    private const string RestoreGlyph = "\uE923";
+    // 탭이 넘쳐도 창을 끌 수 있게 비워 두는 제목 줄 너비.
+    private const double DragSpace = 64;
     private const string EmptyTabName = "새 탭";
     private const double TabMaxWidth = 240;
 
@@ -30,6 +35,10 @@ public partial class MainWindow : Window
     private bool _fullscreen;
     private WindowState _restoreState;
     private bool _closeConfirmed;
+    private WindowChrome? _chrome;
+    // 최대화 단추 위에 마우스가 있는지, 그 위에서 눌렀는지. 이 단추는 Windows가 마우스를 받으므로 앱이 따로 기억한다.
+    private bool _maxHover;
+    private bool _maxPressed;
 
     /// <summary>업데이트하려고 끝내는 중이면 true. 저장할지는 이미 물었으므로 닫을 때 다시 묻지 않는다.</summary>
     public static bool ClosingForUpdate { get; set; }
@@ -177,14 +186,72 @@ public partial class MainWindow : Window
 
     private void UpdateTabBar() => TabBar.Visibility = _fullscreen ? Visibility.Collapsed : Visibility.Visible;
 
+    private void OnMenuClick(object sender, RoutedEventArgs e) => ShowMenu();
+
+    /// <summary>
+    /// 메뉴 단추 아래에 메뉴를 띄운다. items가 없으면 창 메뉴(새 탭, 열기, 지금 탭의 파일 항목, 설정, 버전)를,
+    /// 있으면 그 항목들(다른 형식으로 저장 목록 등)을 띄운다.
+    /// </summary>
+    public void ShowMenu(IReadOnlyList<Control>? items = null)
+    {
+        // 전체 화면에서는 메뉴 단추가 가려져 있으므로 마우스 자리에 띄운다.
+        var menu = _fullscreen
+            ? new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint }
+            : new ContextMenu { PlacementTarget = MenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        if (items is not null) foreach (var item in items) menu.Items.Add(item);
+        else
+        {
+            var pane = ActivePane;
+            menu.Items.Add(MenuEntry("새 탭 (Ctrl+T)", NewTab));
+            menu.Items.Add(MenuEntry("열기… (Ctrl+O)", pane.ShowOpenDialog));
+            foreach (var item in pane.FileMenuItems()) menu.Items.Add(item);
+            menu.Items.Add(new Separator());
+            var settings = new MenuItem { Header = "설정" };
+            foreach (var item in pane.SettingsMenuItems()) settings.Items.Add(item);
+            menu.Items.Add(settings);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = WindowTitle, IsEnabled = false });
+        }
+        if (menu.Items.Count == 0) return;
+        menu.IsOpen = true;
+    }
+
+    private static MenuItem MenuEntry(string text, Action action)
+    {
+        var item = new MenuItem { Header = text };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void OnMaximizeClick(object sender, RoutedEventArgs e) => ToggleMaximize();
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    /// <summary>
+    /// 앱이 그린 제목 줄은 최대화하면 창 테두리만큼 화면 밖으로 밀려나므로 그만큼 안으로 들인다.
+    /// 전체 화면은 Windows 기본 테두리로 돌아가 있으므로 들이지 않는다.
+    /// </summary>
+    private void OnStateChanged(object? sender, EventArgs e)
+    {
+        var maximized = WindowState == WindowState.Maximized;
+        Root.Margin = maximized && !_fullscreen ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+        MaxButton.Content = maximized ? RestoreGlyph : MaximizeGlyph;
+        MaxButton.ToolTip = maximized ? "이전 크기로" : "최대화";
+    }
+
     /// <summary>빈 탭을 새로 만들어 보여 준다.</summary>
     public void NewTab() => AddTab((string?)null);
 
     private void OnNewTabClick(object sender, RoutedEventArgs e) => NewTab();
 
-    // 탭이 넘칠 때도 새 탭 버튼이 밀려나지 않게 탭들이 차지할 너비를 막아 둔다.
+    // 탭이 넘칠 때도 새 탭 단추와 창을 끌 빈 곳이 밀려나지 않게 탭들이 차지할 너비를 막아 둔다.
     private void OnTabBarSizeChanged(object sender, SizeChangedEventArgs e) =>
-        TabScroll.MaxWidth = Math.Max(0, TabBar.ActualWidth - NewTabButton.Width - 28);
+        TabScroll.MaxWidth = Math.Max(0, TabBar.ActualWidth - MenuButton.ActualWidth - MenuButton.Margin.Left - MenuButton.Margin.Right
+                                         - NewTabButton.Width - NewTabButton.Margin.Left - CaptionButtons.ActualWidth - DragSpace);
 
     /// <summary>탭을 닫는다. 저장하지 않은 내용이 있으면 먼저 묻고, 닫지 않기로 했으면 false. 마지막 탭을 닫으면 창도 닫힌다.</summary>
     private bool CloseTab(Tab tab)
@@ -313,19 +380,25 @@ public partial class MainWindow : Window
 
     public void ToggleFullscreen()
     {
+        // 앱이 그린 제목 줄은 전체 화면에서 쓰지 않으므로, 그동안은 Windows 기본 테두리로 돌려서 화면을 빈틈없이 덮게 한다.
         if (!_fullscreen)
         {
             _restoreState = WindowState;
+            _fullscreen = true;
+            _chrome = WindowChrome.GetWindowChrome(this);
+            WindowChrome.SetWindowChrome(this, null);
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Normal;
             WindowState = WindowState.Maximized;
         }
         else
         {
+            _fullscreen = false;
             WindowStyle = WindowStyle.SingleBorderWindow;
+            if (_chrome is not null) WindowChrome.SetWindowChrome(this, _chrome);
             WindowState = _restoreState;
         }
-        _fullscreen = !_fullscreen;
+        OnStateChanged(this, EventArgs.Empty);
         foreach (var tab in _tabs) tab.Pane.ApplyFullscreen(_fullscreen);
         UpdateTabBar();
         TakeKeyboardFocus();
@@ -380,7 +453,56 @@ public partial class MainWindow : Window
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         Themes.ApplyTitleBar(this);
+        HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(CaptionHook);
+        MouseMove += (_, _) => SetMaxHover(false);
         Motion.FadeIn((FrameworkElement)Content, rise: 0);
+    }
+
+    /// <summary>
+    /// 최대화 단추 자리를 Windows에 최대화 단추(HTMAXBUTTON)라고 알려서, 마우스를 올렸을 때 창 배치 메뉴가 뜨게 한다.
+    /// 그 대신 이 단추의 마우스 입력은 Windows가 받으므로 올린 모양과 누르기는 여기서 처리한다.
+    /// </summary>
+    private IntPtr CaptionHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        switch (message)
+        {
+            case NativeMethods.WmNcHitTest when OverMaxButton(lParam):
+                handled = true;
+                return NativeMethods.HtMaxButton;
+            case NativeMethods.WmNcMouseMove:
+                SetMaxHover(wParam == NativeMethods.HtMaxButton);
+                if (_maxHover) NativeMethods.TrackNonClientLeave(hwnd);
+                break;
+            case NativeMethods.WmNcMouseLeave:
+                SetMaxHover(false);
+                _maxPressed = false;
+                break;
+            case NativeMethods.WmNcLButtonDown when wParam == NativeMethods.HtMaxButton:
+                _maxPressed = true;
+                handled = true;
+                break;
+            case NativeMethods.WmNcLButtonUp when wParam == NativeMethods.HtMaxButton:
+                if (_maxPressed) ToggleMaximize();
+                _maxPressed = false;
+                handled = true;
+                break;
+        }
+        return IntPtr.Zero;
+    }
+
+    private bool OverMaxButton(IntPtr lParam)
+    {
+        if (_fullscreen || !MaxButton.IsVisible) return false;
+        var value = lParam.ToInt64();
+        var point = MaxButton.PointFromScreen(new Point((short)(value & 0xFFFF), (short)((value >> 16) & 0xFFFF)));
+        return point.X >= 0 && point.Y >= 0 && point.X < MaxButton.ActualWidth && point.Y < MaxButton.ActualHeight;
+    }
+
+    private void SetMaxHover(bool hover)
+    {
+        if (_maxHover == hover) return;
+        _maxHover = hover;
+        MaxButton.Tag = hover ? "hover" : null;
     }
 
     private void OnActivated(object? sender, EventArgs e) => _lastActive = this;

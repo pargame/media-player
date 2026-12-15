@@ -427,41 +427,22 @@ public partial class ViewerPane
     }
 
     private void OnStampDeleteClick(object sender, RoutedEventArgs e) => DeleteSelectedStamp();
-    /// <summary>
-    /// 고치기·도장 단추. 지금 파일로 할 수 있는 것(글 고치기, 도장 넣기)을 메뉴로 띄운다.
-    /// 둘 중 하나를 하는 중이면 단추가 켜진 모양이고, 메뉴에는 끝내기가 나온다.
-    /// </summary>
-    private void OnEditButtonClick(object sender, RoutedEventArgs e)
-    {
-        UpdateEditButton();
-        var menu = new ContextMenu { PlacementTarget = EditButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
-        if (_webActive && !StampMode) menu.Items.Add(Item("저장 (Ctrl+S)", () => _ = SaveWebEditorAsync(), _webDirty));
-        if (_kind == MediaKind.Document && CanEditText)
-        {
-            if (TextEditing)
-            {
-                menu.Items.Add(Item("저장 (Ctrl+S)", () => SaveText(), _textDirty));
-                menu.Items.Add(Item("고치기 끝내기", () => _ = SetTextEditingAsync(false)));
-            }
-            else menu.Items.Add(Item("글 고치기", () => _ = SetTextEditingAsync(true)));
-        }
-        if (CanStamp && !TextEditing)
-        {
-            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
-            menu.Items.Add(StampMode
-                ? Item("도장 넣기 닫기", () => ShowStampPanel(false))
-                : Item("도장·서명·로고 넣기", () => ShowStampPanel(true)));
-        }
-        if (menu.Items.Count == 0) return;
-        menu.IsOpen = true;
-    }
+    /// <summary>고치기 단추. 누를 때마다 글 고치기를 시작하거나 끝낸다.</summary>
+    private void OnEditButtonClick(object sender, RoutedEventArgs e) => _ = SetTextEditingAsync(!TextEditing);
 
-    /// <summary>고치기·도장 단추를 지금 파일과 하는 일에 맞춘다.</summary>
+    /// <summary>도장 단추. 누를 때마다 도장 패널을 열거나 닫는다.</summary>
+    private void OnStampButtonClick(object sender, RoutedEventArgs e) => ShowStampPanel(!StampMode);
+
+    /// <summary>
+    /// 고치기·도장 단추를 지금 파일과 하는 일에 맞춘다. 고치기는 편집기 없이 글을 고칠 수 있는 문서에서만,
+    /// 도장은 문서·사진에서 글을 고치지 않는 동안에만 보인다. 하는 중이면 단추가 켜진 모양이다.
+    /// </summary>
     private void UpdateEditButton()
     {
-        var document = _kind == MediaKind.Document;
-        EditButton.Visibility = CanStamp || (document && CanEditText) ? Visibility.Visible : Visibility.Collapsed;
-        EditButton.IsChecked = StampMode || TextEditing;
+        EditButton.Visibility = _kind == MediaKind.Document && CanEditText ? Visibility.Visible : Visibility.Collapsed;
+        EditButton.IsChecked = TextEditing;
+        StampButton.Visibility = CanStamp && !TextEditing ? Visibility.Visible : Visibility.Collapsed;
+        StampButton.IsChecked = StampMode;
     }
     private void OnStampCloseClick(object sender, RoutedEventArgs e) => ShowStampPanel(false);
     private void OnStampSaveClick(object sender, RoutedEventArgs e) => SaveStamped();

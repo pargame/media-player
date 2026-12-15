@@ -286,7 +286,6 @@ public partial class ViewerPane
         var paged = document && !editing && (!_webActive || StampMode) ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton }) element.Visibility = paged;
         if (!document) return;
-        PrintButton.Visibility = SaveAsButton.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         if (_currentPath is not { } path) return;
         var name = Path.GetFileName(path);
         var marked = _textDirty || _webDirty ? $"{name} *" : name;

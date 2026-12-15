@@ -5,23 +5,39 @@
         Background="{DynamicResource StageBrush}" FontFamily="{StaticResource TextFont}"
         Foreground="{DynamicResource TextPrimaryBrush}" AllowDrop="True" WindowStartupLocation="CenterScreen"
         SourceInitialized="OnSourceInitialized" Activated="OnActivated" PreviewKeyDown="OnKeyDown"
-        DragOver="OnDragOver" Drop="OnDrop" Closing="OnClosing">
-    <Grid>
+        DragOver="OnDragOver" Drop="OnDrop" Closing="OnClosing" StateChanged="OnStateChanged">
+    <!-- 제목 줄을 앱이 그린다. 탭 줄이 곧 제목 줄이고, 탭·단추가 없는 빈 곳을 끌면 창이 움직인다.
+         아래 1픽셀만 유리 영역으로 남겨 Windows가 창 그림자를 그리게 한다. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="38" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition />
         </Grid.RowDefinitions>
-        <!-- 탭 줄. 탭들 바로 뒤에 새 탭 버튼이 붙고, 탭이 많아 넘치면 휠로 옆으로 넘긴다. -->
+        <!-- 제목 줄 겸 탭 줄. 왼쪽부터 메뉴 단추, 탭들, 새 탭 단추가 붙고, 오른쪽 끝에 최소화·최대화·닫기가 있다.
+             탭이 많아 넘치면 휠로 옆으로 넘긴다. -->
         <Border x:Name="TabBar" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource DividerBrush}"
-                BorderThickness="0,0,0,1" SizeChanged="OnTabBarSizeChanged">
-            <DockPanel LastChildFill="False" Margin="8,6,8,0">
-                <ScrollViewer x:Name="TabScroll" DockPanel.Dock="Left" HorizontalScrollBarVisibility="Hidden"
-                              VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="OnTabWheel">
+                BorderThickness="0,0,0,1" MinHeight="38" SizeChanged="OnTabBarSizeChanged">
+            <DockPanel LastChildFill="False">
+                <StackPanel x:Name="CaptionButtons" DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="최소화" Click="OnMinimizeClick" />
+                    <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="최대화" Click="OnMaximizeClick" />
+                    <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="닫기" Click="OnCloseClick" />
+                </StackPanel>
+                <Button x:Name="MenuButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE700;"
+                        FontSize="14" Width="32" Height="30" Margin="6,4,4,2" VerticalAlignment="Center"
+                        WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="메뉴 · 파일과 설정" Click="OnMenuClick" />
+                <ScrollViewer x:Name="TabScroll" DockPanel.Dock="Left" HorizontalScrollBarVisibility="Hidden" Margin="0,6,0,0"
+                              VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="OnTabWheel"
+                              WindowChrome.IsHitTestVisibleInChrome="True">
                     <StackPanel x:Name="TabStrip" Orientation="Horizontal" />
                 </ScrollViewer>
                 <Button x:Name="NewTabButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE710;"
-                        FontSize="11" Width="28" Height="28" Margin="4,0,0,4" VerticalAlignment="Center"
-                        ToolTip="새 탭 (Ctrl+T)" Click="OnNewTabClick" />
+                        FontSize="11" Width="28" Height="28" Margin="4,6,0,4" VerticalAlignment="Center"
+                        WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="새 탭 (Ctrl+T)" Click="OnNewTabClick" />
             </DockPanel>
         </Border>
         <Grid x:Name="Panes" Grid.Row="1" />
