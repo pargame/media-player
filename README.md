@@ -110,17 +110,17 @@ GIF는 장면 전체에서 고른 256색 팔레트로 만들고, 초당 장면 �
 
 ```powershell
 dotnet build
-dotnet run --project src/MediaPlayer.App
-dotnet run --project tests/MediaPlayer.Tests
+dotnet run --project src/RoboaViewer.App
+dotnet run --project tests/RoboaViewer.Tests
 ```
 
 마지막 줄은 자동 점검입니다. 외부 테스트 패키지 없이 도는 콘솔 프로그램이고, 표 편집기와 CSV·엑셀 플러그인을 임시 폴더의 파일로 점검해서 하나라도 틀리면 종료 코드 1로 끝납니다. 이름 일부를 인자로 주면 그 점검만 돕니다.
 
 ## 설치와 기본 앱 등록
 
-다른 PC에는 [GitHub 릴리스](https://github.com/pargame/media-player/releases)의 `RoboaViewer.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
+다른 PC에는 [GitHub 릴리스](https://github.com/pargame/roboa-viewer/releases)의 `RoboaViewer.zip`을 받아 압축을 풀고 `install.cmd`를 더블클릭하면 설치됩니다. .NET 런타임까지 들어 있어서 따로 설치할 것이 없고, 서명하지 않은 파일이라 처음 실행할 때 "Windows의 PC 보호" 창이 나오면 [추가 정보] → [실행]을 누릅니다. 제거는 설정 > 앱 > 설치된 앱에서 합니다.
 
-설치하지 않고 바로 쓰려면 같은 릴리스의 `RoboaViewer.exe` 하나만 받아 실행하면 됩니다. 휴대용은 업데이트할 때 받은 그 파일을 제자리에서 바꿔 끼우고 이름은 그대로 두므로, 릴리스 파일 이름에는 버전을 넣지 않습니다. 그래서 `https://github.com/pargame/media-player/releases/latest/download/RoboaViewer.exe`가 언제나 최신 버전을 가리킵니다. 앱과 플러그인을 실행 파일 하나에 묶은 휴대용이라, 처음 실행할 때 `%TEMP%\.net\<실행 파일 이름>\` 아래에 스스로 풀어 놓고 그 뒤로는 풀어 둔 것을 씁니다. 그래서 첫 실행만 몇 초 더 걸립니다. 시작 메뉴 바로 가기는 없지만, 켜기만 하면 묻지 않고 그 파일을 그 자리에서 파일 열기 후보로 등록합니다(`FileAssociations.EnsureRegistered`). 그래서 그 PC에 기본 앱이 없던 종류(Office나 한글이 없는 PC의 엑셀·Word·한글 파일 등)는 바로 더블클릭으로 열리고, 탐색기의 "연결 프로그램"에도 나옵니다. 등록은 없거나 끊겼을 때(받은 파일을 옮기거나 지운 뒤 다시 켠 경우)와 새 버전으로 바뀌었을 때만 다시 하고, 설치본처럼 다른 자리의 앱이 이미 맡고 있으면 건드리지 않습니다. 도장 목록은 설치본과 같은 폴더를 씁니다.
+설치하지 않고 바로 쓰려면 같은 릴리스의 `RoboaViewer.exe` 하나만 받아 실행하면 됩니다. 휴대용은 업데이트할 때 받은 그 파일을 제자리에서 바꿔 끼우고 이름은 그대로 두므로, 릴리스 파일 이름에는 버전을 넣지 않습니다. 그래서 `https://github.com/pargame/roboa-viewer/releases/latest/download/RoboaViewer.exe`가 언제나 최신 버전을 가리킵니다. 앱과 플러그인을 실행 파일 하나에 묶은 휴대용이라, 처음 실행할 때 `%TEMP%\.net\<실행 파일 이름>\` 아래에 스스로 풀어 놓고 그 뒤로는 풀어 둔 것을 씁니다. 그래서 첫 실행만 몇 초 더 걸립니다. 시작 메뉴 바로 가기는 없지만, 켜기만 하면 묻지 않고 그 파일을 그 자리에서 파일 열기 후보로 등록합니다(`FileAssociations.EnsureRegistered`). 그래서 그 PC에 기본 앱이 없던 종류(Office나 한글이 없는 PC의 엑셀·Word·한글 파일 등)는 바로 더블클릭으로 열리고, 탐색기의 "연결 프로그램"에도 나옵니다. 등록은 없거나 끊겼을 때(받은 파일을 옮기거나 지운 뒤 다시 켠 경우)와 새 버전으로 바뀌었을 때만 다시 하고, 설치본처럼 다른 자리의 앱이 이미 맡고 있으면 건드리지 않습니다. 도장 목록은 설치본과 같은 폴더를 씁니다.
 
 PDF·사진·동영상처럼 이미 다른 앱이 기본으로 잡힌 종류는 Windows가 프로그램이 스스로 바꾸지 못하게 막아 두었으므로, 사용자가 한 번은 골라야 합니다. 설정(톱니바퀴) 메뉴의 [기본 앱으로 설정…]이 Windows 설정의 기본 앱 화면 가운데 이 앱의 화면을 열어 주고, 거기서 파일 종류마다 이 앱을 고릅니다. 등록한 뒤 그런 파일을 처음 열면 Windows가 어떤 앱으로 열지 한 번 묻기도 합니다.
 
@@ -159,33 +159,33 @@ gh release create v<버전> dist/RoboaViewer.zip dist/RoboaViewer.exe --title "�
 
 ## libmpv
 
-처음 빌드할 때 `scripts/fetch-libmpv.ps1`이 [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake) 최신 릴리스에서 x64 범용 `libmpv-2.dll`을 받아 `plugins/MediaPlayer.Plugin.Mpv/native/`에 넣습니다. 받은 빌드 이름은 같은 폴더의 `VERSION.txt`에 남고, 이 폴더는 저장소에 올리지 않습니다. 엔진을 새 버전으로 바꾸려면 `native` 폴더를 지우고 다시 빌드하면 되고, 특정 릴리스로 고정하려면 스크립트를 `-Tag <릴리스 태그>`로 직접 실행합니다.
+처음 빌드할 때 `scripts/fetch-libmpv.ps1`이 [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake) 최신 릴리스에서 x64 범용 `libmpv-2.dll`을 받아 `plugins/RoboaViewer.Plugin.Mpv/native/`에 넣습니다. 받은 빌드 이름은 같은 폴더의 `VERSION.txt`에 남고, 이 폴더는 저장소에 올리지 않습니다. 엔진을 새 버전으로 바꾸려면 `native` 폴더를 지우고 다시 빌드하면 되고, 특정 릴리스로 고정하려면 스크립트를 `-Tag <릴리스 태그>`로 직접 실행합니다.
 
 ## 구조
 
 ```text
 src/
-  MediaPlayer.Core/     플러그인 인터페이스, 플러그인이 함께 쓰는 파일 읽기(SharedFile)·쓰기(AtomicFile)
-  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor, TableText), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
+  RoboaViewer.Core/     플러그인 인터페이스, 플러그인이 함께 쓰는 파일 읽기(SharedFile)·쓰기(AtomicFile)
+  RoboaViewer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor, TableText), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
 plugins/
-  MediaPlayer.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
-  MediaPlayer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
-  MediaPlayer.Plugin.Pdf/       Windows 내장 PDF 엔진
-  MediaPlayer.Plugin.Csv/       CSV·TSV 읽기·쓰기(인코딩·구분자 자동 판별, 원래 형식대로 저장)
-  MediaPlayer.Plugin.Excel/     엑셀 읽기·쓰기·수식 계산(ClosedXML, 열어 둔 통합 문서에 변경을 적용: WorkbookSession, CellText, DeletedReferences)
-  MediaPlayer.Plugin.Documents/ 문서 읽기: 한글(HwpReader, HwpxReader), Word(DocxReader), 마크다운·텍스트(MarkdownReader)를
+  RoboaViewer.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
+  RoboaViewer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
+  RoboaViewer.Plugin.Pdf/       Windows 내장 PDF 엔진
+  RoboaViewer.Plugin.Csv/       CSV·TSV 읽기·쓰기(인코딩·구분자 자동 판별, 원래 형식대로 저장)
+  RoboaViewer.Plugin.Excel/     엑셀 읽기·쓰기·수식 계산(ClosedXML, 열어 둔 통합 문서에 변경을 적용: WorkbookSession, CellText, DeletedReferences)
+  RoboaViewer.Plugin.Documents/ 문서 읽기: 한글(HwpReader, HwpxReader), Word(DocxReader), 마크다운·텍스트(MarkdownReader)를
                                 공통 모델(Model)로 모아 FlowDocument로 배치(FlowBuilder, LaidOutDocument)
 tests/
-  MediaPlayer.Tests/    자동 점검(표 편집기, CSV·엑셀 플러그인)
+  RoboaViewer.Tests/    자동 점검(표 편집기, CSV·엑셀 플러그인)
 scripts/
   fetch-libmpv.ps1      libmpv 내려받기
   install.ps1           현재 사용자용 설치·기본 앱 등록·제거(소스 빌드 또는 릴리스 zip)
-  make-icon.ps1         앱 아이콘(src/MediaPlayer.App/app.ico) 그리기: 로보아 심볼(r과 점)에 재생 세모를 넣은 모양. 색이나 모양을 바꾸려면 이 스크립트를 고쳐서 다시 돌린다(-Preview로 크기별 모습을 PNG로 볼 수 있다)
+  make-icon.ps1         앱 아이콘(src/RoboaViewer.App/app.ico) 그리기: 로보아 심볼(r과 점)에 재생 세모를 넣은 모양. 색이나 모양을 바꾸려면 이 스크립트를 고쳐서 다시 돌린다(-Preview로 크기별 모습을 PNG로 볼 수 있다)
   package.ps1           다른 PC용 릴리스 zip과 휴대용 실행 파일 하나 만들기
   release-readme.txt    릴리스 zip에 넣는 설치 안내
 ```
 
-앱은 시작할 때 실행 파일 옆의 `plugins\<이름>\<이름>.dll`을 하나씩 읽어서 `IPlugin`을 구현한 공개 클래스를 만듭니다. 플러그인마다 따로 `AssemblyLoadContext`를 쓰기 때문에 플러그인끼리 의존 DLL 버전이 달라도 부딪히지 않고, `MediaPlayer.Core`만 앱과 같은 것을 공유합니다. 네이티브 DLL(예: `libmpv-2.dll`)도 플러그인 폴더 안에서 찾습니다. 파일을 열 때는 확장자를 `Extensions`에 적어 둔 플러그인 중 먼저 불러온 것을 쓰고, 동영상 엔진 → 사진 디코더 → 문서 엔진 → 표 형식 순서로 찾습니다. 불러오지 못한 플러그인은 첫 화면 아래쪽에 이유와 함께 표시됩니다.
+앱은 시작할 때 실행 파일 옆의 `plugins\<이름>\<이름>.dll`을 하나씩 읽어서 `IPlugin`을 구현한 공개 클래스를 만듭니다. 플러그인마다 따로 `AssemblyLoadContext`를 쓰기 때문에 플러그인끼리 의존 DLL 버전이 달라도 부딪히지 않고, `RoboaViewer.Core`만 앱과 같은 것을 공유합니다. 네이티브 DLL(예: `libmpv-2.dll`)도 플러그인 폴더 안에서 찾습니다. 파일을 열 때는 확장자를 `Extensions`에 적어 둔 플러그인 중 먼저 불러온 것을 쓰고, 동영상 엔진 → 사진 디코더 → 문서 엔진 → 표 형식 순서로 찾습니다. 불러오지 못한 플러그인은 첫 화면 아래쪽에 이유와 함께 표시됩니다.
 
 빌드할 때는 앱 프로젝트가 `plugins/*/*.csproj`를 빌드 순서용으로만 참조하고, 빌드나 게시(publish)가 끝나면 각 플러그인 출력 폴더를 앱 출력의 `plugins\<이름>\`으로 복사합니다. 플러그인의 네이티브 DLL은 `None` 항목으로 두면 앱 출력 폴더에도 따라 복사되므로, mpv 플러그인처럼 빌드 후 자기 출력 폴더에만 직접 복사합니다. 이 참조에는 `SkipGetTargetFrameworkProperties`를 붙여 두어서, PDF 플러그인처럼 Windows SDK 버전이 붙은 대상 프레임워크를 쓰는 플러그인도 함께 빌드됩니다. 또 앱을 런타임 포함으로 게시해도 플러그인은 앱의 런타임을 같이 쓰므로, 플러그인 참조와 플러그인 파일 수집에서는 `RuntimeIdentifier`·`SelfContained`를 빼서 플러그인 폴더마다 런타임이 복사되지 않게 합니다. 그래서 `plugins` 아래에 프로젝트를 추가하면 따로 등록하지 않아도 함께 빌드되고 배포됩니다.
 
@@ -223,8 +223,8 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
 
 ## 플러그인 만들기
 
-1. `plugins/MediaPlayer.Plugin.<이름>/`에 클래스 라이브러리를 만들고 `EnableDynamicLoading`을 켭니다. WPF 형식(그림, 창 요소)을 쓰는 플러그인은 `UseWPF`도 켭니다.
-2. `MediaPlayer.Core`를 참조하되 `<Private>false</Private>`와 `<ExcludeAssets>runtime</ExcludeAssets>`를 붙여 Core가 플러그인 폴더에 복사되지 않게 합니다.
+1. `plugins/RoboaViewer.Plugin.<이름>/`에 클래스 라이브러리를 만들고 `EnableDynamicLoading`을 켭니다. WPF 형식(그림, 창 요소)을 쓰는 플러그인은 `UseWPF`도 켭니다.
+2. `RoboaViewer.Core`를 참조하되 `<Private>false</Private>`와 `<ExcludeAssets>runtime</ExcludeAssets>`를 붙여 Core가 플러그인 폴더에 복사되지 않게 합니다.
 3. 아래 인터페이스 중 하나를 구현한 공개 클래스를 매개변수 없는 생성자로 만듭니다. 한 플러그인에 여러 클래스를 둬도 됩니다.
    - `IVideoBackend`: 재생 엔진. 이벤트는 어느 스레드에서 올려도 되고, 앱이 UI 스레드로 넘겨서 처리합니다.
    - `IImageDecoder`: 사진 디코더. `Decode`는 백그라운드 스레드에서 불리므로 `Freeze()`한 이미지를 돌려줘야 합니다. 움직이는 사진도 열려면 `IAnimatedImageDecoder`를 구현해 앞 장면과 합성을 마친 장면 목록을 돌려줍니다.

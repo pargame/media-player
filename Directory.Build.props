@@ -5,11 +5,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.12.0</Version>
+    <Version>1.12.1</Version>
     <Authors>pargame</Authors>
     <Company>pargame</Company>
     <Product>로보아뷰어</Product>
     <!-- 앱이 스스로 업데이트할 때 최신 릴리스를 찾는 GitHub 저장소(owner/name). 비우면 업데이트를 확인하지 않는다. -->
-    <UpdateRepository>pargame/media-player</UpdateRepository>
+    <UpdateRepository>pargame/roboa-viewer</UpdateRepository>
   </PropertyGroup>
 </Project>

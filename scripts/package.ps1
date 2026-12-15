@@ -12,7 +12,7 @@ param([string]$Version)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$project = Join-Path $root 'src\MediaPlayer.App\MediaPlayer.App.csproj'
+$project = Join-Path $root 'src\RoboaViewer.App\RoboaViewer.App.csproj'
 if (-not $Version) {
     $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw -Encoding UTF8)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 }

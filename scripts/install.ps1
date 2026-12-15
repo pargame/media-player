@@ -20,7 +20,7 @@ if ($Source) {
 }
 else {
     $root = Split-Path $PSScriptRoot -Parent
-    $project = Join-Path $root 'src\MediaPlayer.App\MediaPlayer.App.csproj'
+    $project = Join-Path $root 'src\RoboaViewer.App\RoboaViewer.App.csproj'
     $appName = ([xml](Get-Content $project -Raw -Encoding UTF8)).Project.PropertyGroup.AssemblyName | Where-Object { $_ } | Select-Object -First 1
 }
 # Installing moves a MediaPlayer.exe install over to this name. The old updater passes the old folder as -Destination;
