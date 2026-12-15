@@ -10,7 +10,7 @@ using RoboaViewer.Core;
 namespace RoboaViewer.App;
 
 /// <summary>CSV·엑셀 표 파일을 엑셀처럼 고치는 화면. 여기는 열기·시트·다시 계산·저장을 다루고, 칸을 고르고 고치는 일은 MainWindow.TableEdit.cs에 있다.</summary>
-public partial class MainWindow
+public partial class ViewerPane
 {
     // 칸을 고친 뒤 이만큼 더 고치지 않으면 수식을 다시 계산한다.
     private static readonly TimeSpan RecalculateDelay = TimeSpan.FromMilliseconds(300);
@@ -230,7 +230,7 @@ public partial class MainWindow
         var name = Path.GetFileName(_currentPath);
         var marked = table.IsDirty ? $"{name} *" : name;
         TitleText.Text = marked;
-        Title = $"{marked} - {WindowTitle}";
+        if (Header != marked) SetHeader(marked);
         SetDefaultStatus(DescribeFile(_currentPath, table.Description, table.Sheets.Count > 1 ? sheet.Name : null,
             $"{sheet.Rows.Count}행 × {sheet.ColumnCount}열", _selectionSummary, table.IsDirty ? "저장 안 함" : null, _tableNotice));
         UpdateFormulaBar();
@@ -276,8 +276,8 @@ public partial class MainWindow
             case Key.Delete when !typing: ClearSelectedCells(); return true;
             case Key.OemPlus or Key.Add when ctrl && !typing: InsertRowsAtSelection(below: true); return true;
             case Key.OemMinus or Key.Subtract when ctrl && !typing: DeleteSelectedRows(); return true;
-            case Key.F11: ToggleFullscreen(); return true;
-            case Key.Escape when _fullscreen && !typing: ToggleFullscreen(); return true;
+            case Key.F11: RequestFullscreen(); return true;
+            case Key.Escape when _fullscreen && !typing: RequestFullscreen(); return true;
             case Key.PageUp when ctrl && shift: Navigate(-1); return true;
             case Key.PageDown when ctrl && shift: Navigate(1); return true;
             case Key.PageUp when ctrl: ShowSheetBy(-1); return true;
@@ -341,7 +341,7 @@ public partial class MainWindow
             return AskTableSavePath(extension);
         if (table.SaveWarning is not { } warning ||
             string.Equals(_acceptedSaveWarning, path, StringComparison.OrdinalIgnoreCase)) return path;
-        var answer = MessageBox.Show(this,
+        var answer = MessageBox.Show(Host,
             $"{warning}\n원본에 그대로 저장할까요? [아니요]를 누르면 다른 이름으로 저장해요.", AppTitle,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
         switch (answer)
@@ -378,7 +378,7 @@ public partial class MainWindow
         if (_table is null || _currentPath is null) return true;
         CommitTableInput();
         if (_table is not { IsDirty: true } table) return true;
-        var answer = MessageBox.Show(this, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장할까요?", AppTitle,
+        var answer = MessageBox.Show(Host, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장할까요?", AppTitle,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         switch (answer)
         {
@@ -392,7 +392,7 @@ public partial class MainWindow
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(Host, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
             case MessageBoxResult.No:

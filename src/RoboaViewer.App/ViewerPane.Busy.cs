@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace RoboaViewer.App;
 
 // 오래 걸리는 일을 하는 동안과 파일을 끌어 올리는 동안 화면에 띄우는 안내.
-public partial class MainWindow
+public partial class ViewerPane
 {
     // 금방 끝나는 일에 안내가 번쩍이지 않도록 이만큼 지난 뒤에 띄운다.
     private static readonly TimeSpan OpenBusyDelay = TimeSpan.FromMilliseconds(150);
@@ -15,7 +15,7 @@ public partial class MainWindow
     // 끌어 올리는 동안에는 DragOver가 계속 오므로, 이만큼 끊기면 창 밖으로 나간 것으로 본다.
     private static readonly TimeSpan DropHintTimeout = TimeSpan.FromMilliseconds(350);
 
-    private sealed class BusyWork(MainWindow owner, string text, bool covers, long showAt) : IDisposable
+    private sealed class BusyWork(ViewerPane owner, string text, bool covers, long showAt) : IDisposable
     {
         public string Text { get; } = text;
         public bool Covers { get; } = covers;

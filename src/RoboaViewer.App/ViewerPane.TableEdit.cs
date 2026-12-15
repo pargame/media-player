@@ -8,7 +8,7 @@ using System.Windows.Threading;
 namespace RoboaViewer.App;
 
 /// <summary>표에서 칸을 고르고 고치는 일. 수식 입력줄, 찾기, 복사·붙여넣기·채우기, 행·열 넣고 빼기, 오른쪽 클릭 메뉴.</summary>
-public partial class MainWindow
+public partial class ViewerPane
 {
     // 고른 칸이 이보다 많으면 합계를 내지 않고 칸 수만 보여 준다.
     private const int SummaryLimit = 200_000;

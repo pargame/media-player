@@ -14,7 +14,7 @@ namespace RoboaViewer.App;
 /// 문서·사진 위에 도장, 서명, 로고 같은 그림을 얹는 기능. 얹은 그림은 원본 파일을 건드리지 않고,
 /// 저장할 때 쪽마다 그림으로 그려 합친 뒤 문서는 PDF로, 사진은 PNG·JPG·PDF로 따로 저장한다.
 /// </summary>
-public partial class MainWindow
+public partial class ViewerPane
 {
     // 처음 놓을 때 쪽 너비에 대한 도장 너비. A4에서 약 38mm로, 흔한 도장 크기다.
     private const double DefaultStampWidth = 0.18;
@@ -120,7 +120,7 @@ public partial class MainWindow
             Filter = $"그림|{string.Join(";", extensions)}",
             Multiselect = true,
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(Host) != true) return;
         string? first = null;
         foreach (var file in dialog.FileNames)
         {
@@ -457,7 +457,7 @@ public partial class MainWindow
     private bool ConfirmLeaveStamps(Action then)
     {
         if (!_stampsDirty || _stamps.Count == 0) return true;
-        var answer = MessageBox.Show(this, "도장을 넣은 내용을 아직 저장하지 않았어요. 저장할까요?", AppTitle,
+        var answer = MessageBox.Show(Host, "도장을 넣은 내용을 아직 저장하지 않았어요. 저장할까요?", AppTitle,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (answer == MessageBoxResult.No)
         {
@@ -539,7 +539,7 @@ public partial class MainWindow
                 Filter = "PNG 사진|*.png|JPG 사진|*.jpg|PDF 문서|*.pdf",
                 AddExtension = true,
             };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(Host) != true) return;
             var output = dialog.FileName;
             _ = RunConversionAsync("도장 찍은 그림을 저장하는 중", "저장하지 못했어요", async (_, token) =>
             {

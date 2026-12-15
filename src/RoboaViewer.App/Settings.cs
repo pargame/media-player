@@ -17,6 +17,9 @@ internal sealed class Settings
     /// <summary>화면 테마의 키(Themes.All). 모르는 값이면 기본 테마를 쓴다.</summary>
     public string Theme { get; set; } = "dark";
 
+    /// <summary>파일을 열 때 이미 떠 있는 창의 새 탭이 아니라 새 창에 열지.</summary>
+    public bool OpenInNewWindow { get; set; }
+
     private static Settings Load()
     {
         try

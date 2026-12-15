@@ -6,11 +6,15 @@ namespace RoboaViewer.App;
 
 public partial class App : Application
 {
+    private SingleInstance? _instance;
+    private PluginHost? _plugins;
+    // 창이 뜨기 전에(업데이트를 확인하는 동안 등) 다른 프로세스가 넘긴 파일. 창이 뜨면 연다.
+    private List<string>? _waiting = [];
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var argument = e.Args.FirstOrDefault();
-        switch (argument)
+        switch (e.Args.FirstOrDefault())
         {
             case "--register":
                 FileAssociations.Register(LoadPlugins());
@@ -22,18 +26,56 @@ public partial class App : Application
                 return;
         }
 
-        Themes.EnsureApplied();
-        // 새 버전이 있으면 창을 열기 전에 업데이트한다. 업데이트 창을 닫아도 앱이 끝나지 않도록 그동안은 직접 끝낸다.
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        if (await Updater.UpdateBeforeStartAsync(argument))
+        // 넘겨받는 쪽은 현재 폴더가 다르므로 상대 경로는 여기서 풀어 둔다.
+        var paths = e.Args.Select(FullPath).ToList();
+        _instance = SingleInstance.Claim(SingleInstance.DefaultName);
+        // 먼저 켜진 앱이 있으면 파일을 넘기고 끝낸다. 넘기지 못했으면 따로 켠다.
+        if (_instance is null && SingleInstance.Send(SingleInstance.DefaultName, paths))
         {
             Shutdown();
             return;
         }
-        var plugins = LoadPlugins();
-        new MainWindow(plugins, argument).Show();
+        _instance?.Listen(received => Dispatcher.BeginInvoke(() => OpenFromOtherProcess(received)));
+
+        Themes.EnsureApplied();
+        // 새 버전이 있으면 창을 열기 전에 업데이트한다. 업데이트 창을 닫아도 앱이 끝나지 않도록 그동안은 직접 끝낸다.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (await Updater.UpdateBeforeStartAsync(paths.FirstOrDefault()))
+        {
+            Shutdown();
+            return;
+        }
+        _plugins = LoadPlugins();
+        var waiting = _waiting!;
+        _waiting = null;
+        new MainWindow(_plugins, paths.Concat(waiting).ToList()).Show();
         ShutdownMode = ShutdownMode.OnLastWindowClose;
-        RegisterQuietly(plugins);
+        RegisterQuietly(_plugins);
+    }
+
+    private void OpenFromOtherProcess(IReadOnlyList<string> paths)
+    {
+        if (_waiting is not null) _waiting.AddRange(paths);
+        else RoboaViewer.App.MainWindow.OpenExternal(paths);
+    }
+
+    private static string FullPath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path;
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _instance?.Dispose();
+        _plugins?.Dispose();
+        base.OnExit(e);
     }
 
     /// <summary>

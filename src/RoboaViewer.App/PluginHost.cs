@@ -11,6 +11,8 @@ public sealed class PluginHost : IDisposable
 {
     private readonly List<IPlugin> _plugins = [];
     private readonly List<string> _failures = [];
+    // Fork로 만든 묶음이 따로 만들어 가진 플러그인. 나머지는 원본과 함께 쓰므로 원본만 정리한다.
+    private List<IPlugin>? _owned;
 
     public IReadOnlyList<IPlugin> Plugins => _plugins;
     public IReadOnlyList<string> Failures => _failures;
@@ -50,6 +52,27 @@ public sealed class PluginHost : IDisposable
         return host;
     }
 
+    /// <summary>
+    /// 탭 하나가 쓸 묶음을 만든다. 동영상 엔진은 화면과 재생 상태를 하나씩만 가지므로 탭마다 새로 만들고,
+    /// 파일을 받아 결과를 돌려주기만 하는 나머지 플러그인은 함께 쓴다. 돌려받은 묶음을 Dispose하면 새로 만든 것만 정리된다.
+    /// </summary>
+    public PluginHost Fork()
+    {
+        var fork = new PluginHost { _owned = [] };
+        foreach (var plugin in _plugins)
+        {
+            if (plugin is IVideoBackend)
+            {
+                var own = (IPlugin)Activator.CreateInstance(plugin.GetType())!;
+                fork._plugins.Add(own);
+                fork._owned.Add(own);
+            }
+            else fork._plugins.Add(plugin);
+        }
+        fork._failures.AddRange(_failures);
+        return fork;
+    }
+
     public IVideoBackend? FindVideo(string extension) => VideoBackends.FirstOrDefault(p => Handles(p, extension));
 
     public IImageDecoder? FindImage(string extension) => ImageDecoders.FirstOrDefault(p => Handles(p, extension));
@@ -65,6 +88,6 @@ public sealed class PluginHost : IDisposable
 
     public void Dispose()
     {
-        foreach (var plugin in _plugins.OfType<IDisposable>()) plugin.Dispose();
+        foreach (var plugin in (_owned ?? _plugins).OfType<IDisposable>()) plugin.Dispose();
     }
 }

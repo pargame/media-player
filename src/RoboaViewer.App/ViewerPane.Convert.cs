@@ -9,7 +9,7 @@ using Microsoft.Win32;
 namespace RoboaViewer.App;
 
 /// <summary>"다른 형식으로 저장" 메뉴와 변환 작업.</summary>
-public partial class MainWindow
+public partial class ViewerPane
 {
     private void ShowSaveMenu()
     {
@@ -159,7 +159,7 @@ public partial class MainWindow
         else
         {
             var dialog = new OpenFolderDialog { Title = "쪽 사진을 저장할 폴더", InitialDirectory = Path.GetDirectoryName(source) };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(Host) != true) return;
             folder = dialog.FolderName;
             var name = Path.GetFileNameWithoutExtension(source);
             target = page => ImageFiles.UniquePath(Path.Combine(folder, $"{name}-{page + 1:D3}{extension}"));
@@ -224,7 +224,7 @@ public partial class MainWindow
             DefaultExt = extension,
             AddExtension = true,
         };
-        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        return dialog.ShowDialog(Host) == true ? dialog.FileName : null;
     }
 
     /// <summary>변환은 한 번에 하나만 돌리고, 진행률과 결과를 아래 상태 줄에 보여 준다.</summary>

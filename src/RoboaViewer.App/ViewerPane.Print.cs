@@ -7,7 +7,7 @@ namespace RoboaViewer.App;
 
 // 인쇄. 미리보기에서 프린터와 매수 등을 정하고 [인쇄]를 누르면 바로 프린터로 보낸다.
 // 사진과 문서는 쪽에 맞춰(넣은 도장도 함께), 표는 지금 시트를 여러 쪽으로 나눠 찍는다.
-public partial class MainWindow
+public partial class ViewerPane
 {
     // 표가 이보다 여러 쪽이면 종이를 많이 쓰므로 인쇄하기 전에 한 번 묻는다.
     private const int ConfirmTablePages = 30;
@@ -45,13 +45,13 @@ public partial class MainWindow
             }
 
             // 프린터·방향·색·매수·쪽 범위는 미리보기에서 모두 정하고, Windows 인쇄 창은 띄우지 않는다.
-            var preview = new PrintPreviewWindow(job, printers, setup) { Owner = this };
+            var preview = new PrintPreviewWindow(job, printers, setup) { Owner = Host };
             preview.ShowDialog();
             if (preview.Request is not { } request) return;
 
             var pages = job.Layout(request.Paper);
             var sheets = request.Pages.Count * request.Copies;
-            if (isTable && sheets > ConfirmTablePages && MessageBox.Show(this,
+            if (isTable && sheets > ConfirmTablePages && MessageBox.Show(Host,
                     $"모두 {sheets:N0}장을 인쇄해요. 계속할까요?", AppTitle,
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 

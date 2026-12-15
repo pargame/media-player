@@ -6,16 +6,15 @@ using System.Windows.Media;
 namespace RoboaViewer.App;
 
 // 설정 메뉴와, 사용자가 시켜서 하는 업데이트.
-public partial class MainWindow
+public partial class ViewerPane
 {
     private const string CheckGlyph = "";
 
     private bool _checkingUpdate;
-    private bool _closingForUpdate;
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) => BuildSettingsMenu().IsOpen = true;
 
-    /// <summary>설정 메뉴. 자동 업데이트, 지금 업데이트 확인, 기본 앱으로 설정, 그리고 테마를 고르는 하위 메뉴가 있다.</summary>
+    /// <summary>설정 메뉴. 자동 업데이트, 지금 업데이트 확인, 새 창으로 열기, 기본 앱으로 설정, 그리고 테마를 고르는 하위 메뉴가 있다.</summary>
     private ContextMenu BuildSettingsMenu()
     {
         var settings = Settings.Current;
@@ -37,6 +36,14 @@ public partial class MainWindow
         menu.Items.Add(auto);
         menu.Items.Add(check);
         menu.Items.Add(new Separator());
+        menu.Items.Add(Item(SettingsHeader("파일을 탭 말고 새 창으로 열기", settings.OpenInNewWindow), () =>
+        {
+            settings.OpenInNewWindow = !settings.OpenInNewWindow;
+            var saved = settings.Save();
+            ShowStatus(!saved ? "설정을 저장하지 못했어요. 이번에 켜 둔 동안에만 적용돼요"
+                : settings.OpenInNewWindow ? "이제부터 여는 파일은 새 창에 열려요"
+                : "이제부터 여는 파일은 이 창의 새 탭에 열려요");
+        }));
         // 이미 다른 앱이 기본으로 잡힌 파일 종류는 Windows가 프로그램이 바꾸지 못하게 하므로, 고르는 화면까지만 데려간다.
         menu.Items.Add(Item(SettingsHeader("기본 앱으로 설정…", false), () => ShowStatus(
             FileAssociations.OpenDefaultAppsSettings(_plugins)
@@ -48,7 +55,7 @@ public partial class MainWindow
             themes.Items.Add(Item(SettingsHeader(theme.Name, theme == Themes.Current), () =>
             {
                 Themes.Apply(theme);
-                Themes.ApplyTitleBar(this);
+                foreach (Window window in Application.Current.Windows) Themes.ApplyTitleBar(window);
                 settings.Theme = theme.Key;
                 if (!settings.Save()) ShowStatus("설정을 저장하지 못했어요. 이번에 켜 둔 동안에만 적용돼요");
             }));
@@ -113,7 +120,7 @@ public partial class MainWindow
         {
             var (_, release) = await Updater.CheckAsync();
             if (release is null) return;
-            var answer = MessageBox.Show(this,
+            var answer = MessageBox.Show(Host,
                 $"지금 버전({AppInfo.Version})은 이 파일을 열 수 없어요.\n새 버전({release.Version})으로 업데이트하고 다시 열어 볼까요?",
                 AppTitle, MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer == MessageBoxResult.Yes) await InstallUpdateAsync(release, path, () => OfferUpdateFor(path));
@@ -130,16 +137,17 @@ public partial class MainWindow
     /// </summary>
     private async Task InstallUpdateAsync(Updater.Release release, string? reopen, Action retry)
     {
-        if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(retry)) return;
+        // 다른 탭과 다른 창에 고친 내용이 있어도 함께 닫히므로 모두 묻는다.
+        if (!MainWindow.ConfirmCloseAll(retry)) return;
         // 받는 동안 고친 내용은 묻지 않고 닫히므로 창을 잠가 둔다.
-        IsEnabled = false;
+        MainWindow.SetAllEnabled(false);
         if (await Updater.InstallAsync(release, reopen))
         {
-            _closingForUpdate = true;
+            MainWindow.ClosingForUpdate = true;
             Application.Current.Shutdown();
             return;
         }
-        IsEnabled = true;
+        MainWindow.SetAllEnabled(true);
         ShowStatus("업데이트하지 못했어요. 잠시 뒤 다시 해 주세요");
     }
 }
