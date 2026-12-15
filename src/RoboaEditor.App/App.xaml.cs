@@ -29,6 +29,15 @@ public partial class App : Application
                 FileAssociations.Register(LoadPlugins());
                 Shutdown();
                 return;
+            case "--mcp":
+                // AI 도구가 띄우는 MCP 서버. 창 없이 표준 입출력만 쓰고, 입력이 닫히면 끝난다.
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                _ = Task.Run(() =>
+                {
+                    Automation.McpServer.Run();
+                    Dispatcher.BeginInvoke(Shutdown);
+                });
+                return;
             case "--unregister":
                 FileAssociations.Unregister();
                 Shutdown();
@@ -65,6 +74,8 @@ public partial class App : Application
         // 안내 창이 먼저 떴으면 그 창이 앱의 주 창으로 잡혀 있으므로 바로잡는다.
         MainWindow = new MainWindow(_plugins, open) { OpenedFrom = launcher };
         MainWindow.Show();
+        // AI 연동은 하나만 켜 둔 앱이 맡는다. 따로 켜진 앱까지 받으면 요청이 어느 앱으로 갈지 알 수 없다.
+        if (_instance is not null) Automation.AutomationServer.Start();
         RegisterQuietly(_plugins);
         WebEditorView.Prewarm();
         _ = Task.Run(Updater.RemoveOldExtractions);

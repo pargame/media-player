@@ -215,25 +215,51 @@ public partial class MainWindow : Window
         var menu = _fullscreen
             ? new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint }
             : new ContextMenu { PlacementTarget = MenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        if (items is not null) foreach (var item in items) menu.Items.Add(item);
-        else
-        {
-            var pane = ActivePane;
-            menu.Items.Add(MenuEntry("새 탭", NewTab, "Ctrl+T"));
-            menu.Items.Add(MenuEntry("열기", pane.ShowOpenDialog, "Ctrl+O"));
-            foreach (var item in pane.FileMenuItems()) menu.Items.Add(item);
-            // 설정은 하위 메뉴로 한 번 더 들어가지 않게 그대로 펼친다. 테마만 고를 것이 많아 하위 메뉴로 둔다.
-            menu.Items.Add(new Separator());
-            foreach (var item in pane.SettingsMenuItems()) menu.Items.Add(item);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem { Header = WindowTitle, IsEnabled = false });
-            // 설정 항목은 앞에 체크 표시 자리가 있으므로, 나머지 항목도 같은 자리를 비워 글자 줄을 맞춘다.
-            foreach (var item in menu.Items.OfType<MenuItem>().Where(i => i.Header is string))
-                item.Header = ViewerPane.MenuHeader((string)item.Header, false);
-        }
+        foreach (var item in items ?? BuildMenuItems()) menu.Items.Add(item);
         if (menu.Items.Count == 0) return;
         menu.Closed += (_, _) => _menuClosedAt = Environment.TickCount64;
         menu.IsOpen = true;
+    }
+
+    /// <summary>창 메뉴의 항목들(새 탭, 열기, 지금 탭의 파일 항목, 설정, 버전). AI 연동도 화면에 띄우지 않고 이 목록으로 메뉴를 고른다.</summary>
+    internal List<Control> BuildMenuItems()
+    {
+        var pane = ActivePane;
+        var items = new List<Control>
+        {
+            MenuEntry("새 탭", NewTab, "Ctrl+T"),
+            MenuEntry("열기", pane.ShowOpenDialog, "Ctrl+O"),
+        };
+        items.AddRange(pane.FileMenuItems());
+        // 설정은 하위 메뉴로 한 번 더 들어가지 않게 그대로 펼친다. 테마만 고를 것이 많아 하위 메뉴로 둔다.
+        items.Add(new Separator());
+        items.AddRange(pane.SettingsMenuItems());
+        items.Add(new Separator());
+        items.Add(new MenuItem { Header = WindowTitle, IsEnabled = false });
+        // 설정 항목은 앞에 체크 표시 자리가 있으므로, 나머지 항목도 같은 자리를 비워 글자 줄을 맞춘다.
+        foreach (var item in items.OfType<MenuItem>().Where(i => i.Header is string))
+            item.Header = ViewerPane.MenuHeader((string)item.Header, false);
+        return items;
+    }
+
+    /// <summary>탭 순서대로의 탭과, 그 가운데 보이는 탭의 번호. AI 연동이 상태를 알릴 때 쓴다.</summary>
+    internal (IReadOnlyList<ViewerPane> Panes, int Active) TabsForAutomation() =>
+        (_tabs.Select(t => t.Pane).ToList(), _active is null ? -1 : _tabs.IndexOf(_active));
+
+    /// <summary>번호(0부터)의 탭을 보여 준다. 없는 번호면 false.</summary>
+    internal bool SelectTabAt(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return false;
+        Select(_tabs[index]);
+        return true;
+    }
+
+    /// <summary>번호의 탭을 닫는다. 저장하지 않은 내용이 있으면 사람이 닫을 때처럼 저장할지 묻는 창이 뜬다.</summary>
+    internal bool CloseTabAt(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return false;
+        CloseTab(_tabs[index]);
+        return true;
     }
 
     private static MenuItem MenuEntry(string text, Action action, string gesture)

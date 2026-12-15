@@ -1,0 +1,402 @@
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace RoboaEditor.App.Automation;
+
+/// <summary>AI 연동 도구 하나를 실행한 결과. 그림은 PNG를 base64로 담는다.</summary>
+internal sealed record AutomationResult(string Text, IReadOnlyList<string> Images, bool IsError = false)
+{
+    public static AutomationResult Ok(string text) => new(text, []);
+    public static AutomationResult Fail(string text) => new(text, [], true);
+}
+
+/// <summary>
+/// AI가 앱을 다루는 도구들. 화면 위의 실제 마우스·키보드는 전혀 쓰지 않고, 앱 안에서 단추를 누르고 글을 넣고 창을 그림으로 떠서 돌려준다.
+/// 앱 프로세스에서 돌고, 도구 목록(Definitions)은 MCP 서버도 그대로 내보낸다.
+/// </summary>
+internal static class AutomationTools
+{
+    // 단추를 누른 뒤 이만큼 기다려도 끝나지 않으면, 저장할지 묻는 창처럼 사람의 답을 기다리는 창이 뜬 것으로 본다.
+    private static readonly TimeSpan ActionWait = TimeSpan.FromSeconds(2.5);
+    private const string MenuPrefix = "menu:";
+    private const int MaxTextLength = 200;
+
+    public static JsonArray Definitions() =>
+    [
+        Tool("get_state", "열린 창과 탭, 보이는 탭이 무엇을 보여 주고 무엇을 하는 중인지(파일, 종류, 쪽, 재생 위치, 고치는 중인지, 저장 안 한 내용, 상태 줄 글)와 떠 있는 대화 상자를 JSON으로 알려 줍니다.",
+            new JsonObject()),
+        Tool("screenshot", "앱의 창을 그림으로 떠서 돌려줍니다. 열린 메뉴와 대화 상자도 따로 함께 뜹니다. 화면을 가리거나 마우스를 쓰지 않습니다.",
+            new JsonObject()),
+        Tool("open_files", "파일을 엽니다. 사람이 열 때처럼 빈 탭이면 그 자리에, 아니면 새 탭에 엽니다.",
+            new JsonObject { ["paths"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["description"] = "열 파일의 전체 경로" } },
+            "paths"),
+        Tool("list_controls", "지금 누르거나 쓸 수 있는 단추·메뉴·입력 칸·대화 상자 단추를 알려 줍니다. 각 항목의 id나 label을 click·set_text의 target으로 씁니다. 창 메뉴 항목은 'menu:이름'으로 나옵니다.",
+            new JsonObject()),
+        Tool("click", "단추·켜고 끄는 단추·메뉴 항목·대화 상자 단추를 누릅니다. target은 list_controls의 id(예: StampButton) 또는 label(예: 도장·서명·로고 넣기), 창 메뉴는 'menu:열기', 'menu:테마/다크'처럼 씁니다. 누른 결과로 저장할지 묻는 창 같은 것이 뜨면 그렇다고 알려 주니 list_controls로 보고 다시 click으로 답합니다.",
+            new JsonObject { ["target"] = new JsonObject { ["type"] = "string" } }, "target"),
+        Tool("set_text", "입력 칸에 글을 넣습니다. target은 입력 칸의 id 또는 label이고, 대화 상자의 파일 이름 칸도 됩니다. submit이 true면 넣은 뒤 Enter를 누른 것처럼 확정합니다.",
+            new JsonObject
+            {
+                ["target"] = new JsonObject { ["type"] = "string" },
+                ["text"] = new JsonObject { ["type"] = "string" },
+                ["submit"] = new JsonObject { ["type"] = "boolean" },
+            }, "target", "text"),
+        Tool("press_key", "보이는 탭에 키 하나를 누릅니다(Space, Left, Right, Up, Down, Home, End, PageUp, PageDown, Escape, F, M, I, O 등 WPF 키 이름). Ctrl이 필요한 일은 click으로 메뉴를 고릅니다.",
+            new JsonObject { ["key"] = new JsonObject { ["type"] = "string" } }, "key"),
+        Tool("tab", "탭을 고르거나(select), 새로 만들거나(new), 닫습니다(close). index는 get_state의 탭 번호(0부터)입니다. 저장 안 한 탭을 닫으면 저장할지 묻는 창이 뜹니다.",
+            new JsonObject
+            {
+                ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("select", "new", "close") },
+                ["index"] = new JsonObject { ["type"] = "integer" },
+            }, "action"),
+    ];
+
+    private static JsonObject Tool(string name, string description, JsonObject properties, params string[] required)
+    {
+        var schema = new JsonObject { ["type"] = "object", ["properties"] = properties };
+        if (required.Length > 0) schema["required"] = new JsonArray(required.Select(r => (JsonNode)r).ToArray());
+        return new JsonObject { ["name"] = name, ["description"] = description, ["inputSchema"] = schema };
+    }
+
+    /// <summary>도구를 실행한다. 앱의 UI 스레드가 아닌 스레드에서 부른다.</summary>
+    public static AutomationResult Execute(string tool, JsonElement args)
+    {
+        try
+        {
+            return tool switch
+            {
+                "get_state" => GetState(),
+                "screenshot" => Screenshot(),
+                "open_files" => OpenFiles(args),
+                "list_controls" => ListControls(),
+                "click" => Click(String(args, "target")),
+                "set_text" => SetText(String(args, "target"), String(args, "text"), args.TryGetProperty("submit", out var s) && s.ValueKind == JsonValueKind.True),
+                "press_key" => PressKey(String(args, "key")),
+                "tab" => Tab(String(args, "action"), args.TryGetProperty("index", out var i) && i.TryGetInt32(out var n) ? n : null),
+                _ => AutomationResult.Fail($"모르는 도구예요: {tool}"),
+            };
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return AutomationResult.Fail(ex.Message);
+        }
+    }
+
+    private static string String(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()!
+            : throw new ArgumentException($"{name} 값이 필요해요");
+
+    private static Dispatcher UI => Application.Current.Dispatcher;
+
+    private static T OnUI<T>(Func<T> work) => UI.Invoke(work, DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromSeconds(10));
+
+    /// <summary>UI 스레드에 일을 맡기고 잠깐 기다린다. 사람의 답을 기다리는 창이 떠서 끝나지 않으면 그 창을 알려 준다.</summary>
+    private static AutomationResult RunOnUI(Action work, string done)
+    {
+        var operation = UI.BeginInvoke(work, DispatcherPriority.Normal);
+        if (operation.Wait(ActionWait) == DispatcherOperationStatus.Completed) return AutomationResult.Ok(done);
+        var dialogs = Win32Dialogs();
+        return AutomationResult.Ok(dialogs.Count > 0
+            ? $"{done}. 답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(d => d.Title))}. list_controls로 단추를 보고 click으로 답해 주세요."
+            : $"{done}. 아직 끝나지 않았어요. 조금 뒤 get_state로 확인해 주세요.");
+    }
+
+    private static IEnumerable<MainWindow> Windows() => Application.Current.Windows.OfType<MainWindow>();
+
+    private static MainWindow? ActiveWindow() =>
+        Windows().FirstOrDefault(w => w.IsActive) ?? Windows().FirstOrDefault();
+
+    private static AutomationResult GetState()
+    {
+        var state = OnUI(() =>
+        {
+            var windows = new JsonArray();
+            foreach (var window in Windows())
+            {
+                var (panes, active) = window.TabsForAutomation();
+                var tabs = new JsonArray();
+                for (var i = 0; i < panes.Count; i++)
+                    tabs.Add(new JsonObject { ["index"] = i, ["title"] = panes[i].Header ?? "새 탭", ["file"] = panes[i].FilePath, ["unsaved"] = panes[i].HasUnsavedChanges });
+                windows.Add(new JsonObject
+                {
+                    ["active"] = window == ActiveWindow(),
+                    ["fullscreen"] = window.WindowStyle == WindowStyle.None,
+                    ["tabs"] = tabs,
+                    ["activeTab"] = active,
+                    ["activeTabState"] = active >= 0 ? JsonSerializer.SerializeToNode(panes[active].AutomationState()) : null,
+                });
+            }
+            return new JsonObject { ["version"] = AppInfo.Version.ToString(), ["windows"] = windows };
+        });
+        var dialogs = Win32Dialogs();
+        if (dialogs.Count > 0) state["dialogs"] = new JsonArray(dialogs.Select(d => (JsonNode)d.Title).ToArray());
+        return AutomationResult.Ok(state.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+    }
+
+    private static AutomationResult Screenshot()
+    {
+        var images = WindowCapture.CaptureProcessWindows();
+        return images.Count == 0
+            ? AutomationResult.Fail("뜰 창이 없어요")
+            : new AutomationResult($"창 {images.Count}개를 떴어요(첫 번째가 앱 창, 나머지는 메뉴나 대화 상자예요).", images);
+    }
+
+    private static AutomationResult OpenFiles(JsonElement args)
+    {
+        if (!args.TryGetProperty("paths", out var list) || list.ValueKind != JsonValueKind.Array) return AutomationResult.Fail("paths 값이 필요해요");
+        var paths = list.EnumerateArray().Select(p => p.GetString()).OfType<string>().ToList();
+        var missing = paths.Where(p => !File.Exists(p)).ToList();
+        if (missing.Count > 0) return AutomationResult.Fail($"없는 파일이에요: {string.Join(", ", missing)}");
+        return RunOnUI(() => ActiveWindow()?.OpenFiles(paths), $"{paths.Count}개를 열었어요");
+    }
+
+    private static AutomationResult Tab(string action, int? index)
+    {
+        return action switch
+        {
+            "new" => RunOnUI(() => ActiveWindow()?.NewTab(), "새 탭을 만들었어요"),
+            "select" when index is { } i => OnUI(() => ActiveWindow()?.SelectTabAt(i) == true)
+                ? AutomationResult.Ok($"{i}번 탭을 보여 줘요")
+                : AutomationResult.Fail($"{i}번 탭이 없어요"),
+            "close" when index is { } i => RunOnUI(() => ActiveWindow()?.CloseTabAt(i), $"{i}번 탭을 닫았어요"),
+            _ => AutomationResult.Fail("action은 select·new·close 가운데 하나이고, select·close에는 index가 필요해요"),
+        };
+    }
+
+    private static AutomationResult PressKey(string name)
+    {
+        if (!Enum.TryParse<Key>(name, ignoreCase: true, out var key)) return AutomationResult.Fail($"모르는 키예요: {name}");
+        var handled = false;
+        var result = RunOnUI(() => handled = ActiveWindow()?.ActivePane.PressKey(key) == true, $"{key} 키를 눌렀어요");
+        return handled || result.Text.Contains("창이 떴") ? result : AutomationResult.Ok($"{key} 키를 눌렀지만 지금은 하는 일이 없었어요");
+    }
+
+    // ---- 단추·입력 칸 찾기
+
+    /// <summary>앱 안의 단추·입력 칸 하나. Element는 UI 스레드에서만 만진다.</summary>
+    private sealed record Control(FrameworkElement Element, string Type, string? Id, string? Label, bool Enabled, bool? Checked, string? Value);
+
+    /// <summary>보이는 모든 앱 창과 팝업(열린 메뉴 포함)에서 누르거나 쓸 수 있는 것을 모은다. UI 스레드에서 부른다.</summary>
+    private static List<Control> CollectControls()
+    {
+        var found = new List<Control>();
+        foreach (var source in PresentationSource.CurrentSources.OfType<PresentationSource>())
+        {
+            if (source.RootVisual is not FrameworkElement root || !root.IsVisible) continue;
+            Walk(root, found);
+        }
+        return found;
+    }
+
+    private static void Walk(DependencyObject node, List<Control> found)
+    {
+        if (node is FrameworkElement { IsVisible: false }) return;
+        switch (node)
+        {
+            case MenuItem item:
+                found.Add(new Control(item, "menuitem", NameOf(item), TextOf(item.Header), item.IsEnabled, item.IsCheckable ? item.IsChecked : null, null));
+                break;
+            case ToggleButton toggle:
+                found.Add(new Control(toggle, toggle is CheckBox ? "checkbox" : "toggle", NameOf(toggle), LabelOf(toggle), toggle.IsEnabled, toggle.IsChecked, null));
+                break;
+            case ButtonBase button:
+                found.Add(new Control(button, "button", NameOf(button), LabelOf(button), button.IsEnabled, null, null));
+                break;
+            case TextBox box:
+                found.Add(new Control(box, "textbox", NameOf(box), box.ToolTip as string, box.IsEnabled && !box.IsReadOnly, null, Shorten(box.Text)));
+                return;
+            case Slider slider:
+                found.Add(new Control(slider, "slider", NameOf(slider), slider.ToolTip as string, slider.IsEnabled, null,
+                    $"{slider.Value:0.##} ({slider.Minimum:0.##}~{slider.Maximum:0.##})"));
+                return;
+        }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Walk(VisualTreeHelper.GetChild(node, i), found);
+    }
+
+    private static string? NameOf(FrameworkElement element) => string.IsNullOrEmpty(element.Name) ? null : element.Name;
+
+    private static string? LabelOf(ContentControl control) => TextOf(control.Content) ?? control.ToolTip as string;
+
+    /// <summary>머리글·내용에 든 글자. 아이콘 글꼴의 그림 글자(사용자 정의 영역)는 뺀다.</summary>
+    private static string? TextOf(object? content)
+    {
+        var parts = new List<string>();
+        void Add(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            var clean = new string(text.Where(c => c < '' || c > '').ToArray()).Trim();
+            if (clean.Length > 0) parts.Add(clean);
+        }
+        void Visit(object? node)
+        {
+            switch (node)
+            {
+                case string text: Add(text); break;
+                case TextBlock block: Add(block.Text); break;
+                case Panel panel: foreach (var child in panel.Children) Visit(child); break;
+                case Decorator { Child: { } child }: Visit(child); break;
+                case ContentControl control: Visit(control.Content); break;
+            }
+        }
+        Visit(content);
+        return parts.Count == 0 ? null : string.Join(" ", parts);
+    }
+
+    private static string? Shorten(string? text) => text is null ? null : text.Length <= MaxTextLength ? text : text[..MaxTextLength] + "…";
+
+    private static bool Matches(Control control, string target) =>
+        string.Equals(control.Id, target, StringComparison.OrdinalIgnoreCase) || string.Equals(control.Label, target, StringComparison.OrdinalIgnoreCase);
+
+    private static AutomationResult ListControls()
+    {
+        var lines = OnUI(() =>
+        {
+            var list = CollectControls().Select(c =>
+                $"- {c.Type} id={c.Id ?? "-"} label={c.Label ?? "-"}{(c.Enabled ? "" : " (꺼짐)")}{(c.Checked is { } on ? on ? " [켜짐]" : " [꺼짐]" : "")}{(c.Value is null ? "" : $" 값={c.Value}")}")
+                .ToList();
+            if (ActiveWindow() is { } window)
+                foreach (var label in MenuLabels(window.BuildMenuItems(), "")) list.Add($"- menu label={MenuPrefix}{label}");
+            return list;
+        });
+        foreach (var dialog in Win32Dialogs())
+        {
+            lines.Add($"대화 상자 \"{dialog.Title}\":");
+            foreach (var (type, name) in dialog.Controls) lines.Add($"  - {type} label={name}");
+        }
+        return AutomationResult.Ok(string.Join("\n", lines));
+    }
+
+    private static IEnumerable<string> MenuLabels(IEnumerable<System.Windows.Controls.Control> items, string prefix)
+    {
+        foreach (var item in items.OfType<MenuItem>())
+        {
+            if (TextOf(item.Header) is not { } label || !item.IsEnabled) continue;
+            if (item.Items.Count > 0)
+                foreach (var child in MenuLabels(item.Items.OfType<System.Windows.Controls.Control>(), $"{prefix}{label}/")) yield return child;
+            else yield return prefix + label;
+        }
+    }
+
+    private static MenuItem? FindMenuItem(IEnumerable<System.Windows.Controls.Control> items, string path)
+    {
+        var parts = path.Split('/', 2);
+        var item = items.OfType<MenuItem>().FirstOrDefault(i => string.Equals(TextOf(i.Header), parts[0].Trim(), StringComparison.OrdinalIgnoreCase));
+        if (item is null || parts.Length == 1) return item;
+        return FindMenuItem(item.Items.OfType<System.Windows.Controls.Control>(), parts[1]);
+    }
+
+    // 단추를 사람이 누른 것과 똑같이 처리하는 메서드(OnClick). 켜고 끄는 단추는 이것이 켜짐도 바꾼다.
+    private static readonly MethodInfo ButtonClick = typeof(ButtonBase).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private static readonly MethodInfo MenuClick = typeof(MenuItem).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic, Type.EmptyTypes)!;
+
+    private static AutomationResult Click(string target)
+    {
+        if (target.StartsWith(MenuPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var path = target[MenuPrefix.Length..];
+            var item = OnUI(() => ActiveWindow() is { } window ? FindMenuItem(window.BuildMenuItems(), path) : null);
+            if (item is null) return AutomationResult.Fail($"창 메뉴에 \"{path}\" 항목이 없어요. list_controls로 이름을 확인해 주세요");
+            return RunOnUI(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item)), $"메뉴 \"{path}\"를 골랐어요");
+        }
+
+        var control = OnUI(() => CollectControls().FirstOrDefault(c => Matches(c, target) && c.Type != "textbox" && c.Type != "slider"));
+        if (control is not null)
+        {
+            if (!control.Enabled) return AutomationResult.Fail($"\"{target}\"는 지금 누를 수 없어요");
+            return RunOnUI(() =>
+            {
+                if (control.Element is MenuItem menuItem) MenuClick.Invoke(menuItem, null);
+                else ButtonClick.Invoke(control.Element, null);
+            }, $"\"{control.Label ?? control.Id}\"를 눌렀어요");
+        }
+
+        foreach (var dialog in Win32Dialogs())
+        {
+            if (dialog.FindButton(target) is not { } button) continue;
+            ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            Thread.Sleep(300);
+            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에서 \"{target}\"를 눌렀어요");
+        }
+        return AutomationResult.Fail($"\"{target}\"를 찾지 못했어요. list_controls로 id나 label을 확인해 주세요");
+    }
+
+    private static AutomationResult SetText(string target, string text, bool submit)
+    {
+        var box = OnUI(() => CollectControls().FirstOrDefault(c => c.Type == "textbox" && Matches(c, target))?.Element as TextBox);
+        if (box is not null)
+        {
+            return RunOnUI(() =>
+            {
+                box.Focus();
+                box.Text = text;
+                box.CaretIndex = text.Length;
+                if (submit && PresentationSource.FromVisual(box) is { } source)
+                    box.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            }, $"\"{target}\"에 글을 넣었어요");
+        }
+        foreach (var dialog in Win32Dialogs())
+        {
+            if (dialog.FindEdit(target) is not { } edit) continue;
+            ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
+            return submit ? Click(dialog.DefaultButtonName ?? "저장") : AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"의 \"{target}\"에 글을 넣었어요");
+        }
+        return AutomationResult.Fail($"입력 칸 \"{target}\"를 찾지 못했어요");
+    }
+
+    // ---- Win32 대화 상자(MessageBox, 파일 열기·저장 창)
+
+    private sealed record Dialog(AutomationElement Element, string Title, IReadOnlyList<(string Type, string Name)> Controls)
+    {
+        public AutomationElement? FindButton(string name) => Find(ControlType.Button, name);
+
+        public AutomationElement? FindEdit(string name) => Find(ControlType.Edit, name) ?? (Controls.Count(c => c.Type == "edit") == 1 ? Find(ControlType.Edit, null) : null);
+
+        public string? DefaultButtonName => Controls.FirstOrDefault(c => c.Type == "button" && c.Name is "저장(S)" or "저장" or "열기(O)" or "열기" or "확인").Name;
+
+        private AutomationElement? Find(ControlType type, string? name)
+        {
+            var all = Element.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, type));
+            return all.Cast<AutomationElement>().FirstOrDefault(e => name is null || Same(e.Current.Name, name));
+        }
+    }
+
+    // 단추 이름에 붙은 단축 글자 "(S)"나 "&"는 빼고 견준다.
+    private static bool Same(string actual, string wanted)
+    {
+        static string Clean(string s) => System.Text.RegularExpressions.Regex.Replace(s.Replace("&", ""), @"\(\w\)$", "").Trim();
+        return string.Equals(Clean(actual), Clean(wanted), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>이 프로세스가 띄운 Win32 대화 상자들. WPF 창이 아니라 UI 자동화로 읽고 누른다. UI 스레드가 아닌 곳에서 부른다.</summary>
+    private static List<Dialog> Win32Dialogs()
+    {
+        var process = Environment.ProcessId;
+        var condition = new AndCondition(
+            new PropertyCondition(AutomationElement.ProcessIdProperty, process),
+            new PropertyCondition(AutomationElement.ClassNameProperty, "#32770"));
+        var dialogs = new List<Dialog>();
+        foreach (AutomationElement element in AutomationElement.RootElement.FindAll(TreeScope.Children, condition))
+        {
+            var controls = new List<(string, string)>();
+            foreach (AutomationElement child in element.FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition))
+            {
+                var type = child.Current.ControlType;
+                if (type == ControlType.Button && child.Current.Name is { Length: > 0 } name) controls.Add(("button", name));
+                else if (type == ControlType.Edit) controls.Add(("edit", child.Current.Name ?? ""));
+                else if (type == ControlType.Text && child.Current.Name is { Length: > 0 } text) controls.Add(("text", text));
+            }
+            dialogs.Add(new Dialog(element, element.Current.Name, controls));
+        }
+        return dialogs;
+    }
+}

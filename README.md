@@ -171,6 +171,27 @@ GIF는 장면 전체에서 고른 256색 팔레트로 만듭니다. 초당 프�
 
 앱은 이 기능을 `IDocumentConverter`(원본 확장자 → 결과 확장자)로만 알고, 저장 메뉴에 "<결과 형식>로 저장" 항목을 더해 바꾼 뒤 결과를 탭으로 엽니다(`ViewerPane.Convert.cs`).
 
+## AI 연동(MCP)
+
+Claude Code 같은 AI 도구가 로보아 에디터를 직접 다룰 수 있도록, 실행 파일이 MCP 서버를 함께 품고 있습니다. AI는 사람의 마우스·키보드를 빌리지 않고 앱 안에서 단추를 누르고 글을 넣으며, 창은 화면을 찍지 않고 창에게 자기 모습을 그려 달라고 해서(`PrintWindow`) 받아 가므로 다른 창에 가려져 있어도 되고 사람이 하던 일을 방해하지 않습니다. Claude Code에는 이렇게 붙입니다.
+
+```
+claude mcp add --scope user roboa-editor -- "<RoboaEditor.exe 경로>" --mcp
+```
+
+| 도구 | 하는 일 |
+|---|---|
+| `get_state` | 창·탭 목록과 보이는 탭의 상태(파일, 종류, 쪽, 재생 위치, 구간, 고치는 중인지, 저장 안 한 내용, 상태 줄), 떠 있는 대화 상자 |
+| `screenshot` | 앱 창과 열린 메뉴·대화 상자를 PNG로 |
+| `open_files` | 파일 열기 |
+| `list_controls` | 지금 누르거나 쓸 수 있는 단추·입력 칸·메뉴 항목(`menu:이름`)·대화 상자 단추 |
+| `click` | 단추·메뉴 항목·대화 상자 단추 누르기 |
+| `set_text` | 입력 칸이나 파일 저장 창의 이름 칸에 글 넣기(넣고 Enter까지 할 수 있음) |
+| `press_key` | 보이는 탭에 키 하나 누르기(Ctrl 조합은 메뉴로) |
+| `tab` | 탭 고르기·새로 만들기·닫기 |
+
+`RoboaEditor.exe --mcp`는 창을 띄우지 않고 표준 입출력으로 JSON-RPC를 주고받는 프로세스이고(`Automation/McpServer.cs`), 도구 호출은 켜져 있는 앱이 여는 이름 붙은 파이프(하나만 켜 두는 파이프 이름 뒤에 `.ai`, 같은 사용자·같은 로그인 세션만 접속)로 넘깁니다(`Automation/AutomationServer.cs`). 앱이 꺼져 있으면 앱을 켜고 붙습니다. 앱 안에서는 `AutomationTools`가 도구를 실행합니다. 단추는 사람이 누를 때와 같은 처리(`ButtonBase.OnClick`)를 타고, 창 메뉴는 화면에 띄우지 않고 메뉴 항목을 만들어 고르며, 저장할지 묻는 창이나 파일 저장 창 같은 Windows 대화 상자는 UI 자동화로 읽고 누릅니다. 단추를 누른 뒤 잠깐 기다려도 끝나지 않으면 대화 상자가 떠서 답을 기다리는 것으로 보고 그 창 이름을 돌려주므로, AI는 `list_controls`로 단추를 보고 다시 `click`으로 답합니다.
+
 ## 빌드와 실행
 
 .NET 10 SDK가 필요합니다.
@@ -229,7 +250,7 @@ gh release create v<버전> dist/RoboaEditor.exe --title "로보아 에디터 <�
 ```text
 src/
   RoboaEditor.Core/     플러그인 인터페이스, 플러그인이 함께 쓰는 파일 읽기(SharedFile)·쓰기(AtomicFile)
-  RoboaEditor.App/      WPF 앱: 창과 제목 줄 겸 탭 줄·메뉴(MainWindow), 파일 하나를 보여 주는 탭(ViewerPane), 하나만 켜 두기(SingleInstance), 조작, 변환 메뉴, 구간 잘라 저장(ViewerPane.Clip), 표 편집(TableEditor, TableText), 글 고치기(ViewerPane.TextEdit), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors\<이름>\의 연결 파일), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
+  RoboaEditor.App/      WPF 앱: 창과 제목 줄 겸 탭 줄·메뉴(MainWindow), 파일 하나를 보여 주는 탭(ViewerPane), 하나만 켜 두기(SingleInstance), 조작, 변환 메뉴, 구간 잘라 저장(ViewerPane.Clip), 표 편집(TableEditor, TableText), 글 고치기(ViewerPane.TextEdit), AI 연동(Automation/: MCP 서버, 파이프, 도구), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors\<이름>\의 연결 파일), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
 plugins/
   RoboaEditor.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
   RoboaEditor.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
