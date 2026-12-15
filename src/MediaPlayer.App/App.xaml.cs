@@ -30,8 +30,30 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        new MainWindow(LoadPlugins(), argument).Show();
+        var plugins = LoadPlugins();
+        new MainWindow(plugins, argument).Show();
         ShutdownMode = ShutdownMode.OnLastWindowClose;
+        RegisterQuietly(plugins);
+    }
+
+    /// <summary>
+    /// 설치하지 않고 받은 실행 파일만 켜도 파일 열기 후보가 되도록, 창을 띄운 뒤 뒤에서 조용히 등록한다.
+    /// 개발 빌드나 zip을 풀어 그 자리에서 쓰는 앱은 자리가 정해진 것이 아니므로 등록하지 않는다.
+    /// </summary>
+    private static void RegisterQuietly(PluginHost plugins)
+    {
+        if (!Updater.IsSupported) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                FileAssociations.EnsureRegistered(plugins);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                // 등록하지 못해도 앱을 쓰는 데는 지장이 없다. 다음에 켤 때 다시 해 본다.
+            }
+        });
     }
 
     private static PluginHost LoadPlugins() => PluginHost.Load(Path.Combine(AppContext.BaseDirectory, "plugins"));

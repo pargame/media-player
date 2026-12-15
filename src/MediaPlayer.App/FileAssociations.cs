@@ -7,7 +7,8 @@ namespace MediaPlayer.App;
 
 /// <summary>
 /// 현재 사용자(HKCU)에 앱을 Windows "기본 앱" 후보로 등록하거나 지운다. 관리자 권한은 필요 없다.
-/// 실제 기본 앱 지정은 Windows가 막아 두었으므로 사용자가 설정 앱에서 고른다.
+/// 등록하면 그 PC에 기본 앱이 없던 파일 종류는 바로 이 앱으로 열리고, 탐색기의 "연결 프로그램"에 이 앱이 나온다.
+/// 이미 다른 앱이 기본으로 잡힌 종류는 Windows가 프로그램이 바꾸지 못하게 막아 두었으므로 사용자가 설정 앱에서 고른다.
 /// </summary>
 internal static class FileAssociations
 {
@@ -25,6 +26,69 @@ internal static class FileAssociations
     private static string ImageProgId => $"{ProgIdPrefix}.Image";
     private static string DocumentProgId => $"{ProgIdPrefix}.Document";
     private static string TableProgId => $"{ProgIdPrefix}.Table";
+    // 등록할 때의 앱 버전. 새 버전이 여는 파일 종류가 늘었을 때 다시 등록하려고 적어 둔다.
+    private const string VersionValue = "RegisteredVersion";
+
+    /// <summary>
+    /// 받은 실행 파일을 켜기만 해도 등록되도록, 필요할 때만 묻지 않고 등록한다. 등록했으면 true다.
+    /// 다른 자리에 있는 앱(설치본)이 이미 맡고 있으면 건드리지 않는다.
+    /// </summary>
+    public static bool EnsureRegistered(PluginHost plugins)
+    {
+        var owner = RegisteredExe();
+        string? stamp;
+        using (var key = Registry.CurrentUser.OpenSubKey($@"Software\{AppKey}")) stamp = key?.GetValue(VersionValue) as string;
+        if (!NeedsRegistration(owner, owner is not null && File.Exists(owner), ExePath, stamp, AppInfo.Version.ToString())) return false;
+        Register(plugins);
+        return true;
+    }
+
+    /// <summary>
+    /// 등록이 없거나, 등록된 실행 파일이 사라졌거나(받은 파일을 옮기거나 지운 경우), 이 실행 파일이 맡고 있는데 버전이 바뀌었으면 등록한다.
+    /// </summary>
+    public static bool NeedsRegistration(string? owner, bool ownerExists, string self, string? stamp, string version)
+    {
+        if (owner is null || !ownerExists) return true;
+        if (!string.Equals(Path.GetFullPath(owner), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase)) return false;
+        return stamp != version;
+    }
+
+    /// <summary>지금 파일 열기를 맡고 있는 실행 파일. 등록이 없으면 null이다.</summary>
+    private static string? RegisteredExe()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{VideoProgId}\shell\open\command");
+        return ExeOf(key?.GetValue("") as string);
+    }
+
+    /// <summary>"C:\앱.exe" "%1" 같은 열기 명령에서 실행 파일 경로만 꺼낸다.</summary>
+    public static string? ExeOf(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return null;
+        command = command.Trim();
+        if (command[0] != '"') return command.Split(' ')[0];
+        var end = command.IndexOf('"', 1);
+        return end > 1 ? command[1..end] : null;
+    }
+
+    /// <summary>
+    /// Windows 설정의 "기본 앱"에서 이 앱의 화면을 연다. 거기서 사용자가 이 앱으로 열 파일 종류를 고른다.
+    /// 등록돼 있지 않으면 설정에 앱이 나오지 않으므로 먼저 등록한다.
+    /// </summary>
+    public static bool OpenDefaultAppsSettings(PluginHost plugins)
+    {
+        try
+        {
+            if (RegisteredExe() is not { } owner || !File.Exists(owner)) Register(plugins);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                $"ms-settings:defaultapps?registeredAppUser={Uri.EscapeDataString(DisplayName)}") { UseShellExecute = true })?.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+                                       or UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return false;
+        }
+    }
 
     public static void Register(PluginHost plugins)
     {
@@ -69,6 +133,8 @@ internal static class FileAssociations
 
         using (var registered = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications"))
             registered.SetValue(DisplayName, CapabilitiesPath);
+        using (var app = Registry.CurrentUser.CreateSubKey($@"Software\{AppKey}"))
+            app.SetValue(VersionValue, AppInfo.Version.ToString());
 
         NotifyShell();
     }
