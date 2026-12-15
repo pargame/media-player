@@ -268,6 +268,8 @@
                                 ToolTip="다른 형식으로 저장 (Ctrl+S)" Click="OnSaveAsClick" />
                         <Button Style="{StaticResource IconButton}" Content="&#xE838;" ToolTip="파일 열기 (Ctrl+O)"
                                 Click="OnOpenClick" />
+                        <Button x:Name="SettingsButton" Style="{StaticResource IconButton}" Content="&#xE713;"
+                                ToolTip="설정" Click="OnSettingsClick" />
                         <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Content="&#xE740;"
                                 ToolTip="전체 화면 (F, 더블클릭 · 나갈 때는 Esc)" Click="OnFullscreenClick" />
                     </StackPanel>

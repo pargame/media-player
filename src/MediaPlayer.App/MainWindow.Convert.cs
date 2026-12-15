@@ -73,7 +73,7 @@ public partial class MainWindow
         }
     }
 
-    private static MenuItem Item(string header, Action action)
+    private static MenuItem Item(object header, Action action)
     {
         var item = new MenuItem { Header = header };
         item.Click += (_, _) => action();

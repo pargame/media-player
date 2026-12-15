@@ -11,7 +11,7 @@ using Microsoft.Win32;
 namespace MediaPlayer.App;
 
 /// <summary>
-/// GitHub 릴리스로 스스로 업데이트한다. 켤 때 최신 릴리스를 확인해서 새 버전이 있으면 창을 열기 전에 받아 두고,
+/// GitHub 릴리스로 스스로 업데이트한다. 켤 때(설정에서 껐으면 사용자가 시킬 때만) 최신 릴리스를 확인해서 새 버전이 있으면 받아 두고,
 /// 숨은 PowerShell을 띄워 이 프로세스가 끝난 뒤 바꿔 끼운 다음 새 버전을 다시 연다.
 /// 설치본(설치 폴더가 Uninstall 레지스트리의 InstallLocation과 같은 경우)은 zip을 받아 새 버전의 install.ps1로 덮어쓰고,
 /// 실행 파일 하나짜리는 exe를 받아 그 자리에 바꿔 놓는다. zip을 풀어 그 자리에서 쓰는 앱과 개발 빌드는 건드리지 않는다.
@@ -21,17 +21,30 @@ internal static class Updater
     // 켤 때 새 버전을 확인하는 데 기다리는 시간. 인터넷이 느리거나 끊겨도 앱은 이만큼만 늦게 열린다.
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
 
-    private static string AppName { get; } = Assembly.GetEntryAssembly()?.GetName().Name ?? "MediaPlayer";
-    private static Version Current { get; } = Normalize(Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0));
+    private static string AppName => AppInfo.Name;
     private static string? Repository { get; } = Assembly.GetEntryAssembly()?
         .GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "UpdateRepository")?.Value;
 
-    private static string Root { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName, "Updates");
+    private static string Root { get; } = Path.Combine(AppInfo.DataFolder, "Updates");
 
     private enum Kind { None, Installed, SingleFile }
 
-    private sealed record Release(Version Version, string Url, string Sha256);
+    public enum Check
+    {
+        /// <summary>새 버전이 있다.</summary>
+        Available,
+        UpToDate,
+        /// <summary>인터넷이 끊겼거나 느려서, 또는 릴리스에 받을 파일이 없어서 알아내지 못했다.</summary>
+        Unreachable,
+        /// <summary>zip을 풀어 그 자리에서 쓰는 앱이나 개발 빌드라서 업데이트하지 않는다.</summary>
+        Unsupported,
+        /// <summary>같은 앱이 또 켜져 있다. 그 창을 닫아야 바꿀 수 있다.</summary>
+        OtherWindowOpen,
+    }
+
+    public sealed record Release(Version Version, string Url, string Sha256, bool SingleFile);
+
+    public static bool IsSupported => Mode != Kind.None;
 
     private static Kind Mode
     {
@@ -48,53 +61,89 @@ internal static class Updater
     }
 
     /// <summary>
-    /// 새 버전이 있으면 받아서 바꿔 끼울 준비를 하고 true를 돌려준다. 그때 앱은 창을 열지 말고 바로 끝내야 하고,
-    /// 바꿔 끼운 뒤 새 버전이 openPath를 열며 다시 켜진다. 새 버전이 없거나 확인·받기에 실패하면 false다.
+    /// 켤 때 부른다. 새 버전이 있으면 받아서 바꿔 끼울 준비를 하고 true를 돌려준다. 그때 앱은 창을 열지 말고 바로 끝내야 하고,
+    /// 바꿔 끼운 뒤 새 버전이 openPath를 열며 다시 켜진다. 자동 업데이트를 껐거나 새 버전이 없거나 확인·받기에 실패하면 false다.
     /// </summary>
     public static async Task<bool> UpdateBeforeStartAsync(string? openPath)
     {
-        var mode = Mode;
-        if (mode == Kind.None) return false;
-        // 같은 앱이 이미 켜져 있으면 그 창을 닫아야 바꿀 수 있으므로 이번에는 건너뛴다.
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath!)).Length > 1) return false;
+        if (!Settings.Current.AutoUpdate) return false;
+        var (_, release) = await CheckAsync();
+        return release is not null && await InstallAsync(release, openPath);
+    }
 
-        UpdateWindow? window = null;
+    /// <summary>최신 릴리스를 확인한다. 새 버전이 있을 때만 Release를 함께 돌려준다.</summary>
+    public static async Task<(Check Result, Release? Release)> CheckAsync()
+    {
+        var mode = Mode;
+        if (mode == Kind.None) return (Check.Unsupported, null);
+        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath!)).Length > 1)
+            return (Check.OtherWindowOpen, null);
         try
         {
             Cleanup();
-            using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Viewer-Updater");
-            var release = await FindReleaseAsync(http, mode == Kind.SingleFile ? ".exe" : ".zip");
-            if (release is null) return false;
+            using var http = CreateClient();
+            var latest = await FindLatestAsync(http, mode == Kind.SingleFile);
+            if (latest is null) return (Check.Unreachable, null);
+            return latest.Version <= AppInfo.Version ? (Check.UpToDate, null) : (Check.Available, latest);
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            return (Check.Unreachable, null);
+        }
+    }
 
+    /// <summary>
+    /// 새 버전을 받아서 바꿔 끼울 준비를 한다. true면 앱을 바로 끝내야 하고, 끝난 뒤 새 버전이 openPath를 열며 다시 켜진다.
+    /// 받지 못했으면 false이고 앱은 지금 버전으로 계속 쓴다.
+    /// </summary>
+    public static async Task<bool> InstallAsync(Release release, string? openPath)
+    {
+        UpdateWindow? window = null;
+        try
+        {
             window = new UpdateWindow(release.Version);
             window.Show();
             var folder = Path.Combine(Root, release.Version.ToString());
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
             Directory.CreateDirectory(folder);
-            var download = Path.Combine(folder, "download" + (mode == Kind.SingleFile ? ".exe" : ".zip"));
+            var download = Path.Combine(folder, "download" + (release.SingleFile ? ".exe" : ".zip"));
+            using var http = CreateClient();
             await DownloadAsync(http, release, download, window.SetProgress);
 
             window.SetPreparing();
-            var payload = mode == Kind.SingleFile ? download : await Task.Run(() => Extract(download, folder));
-            StartHelper(mode, payload, folder, openPath);
+            var payload = release.SingleFile ? download : await Task.Run(() => Extract(download, folder));
+            StartHelper(release.SingleFile ? Kind.SingleFile : Kind.Installed, payload, folder, openPath);
             return true;
         }
         catch (Exception ex)
         {
-            // 업데이트가 안 되어도 앱은 지금 버전으로 연다. 마지막 실패 이유만 남겨 둔다.
-            try
-            {
-                Directory.CreateDirectory(Root);
-                File.WriteAllText(Path.Combine(Root, "last-error.txt"), $"{DateTime.Now:s} {ex}");
-            }
-            catch (Exception ex2) when (ex2 is IOException or UnauthorizedAccessException) { }
+            LogError(ex);
             window?.Close();
             return false;
         }
     }
 
-    private static async Task<Release?> FindReleaseAsync(HttpClient http, string extension)
+    private static HttpClient CreateClient()
+    {
+        var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Viewer-Updater");
+        return http;
+    }
+
+    /// <summary>업데이트가 안 되어도 앱은 지금 버전으로 쓴다. 마지막 실패 이유만 남겨 둔다.</summary>
+    private static void LogError(Exception error)
+    {
+        try
+        {
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(Path.Combine(Root, "last-error.txt"), $"{DateTime.Now:s} {error}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>최신 릴리스에서 이 실행 방식이 받을 파일. 확인하지 못했거나 받을 파일이 없으면 null.</summary>
+    private static async Task<Release?> FindLatestAsync(HttpClient http, bool singleFile)
     {
         using var timeout = new CancellationTokenSource(CheckTimeout);
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases/latest");
@@ -114,14 +163,16 @@ internal static class Updater
 
         using var document = JsonDocument.Parse(json);
         var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "";
-        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var parsed) || Normalize(parsed) <= Current) return null;
+        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var parsed)) return null;
+        var extension = singleFile ? ".exe" : ".zip";
         var asset = document.RootElement.GetProperty("assets").EnumerateArray()
             .FirstOrDefault(a => a.GetProperty("name").GetString()?.EndsWith(extension, StringComparison.OrdinalIgnoreCase) == true);
         if (asset.ValueKind != JsonValueKind.Object) return null;
         // 받은 파일은 GitHub가 알려 준 SHA-256과 맞을 때만 쓴다. 체크섬이 없는 릴리스는 받지 않는다.
         if (!asset.TryGetProperty("digest", out var digest) || digest.GetString() is not { } value
             || !value.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) return null;
-        return new Release(Normalize(parsed), asset.GetProperty("browser_download_url").GetString()!, value["sha256:".Length..]);
+        return new Release(AppInfo.Normalize(parsed), asset.GetProperty("browser_download_url").GetString()!,
+            value["sha256:".Length..], singleFile);
     }
 
     private static async Task DownloadAsync(HttpClient http, Release release, string path, Action<double?> progress)
@@ -196,8 +247,6 @@ internal static class Updater
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
-
-    private static Version Normalize(Version v) => new(v.Major, v.Minor, Math.Max(v.Build, 0));
 
     private static bool SamePath(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);

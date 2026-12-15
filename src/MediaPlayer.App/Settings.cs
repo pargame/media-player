@@ -1,0 +1,43 @@
+using System.IO;
+using System.Text.Json;
+
+namespace MediaPlayer.App;
+
+/// <summary>사용자가 바꾼 설정. 사용자별 폴더의 settings.json에 두고, 파일이 없거나 읽지 못하면 기본값을 쓴다.</summary>
+internal sealed class Settings
+{
+    private static readonly string FilePath = Path.Combine(AppInfo.DataFolder, "settings.json");
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static Settings Current { get; } = Load();
+
+    /// <summary>켤 때 새 버전을 확인해서 업데이트할지.</summary>
+    public bool AutoUpdate { get; set; } = true;
+
+    private static Settings Load()
+    {
+        try
+        {
+            return File.Exists(FilePath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new() : new();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new();
+        }
+    }
+
+    /// <summary>저장하지 못했으면 false. 그때도 이번 실행에서는 바꾼 값을 쓴다.</summary>
+    public bool Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppInfo.DataFolder);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}

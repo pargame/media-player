@@ -17,6 +17,8 @@ public partial class MainWindow : Window
     private enum MediaKind { None, Video, Image, Document, Table }
 
     private static readonly string AppTitle = FileAssociations.DisplayName;
+    // 창 제목 줄에 보이는 이름. 지금 쓰는 버전을 함께 보여 준다.
+    private static readonly string WindowTitle = $"{AppTitle} {AppInfo.Version}";
     private const string PlayGlyph = "";
     private const string PauseGlyph = "";
     private const string MuteGlyph = "";
@@ -325,7 +327,7 @@ public partial class MainWindow : Window
         UpdateNavigationButtons();
         var name = _currentPath is null || kind == MediaKind.None ? null : Path.GetFileName(_currentPath);
         TitleText.Text = name ?? "";
-        Title = name is null ? AppTitle : $"{name} - {AppTitle}";
+        Title = name is null ? WindowTitle : $"{name} - {WindowTitle}";
     }
 
     private void UpdateVolumeGlyph()
@@ -620,7 +622,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(Close))
+        if (!_closingForUpdate && (!ConfirmLeaveTable() || !ConfirmLeaveStamps(Close)))
         {
             e.Cancel = true;
             return;

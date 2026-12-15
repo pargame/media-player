@@ -207,7 +207,7 @@ public partial class MainWindow
         var name = Path.GetFileName(_currentPath);
         var marked = table.IsDirty ? $"{name} *" : name;
         TitleText.Text = marked;
-        Title = $"{marked} - {AppTitle}";
+        Title = $"{marked} - {WindowTitle}";
         SetDefaultStatus(DescribeFile(_currentPath, table.Description, table.Sheets.Count > 1 ? sheet.Name : null,
             $"{sheet.Rows.Count}행 × {sheet.ColumnCount}열", _selectionSummary, table.IsDirty ? "저장 안 함" : null, _tableNotice));
         UpdateFormulaBar();
