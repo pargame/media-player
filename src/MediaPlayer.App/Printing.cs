@@ -22,22 +22,22 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
     public PrintPaper Turned() => this with { Width = Height, Height = Width };
 
     /// <summary>
-    /// 인쇄 창을 띄우기 전, 미리보기에 쓸 종이. 기본 프린터의 용지와 방향을 따르고, 알아내지 못하면 A4 세로다.
+    /// 인쇄 창을 띄우기 전, 미리보기에 쓸 종이. 그 프린터(null이면 기본 프린터)의 용지와 방향을 따르고, 알아내지 못하면 A4 세로다.
     /// 프린터에 물어보느라 오래 걸릴 수 있으므로 백그라운드에서 부른다.
     /// </summary>
-    public static PrintPaper Default()
+    public static PrintPaper Of(string? printer)
     {
         try
         {
-            using var queue = LocalPrintServer.GetDefaultPrintQueue();
-            var ticket = queue.UserPrintTicket ?? queue.DefaultPrintTicket;
+            using var queue = printer is null ? LocalPrintServer.GetDefaultPrintQueue() : Printers.Find(printer);
+            var ticket = queue?.UserPrintTicket ?? queue?.DefaultPrintTicket;
             if (ticket?.PageMediaSize is { Width: { } width, Height: { } height })
             {
                 var landscape = ticket.PageOrientation is PageOrientation.Landscape or PageOrientation.ReverseLandscape;
                 return landscape ? new PrintPaper(height, width, 0) : new PrintPaper(width, height, 0);
             }
         }
-        catch (Exception ex) when (ex is PrintSystemException or InvalidOperationException or NullReferenceException)
+        catch (Exception ex) when (Printers.IsPrintFailure(ex))
         {
         }
         return new PrintPaper(793.7, 1122.5, 0);
@@ -68,6 +68,107 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
         }
         return new PrintPaper(width, height, Math.Clamp(margin, 0, Math.Min(width, height) / 4));
     }
+}
+
+/// <summary>
+/// Windows에 등록된 프린터 하나. 프린터 개체(PrintQueue)는 만든 스레드에서만 쓸 수 있어서, 화면에는 이름 같은 값만 넘긴다.
+/// IsVirtual은 종이에 찍지 않고 파일로 저장하거나 다른 프로그램으로 보내는 것(PDF로 인쇄, XPS, 팩스 등)이다.
+/// </summary>
+internal sealed record PrinterInfo(string FullName, string Name, bool IsVirtual, bool IsDefault)
+{
+    public bool SavesPdf => IsVirtual && Name.Contains("PDF", StringComparison.OrdinalIgnoreCase);
+
+    public string Label => SavesPdf ? $"PDF로 저장 · {Name}" : Name;
+}
+
+internal static class Printers
+{
+    private static readonly EnumeratedPrintQueueTypes[] Kinds =
+        [EnumeratedPrintQueueTypes.Local, EnumeratedPrintQueueTypes.Connections];
+
+    // 종이에 찍지 않는 프린터가 쓰는 포트와, 드라이버 이름에 들어가는 말.
+    private static readonly string[] VirtualPorts = ["PORTPROMPT:", "FILE:", "NUL:", "SHRFAX:", "XPSPORT:"];
+    private static readonly string[] VirtualDrivers = ["PDF", "XPS", "OneNote", "Fax"];
+
+    /// <summary>
+    /// 등록된 프린터 목록. 종이에 찍는 프린터가 앞에 오고, 그 안에서는 기본 프린터가 먼저다.
+    /// 프린터 드라이버에 물어보느라 오래 걸릴 수 있으므로 백그라운드에서 부른다.
+    /// </summary>
+    public static IReadOnlyList<PrinterInfo> Load()
+    {
+        var list = new List<PrinterInfo>();
+        try
+        {
+            string? preferred = null;
+            try
+            {
+                using var queue = LocalPrintServer.GetDefaultPrintQueue();
+                preferred = queue?.FullName;
+            }
+            catch (Exception ex) when (IsPrintFailure(ex))
+            {
+            }
+            using var server = new LocalPrintServer();
+            foreach (var queue in server.GetPrintQueues(Kinds))
+            {
+                using (queue)
+                {
+                    list.Add(new PrinterInfo(queue.FullName, queue.Name,
+                        IsVirtual(queue.QueuePort?.Name, queue.QueueDriver?.Name), queue.FullName == preferred));
+                }
+            }
+        }
+        catch (Exception ex) when (IsPrintFailure(ex))
+        {
+        }
+        return list.OrderBy(p => p.IsVirtual).ThenByDescending(p => p.IsDefault)
+            .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>처음에 골라 둘 프린터. 기본 프린터가 있으면 그것, 없으면 목록의 첫 번째다.</summary>
+    public static PrinterInfo? Preferred(IReadOnlyList<PrinterInfo> printers) =>
+        printers.FirstOrDefault(p => p.IsDefault) ?? printers.FirstOrDefault();
+
+    /// <summary>이름으로 프린터 개체를 찾는다. 돌려준 개체는 부른 스레드에서만 쓴다.</summary>
+    public static PrintQueue? Find(string fullName)
+    {
+        try
+        {
+            using var server = new LocalPrintServer();
+            PrintQueue? found = null;
+            foreach (var queue in server.GetPrintQueues(Kinds))
+            {
+                if (found is null && queue.FullName == fullName) found = queue;
+                else queue.Dispose();
+            }
+            return found;
+        }
+        catch (Exception ex) when (IsPrintFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    public static bool IsVirtual(string? port, string? driver) =>
+        (port is not null && VirtualPorts.Any(p => port.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+        || (driver is not null && VirtualDrivers.Any(d => driver.Contains(d, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Windows의 "프린터 및 스캐너" 설정을 연다. 프린터를 찾아 등록하는 일은 Windows가 한다.</summary>
+    public static bool OpenSettings()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:printers") { UseShellExecute = true })?.Dispose();
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public static bool IsPrintFailure(Exception ex) =>
+        ex is PrintSystemException or InvalidOperationException or NullReferenceException;
 }
 
 /// <summary>종이 하나에 맞춰 나눈 쪽들. Page는 부를 때마다 그 쪽을 새로 그려서 준다.</summary>

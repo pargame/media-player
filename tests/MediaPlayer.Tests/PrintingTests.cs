@@ -50,12 +50,35 @@ public static class PrintingTests
     public static void 미리보기는_기본_프린터의_종이를_백그라운드에서_알아낸다()
     {
         // 앱이 부르는 방식 그대로 UI 스레드가 아닌 곳에서 부른다. 프린터가 없는 PC에서는 A4로 돌아온다.
-        var paper = Task.Run(PrintPaper.Default).GetAwaiter().GetResult();
+        var paper = Task.Run(() => PrintPaper.Of(null)).GetAwaiter().GetResult();
         Console.WriteLine($"      기본 종이: {paper.Width:0} × {paper.Height:0}");
         Check.True(paper.Width > 200 && paper.Height > 200);
         var turned = paper.Turned();
         Check.Equal(paper.Height, turned.Width);
         Check.Equal(!paper.IsLandscape, turned.IsLandscape);
+    }
+
+    public static void PDF로_저장하는_프린터와_종이에_찍는_프린터를_가린다()
+    {
+        Check.True(Printers.IsVirtual("PORTPROMPT:", "Microsoft Print To PDF"));
+        Check.True(Printers.IsVirtual("XPSPort:", "Microsoft XPS Document Writer v4"));
+        Check.True(Printers.IsVirtual("SHRFAX:", "Microsoft Shared Fax Driver"));
+        Check.True(!Printers.IsVirtual("WSD-754632bf", "Microsoft IPP Class Driver"));
+        Check.True(!Printers.IsVirtual("USB001", "Canon G3070 series"));
+        Check.True(!Printers.IsVirtual(null, null));
+
+        var pdf = new PrinterInfo("Microsoft Print to PDF", "Microsoft Print to PDF", true, true);
+        var real = new PrinterInfo("Canon", "Canon", false, false);
+        Check.True(pdf.SavesPdf && !real.SavesPdf);
+        Check.Equal(pdf, Printers.Preferred([real, pdf]));
+        Check.Equal(real, Printers.Preferred([real]));
+        Check.True(Printers.Preferred([]) is null);
+
+        // 이 PC에 등록된 프린터를 앱이 부르는 방식대로 백그라운드에서 읽는다. 종이에 찍는 프린터가 앞에 온다.
+        var found = Task.Run(Printers.Load).GetAwaiter().GetResult();
+        foreach (var printer in found) Console.WriteLine($"      {(printer.IsVirtual ? "파일" : "종이")} {(printer.IsDefault ? "기본" : "    ")} {printer.Label}");
+        Check.True(found.SkipWhile(p => !p.IsVirtual).All(p => p.IsVirtual));
+        Check.True(found.Count(p => p.IsDefault) <= 1);
     }
 
     public static void 쪽을_차례로_만들어_XPS로_쓴다()

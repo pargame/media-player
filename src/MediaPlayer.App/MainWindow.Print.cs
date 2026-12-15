@@ -34,19 +34,22 @@ public partial class MainWindow
         try
         {
             var isTable = _kind == MediaKind.Table;
+            IReadOnlyList<PrinterInfo> printers;
             PrintPaper paper;
             using (Busy("인쇄 미리보기를 준비하는 중이에요"))
             {
                 job = await CreatePrintJobAsync(path);
                 if (job is null) return;
-                paper = await Task.Run(PrintPaper.Default);
+                printers = await Task.Run(Printers.Load);
+                var preferred = Printers.Preferred(printers)?.FullName;
+                paper = await Task.Run(() => PrintPaper.Of(preferred));
             }
 
-            var preview = new PrintPreviewWindow(job, paper) { Owner = this };
+            var preview = new PrintPreviewWindow(job, printers, paper) { Owner = this };
             preview.ShowDialog();
             if (preview.Accepted is not { } dialog) return;
 
-            // 미리보기는 기본 프린터의 종이로 그렸다. 인쇄 창에서 프린터나 용지를 바꿨을 수 있으므로 고른 종이로 다시 나눈다.
+            // 인쇄 창에서 프린터나 용지를 바꿨을 수 있으므로 거기서 고른 종이로 다시 나눈다.
             var pages = job.Layout(PrintPaper.From(dialog));
             var indexes = dialog.PageRangeSelection switch
             {
@@ -75,7 +78,9 @@ public partial class MainWindow
                 i => pages.Page(list[i]), progress, _printing.Token);
             _printing.Dispose();
             _printing = null;
-            ShowStatus($"프린터로 보냈어요: {job.Name} ({list.Count:N0}쪽)");
+            ShowStatus(preview.Printer is { IsVirtual: true }
+                ? $"인쇄를 마쳤어요: {job.Name} ({list.Count:N0}쪽)"
+                : $"프린터로 보냈어요: {job.Name} ({list.Count:N0}쪽)");
         }
         catch (OperationCanceledException)
         {
