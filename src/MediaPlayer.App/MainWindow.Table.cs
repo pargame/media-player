@@ -30,8 +30,7 @@ public partial class MainWindow
 
     private async Task OpenTableAsync(ITableFormat format, string path)
     {
-        var version = ++_openVersion;
-        _currentPath = path;
+        var version = BeginOpen(path);
         using var busy = Busy(OpeningText(path), covers: true);
         try
         {
@@ -40,6 +39,7 @@ public partial class MainWindow
 
             _video?.Stop();
             ClearImageContent();
+            ShowAsCurrent(path);
             var editor = new TableEditor(file);
             _table = editor;
             _tableFormat = format;
@@ -58,7 +58,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (version == _openVersion) ShowStatus($"표를 열지 못했어요: {ex.Message}");
+            if (version == _openVersion) FailOpen($"표를 열지 못했어요: {ex.Message}");
         }
     }
 

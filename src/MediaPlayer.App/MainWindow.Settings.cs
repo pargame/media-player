@@ -33,6 +33,18 @@ public partial class MainWindow
 
         menu.Items.Add(auto);
         menu.Items.Add(check);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = SettingsHeader("테마", false), IsEnabled = false });
+        foreach (var theme in Themes.All)
+        {
+            menu.Items.Add(Item(SettingsHeader(theme.Name, theme == Themes.Current), () =>
+            {
+                Themes.Apply(theme);
+                ApplyTitleBarColors();
+                settings.Theme = theme.Key;
+                if (!settings.Save()) ShowStatus("설정을 저장하지 못했어요. 이번에 켜 둔 동안에만 적용돼요");
+            }));
+        }
         menu.IsOpen = true;
     }
 

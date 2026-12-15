@@ -40,6 +40,9 @@ public partial class MainWindow : Window
     private IVideoBackend? _video;
     private MediaKind _kind = MediaKind.None;
     private string? _currentPath;
+    // 여는 중이라 아직 화면에 뜨지 않은 파일. 다 열리면 _currentPath가 되고, 못 열면 버린다.
+    // 이전·다음 화살표는 이 파일 기준으로 바로 맞추고, 저장 같은 일은 화면에 떠 있는 _currentPath에 한다.
+    private string? _pendingPath;
     private string _defaultStatus = "";
     private int _openVersion;
     private bool _seekDragging;
@@ -57,6 +60,7 @@ public partial class MainWindow : Window
 
     public MainWindow(PluginHost plugins, string? initialPath)
     {
+        Themes.EnsureApplied();
         InitializeComponent();
         _plugins = plugins;
 
@@ -132,6 +136,8 @@ public partial class MainWindow : Window
             ShowStatus("파일을 찾을 수 없어요");
             return;
         }
+        // 명령줄로 받은 경로는 상대 경로이거나 /로 적혀 있을 수 있다. 같은 폴더의 파일 목록과 견줄 수 있게 맞춰 둔다.
+        path = Path.GetFullPath(path);
         if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(() => OpenFile(path))) return;
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
@@ -149,6 +155,29 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>파일을 열기 시작한다. 이전·다음 화살표를 이 파일 기준으로 바로 맞추고, 이번 열기의 번호를 돌려준다.</summary>
+    private int BeginOpen(string path)
+    {
+        _pendingPath = path;
+        UpdateNavigationButtons();
+        return ++_openVersion;
+    }
+
+    /// <summary>다 열린 파일을 지금 보는 파일로 삼는다. 화면을 바꾸기 직전에 부른다.</summary>
+    private void ShowAsCurrent(string path)
+    {
+        _pendingPath = null;
+        _currentPath = path;
+    }
+
+    /// <summary>열지 못했다고 알리고, 화살표를 화면에 떠 있는 파일 기준으로 되돌린다.</summary>
+    private void FailOpen(string message)
+    {
+        _pendingPath = null;
+        UpdateNavigationButtons();
+        ShowStatus(message);
+    }
+
     private void OpenVideo(IVideoBackend backend, string path)
     {
         _openVersion++;
@@ -159,6 +188,7 @@ public partial class MainWindow : Window
         backend.IsMuted = _muted;
 
         ClearImageContent();
+        _pendingPath = null;
         _currentPath = path;
         SetKind(MediaKind.Video);
         backend.Open(path);
@@ -176,8 +206,7 @@ public partial class MainWindow : Window
 
     private async Task OpenImageAsync(IImageDecoder decoder, string path)
     {
-        var version = ++_openVersion;
-        _currentPath = path;
+        var version = BeginOpen(path);
         using var busy = Busy(OpeningText(path), covers: true);
         try
         {
@@ -190,6 +219,7 @@ public partial class MainWindow : Window
 
             _video?.Stop();
             ClearImageContent();
+            ShowAsCurrent(path);
             ImageView.Source = image;
             SetKind(MediaKind.Image);
             if (frames is not null && !StampMode) StartAnimation(frames);
@@ -199,7 +229,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (version == _openVersion) ShowStatus($"사진을 열지 못했어요: {ex.Message}");
+            if (version == _openVersion) FailOpen($"사진을 열지 못했어요: {ex.Message}");
         }
     }
 
@@ -235,8 +265,7 @@ public partial class MainWindow : Window
 
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
     {
-        var version = ++_openVersion;
-        _currentPath = path;
+        var version = BeginOpen(path);
         using var busy = Busy(OpeningText(path), covers: true);
         try
         {
@@ -249,6 +278,7 @@ public partial class MainWindow : Window
 
             _video?.Stop();
             ClearImageContent();
+            ShowAsCurrent(path);
             _document = document;
             _page = 0;
             SetKind(MediaKind.Document);
@@ -257,7 +287,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (version == _openVersion) ShowStatus($"문서를 열지 못했어요: {ex.Message}");
+            if (version == _openVersion) FailOpen($"문서를 열지 못했어요: {ex.Message}");
         }
     }
 
@@ -428,14 +458,14 @@ public partial class MainWindow : Window
     /// <summary>같은 폴더에서 지금 보고 있는 것과 같은 종류(동영상/사진/문서)의 파일을 탐색기 순서로 모으고, 지금 파일의 위치를 함께 돌려준다.</summary>
     private (List<string> Files, int Index) GetSiblings()
     {
-        if (_kind == MediaKind.None || _currentPath is null || Path.GetDirectoryName(_currentPath) is not { } folder)
-            return ([], -1);
-        var kind = KindOf(_currentPath);
+        var current = _pendingPath ?? (_kind == MediaKind.None ? null : _currentPath);
+        if (current is null || Path.GetDirectoryName(current) is not { } folder) return ([], -1);
+        var kind = KindOf(current);
         var files = Directory.EnumerateFiles(folder)
             .Where(f => KindOf(f) == kind)
             .Order(NaturalFileNameComparer.Instance)
             .ToList();
-        return (files, files.FindIndex(f => string.Equals(f, _currentPath, StringComparison.OrdinalIgnoreCase)));
+        return (files, files.FindIndex(f => string.Equals(f, current, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>파일을 열 때와 같은 순서(동영상 엔진 → 사진 디코더 → 문서 엔진)로 종류를 정한다.</summary>
@@ -534,11 +564,20 @@ public partial class MainWindow : Window
     // 제목 표시줄을 어두운 조작바와 같은 색으로 맞춘다(Windows 11 22000 이상, 그 아래에서는 무시된다).
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
+        ApplyTitleBarColors();
+    }
+
+    /// <summary>창 제목 줄을 지금 테마의 막대 색과 글자색에 맞춘다. 테마를 바꾼 뒤에도 부른다.</summary>
+    private void ApplyTitleBarColors()
+    {
         var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        static int Rgb(System.Windows.Media.Color c) => c.R | c.G << 8 | c.B << 16;
         var bar = ((System.Windows.Media.SolidColorBrush)FindResource("BarBrush")).Color;
-        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmUseImmersiveDarkMode, 1);
-        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmCaptionColor, bar.R | bar.G << 8 | bar.B << 16);
-        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmTextColor, 0xFFFFFF);
+        var text = ((System.Windows.Media.SolidColorBrush)FindResource("TextPrimaryBrush")).Color;
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmUseImmersiveDarkMode, Themes.Current.Dark ? 1 : 0);
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmCaptionColor, Rgb(bar));
+        NativeMethods.SetDwmInt(hwnd, NativeMethods.DwmTextColor, Rgb(text));
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)

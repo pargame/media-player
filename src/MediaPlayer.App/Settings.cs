@@ -14,6 +14,9 @@ internal sealed class Settings
     /// <summary>켤 때 새 버전을 확인해서 업데이트할지.</summary>
     public bool AutoUpdate { get; set; } = true;
 
+    /// <summary>화면 테마의 키(Themes.All). 모르는 값이면 기본 테마를 쓴다.</summary>
+    public string Theme { get; set; } = "dark";
+
     private static Settings Load()
     {
         try

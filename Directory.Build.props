@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.6.2</Version>
+    <Version>1.7.0</Version>
     <Authors>pargame</Authors>
     <Company>pargame</Company>
     <Product>로보아뷰어</Product>

@@ -22,6 +22,7 @@ public partial class App : Application
                 return;
         }
 
+        Themes.EnsureApplied();
         // 새 버전이 있으면 창을 열기 전에 업데이트한다. 업데이트 창을 닫아도 앱이 끝나지 않도록 그동안은 직접 끝낸다.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         if (await Updater.UpdateBeforeStartAsync(argument))

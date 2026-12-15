@@ -26,7 +26,9 @@
 
 파일을 창 위로 끌어 올리면 놓았을 때 열리는지 도장으로 들어가는지를 화면에 보여 주고, 큰 파일을 여는 동안에는 화면 가운데에 도는 표시와 "… 여는 중이에요"를 띄웁니다. 표의 수식을 다시 계산하거나 저장하는 일이 길어지면 같은 표시가 오른쪽 아래에 작게 나오고, 어느 경우든 상태 줄에도 같은 글자가 보입니다. 이 표시는 조작을 막지 않으며, 금방 끝나는 일에는 번쩍이지 않도록 조금 기다렸다가 띄웁니다(`MainWindow.Busy.cs`). 동영상은 별도 창(HwndHost)에 그리므로 동영상을 보는 중에는 가운데 표시가 가려지고 상태 줄 글자만 보입니다.
 
-이전·다음 파일은 지금 보고 있는 것과 같은 종류(동영상, 사진, 문서, 표)만 탐색기와 같은 이름 순서로 넘기고, 넘길 파일이 없는 쪽 버튼은 꺼 둡니다. 정지 버튼은 영상을 닫지 않고 처음으로 돌려서 멈춥니다. 문서는 창 크기와 화면 배율에 맞춰 쪽을 다시 그려서, 창을 키우거나 전체 화면으로 바꿔도 글자가 흐려지지 않습니다.
+화면 색은 설정(톱니바퀴) 메뉴의 테마에서 고릅니다. 다크(기본), 검정, 남색, 라이트, 크림이 있고, 고르면 바로 바뀌며 다음에 켤 때도 그대로입니다. 창 제목 줄도 테마 색을 따릅니다.
+
+이전·다음 파일은 지금 보고 있는 것과 같은 종류(동영상, 사진, 문서, 표)만 탐색기와 같은 이름 순서로 넘기고, 넘길 파일이 없는 쪽 버튼은 꺼 둡니다. 큰 파일은 여는 데 시간이 걸리므로 화살표는 화면에 뜬 파일이 아니라 여는 중인 파일 기준으로 바로 맞추고(`_pendingPath`), 저장 같은 일은 다 열릴 때까지 화면에 떠 있는 파일(`_currentPath`)에 합니다. 정지 버튼은 영상을 닫지 않고 처음으로 돌려서 멈춥니다. 문서는 창 크기와 화면 배율에 맞춰 쪽을 다시 그려서, 창을 키우거나 전체 화면으로 바꿔도 글자가 흐려지지 않습니다.
 
 한글 문서는 한글 프로그램 없이 파일을 직접 읽어서 글자 모양(글꼴, 크기, 굵게·기울임·밑줄·취소선, 색), 문단 모양(정렬, 여백, 들여쓰기, 줄 간격), 개요 번호·문단 번호·글머리표, 표(셀 합치기, 테두리, 배경색), 그림, 글상자의 글, 쪽 크기·여백, 다단, 쪽 배경, 머리말·꼬리말(홀짝 쪽 구분 포함), 쪽 번호, 각주·미주를 보여 줍니다. 줄 바꿈과 쪽 나누기는 WPF가 다시 하므로 쪽 경계가 원본과 다를 수 있고, 한컴 글꼴이 없으면 이름에 맞춰 바탕이나 맑은 고딕으로 대신 그립니다. 각주는 쪽 아래가 아니라 구역 끝에, 미주는 문서 끝에 모아서 보여 줍니다. 수식, 도형 모양, 글 앞·뒤에 띄운 개체의 위치는 아직 그리지 않고, 암호가 걸렸거나 배포용으로 저장한 문서는 열지 않습니다.
 
@@ -139,6 +141,10 @@ gh release create v<버전> dist/RoboaViewer.zip dist/RoboaViewer.exe --title "�
 
 등록은 앱이 직접 합니다. `RoboaViewer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`, `MediaPlayer.Table`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶여 있으므로, 실행 파일 이름이 바뀌어도 고른 설정이 남도록 ProgID는 처음 이름(`MediaPlayer.*`)을 계속 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
 
+### 테마
+
+색은 `Themes.cs`에서만 정합니다. 테마 하나는 바탕색·글자색·강조색 같은 바탕이 되는 색만 가지고, 마우스를 올렸을 때의 옅은 덧칠이나 고른 칸의 색처럼 거기서 나오는 색은 `Themes.Apply`가 만들어 앱 리소스에 이름(`…Brush`)으로 넣습니다. `Theme.xaml`과 `MainWindow.xaml`은 색을 모두 `DynamicResource`로 읽어서 켜 둔 채로 바꿔도 바로 바뀌므로, 화면에 색을 직접 적거나 `StaticResource`로 읽지 않습니다. 테마를 더하려면 `Themes.All`에 한 줄을 더하면 설정 메뉴에 나옵니다.
+
 ## libmpv
 
 처음 빌드할 때 `scripts/fetch-libmpv.ps1`이 [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake) 최신 릴리스에서 x64 범용 `libmpv-2.dll`을 받아 `plugins/MediaPlayer.Plugin.Mpv/native/`에 넣습니다. 받은 빌드 이름은 같은 폴더의 `VERSION.txt`에 남고, 이 폴더는 저장소에 올리지 않습니다. 엔진을 새 버전으로 바꾸려면 `native` 폴더를 지우고 다시 빌드하면 되고, 특정 릴리스로 고정하려면 스크립트를 `-Tag <릴리스 태그>`로 직접 실행합니다.
@@ -148,7 +154,7 @@ gh release create v<버전> dist/RoboaViewer.zip dist/RoboaViewer.exe --title "�
 ```text
 src/
   MediaPlayer.Core/     플러그인 인터페이스, 플러그인이 함께 쓰는 파일 읽기(SharedFile)·쓰기(AtomicFile)
-  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor, TableText), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 설정(Settings), 앱 이름·버전·사용자 폴더(AppInfo)
+  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor, TableText), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
 plugins/
   MediaPlayer.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
   MediaPlayer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
