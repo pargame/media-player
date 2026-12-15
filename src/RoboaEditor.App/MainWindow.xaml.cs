@@ -38,6 +38,9 @@ public partial class MainWindow : Window
     private WindowChrome? _chrome;
     // 최대화 단추 위에 마우스가 있는지, 그 위에서 눌렀는지. 이 단추는 Windows가 마우스를 받으므로 앱이 따로 기억한다.
     private bool _maxHover;
+    // 메뉴가 마지막으로 닫힌 때(Environment.TickCount64). 메뉴 단추를 눌러 닫은 바로 그 클릭으로 다시 열리지 않게 쓴다.
+    private long _menuClosedAt;
+    private const int MenuReopenGuardMs = 300;
     private bool _maxPressed;
 
     /// <summary>업데이트하려고 끝내는 중이면 true. 저장할지는 이미 물었으므로 닫을 때 다시 묻지 않는다.</summary>
@@ -192,7 +195,15 @@ public partial class MainWindow : Window
 
     private void UpdateTabBar() => TabBar.Visibility = _fullscreen ? Visibility.Collapsed : Visibility.Visible;
 
-    private void OnMenuClick(object sender, RoutedEventArgs e) => ShowMenu();
+    /// <summary>
+    /// 메뉴가 열린 채 메뉴 단추를 누르면, 단추를 누르는 순간 메뉴가 먼저 닫히고 이어서 단추가 눌린다.
+    /// 그때 다시 열지 않아야 한 번 더 누르면 닫히는 것처럼 보이므로, 방금 닫힌 메뉴는 다시 열지 않는다.
+    /// </summary>
+    private void OnMenuClick(object sender, RoutedEventArgs e)
+    {
+        if (Environment.TickCount64 - _menuClosedAt < MenuReopenGuardMs) return;
+        ShowMenu();
+    }
 
     /// <summary>
     /// 메뉴 단추 아래에 메뉴를 띄운다. items가 없으면 창 메뉴(새 탭, 열기, 지금 탭의 파일 항목, 설정, 버전)를,
@@ -221,6 +232,7 @@ public partial class MainWindow : Window
                 item.Header = ViewerPane.MenuHeader((string)item.Header, false);
         }
         if (menu.Items.Count == 0) return;
+        menu.Closed += (_, _) => _menuClosedAt = Environment.TickCount64;
         menu.IsOpen = true;
     }
 
