@@ -31,7 +31,7 @@ internal static class FileAssociations
 
     /// <summary>
     /// 받은 실행 파일을 켜기만 해도 등록되도록, 필요할 때만 묻지 않고 등록한다. 등록했으면 true다.
-    /// 다른 자리에 있는 앱(설치본)이 이미 맡고 있으면 건드리지 않는다.
+    /// 다른 자리에 있는 같은 앱(다른 폴더에 받아 둔 실행 파일)이 이미 맡고 있으면 건드리지 않는다.
     /// </summary>
     public static bool EnsureRegistered(PluginHost plugins)
     {

@@ -6,7 +6,7 @@ namespace RoboaEditor.App;
 /// <summary>이 앱의 이름·버전과, 사용자별로 남기는 파일을 두는 폴더.</summary>
 internal static class AppInfo
 {
-    // 실행 파일 이름이 아니라 어셈블리 이름을 써서, 설치본과 이름을 바꾼 휴대용 실행 파일이 같은 폴더를 쓴다.
+    // 실행 파일 이름이 아니라 어셈블리 이름을 써서, 받은 실행 파일의 이름을 바꿔도 같은 폴더를 쓴다.
     public static string Name { get; } = Assembly.GetEntryAssembly()?.GetName().Name ?? "RoboaEditor";
 
     public static Version Version { get; } = Normalize(Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0));

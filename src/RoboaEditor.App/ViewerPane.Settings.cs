@@ -95,7 +95,7 @@ public partial class ViewerPane
                 {
                     Updater.Check.UpToDate => $"최신 버전을 쓰고 있어요 ({AppInfo.Version})",
                     Updater.Check.OtherWindowOpen => "로보아 에디터 창이 또 열려 있어요. 다른 창을 닫고 다시 해 주세요",
-                    Updater.Check.Unsupported => "설치하지 않고 폴더에서 바로 쓰는 앱은 업데이트하지 않아요",
+                    Updater.Check.Unsupported => "개발용으로 빌드한 앱은 업데이트하지 않아요",
                     _ => "새 버전을 확인하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요",
                 });
                 return;

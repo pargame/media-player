@@ -65,6 +65,7 @@ public partial class App : Application
         MainWindow.Show();
         RegisterQuietly(_plugins);
         WebEditorView.Prewarm();
+        _ = Task.Run(Updater.RemoveOldExtractions);
     }
 
     /// <summary>

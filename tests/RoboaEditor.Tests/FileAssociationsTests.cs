@@ -13,7 +13,7 @@ public static class FileAssociationsTests
         Check.True(FileAssociations.NeedsRegistration(null, false, Self, null, "1.11.0"));
         // 등록된 실행 파일이 사라졌으면(받은 파일을 옮기거나 지웠다) 지금 파일로 다시 등록한다.
         Check.True(FileAssociations.NeedsRegistration(@"C:\old\Viewer.exe", false, Self, "1.11.0", "1.11.0"));
-        // 다른 자리의 앱(설치본)이 맡고 있으면 건드리지 않는다.
+        // 다른 자리의 같은 앱이 맡고 있으면 건드리지 않는다.
         Check.True(!FileAssociations.NeedsRegistration(Installed, true, Self, "1.0.0", "1.11.0"));
         // 이 파일이 맡고 있으면 버전이 바뀌었을 때만 다시 등록한다. 대소문자만 다른 경로는 같은 파일이다.
         Check.True(!FileAssociations.NeedsRegistration(Self.ToUpperInvariant(), true, Self, "1.11.0", "1.11.0"));

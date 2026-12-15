@@ -60,7 +60,7 @@ internal static class StampLibrary
     private static string FindFolder()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        // 실행 파일 이름이 아니라 어셈블리 이름을 써서, 설치본과 실행 파일 하나짜리 휴대용이 같은 목록을 쓴다.
+        // 실행 파일 이름이 아니라 어셈블리 이름을 써서, 받은 실행 파일의 이름을 바꿔도 같은 목록을 쓴다.
         var name = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? LegacyAppName;
         var folder = System.IO.Path.Combine(appData, name, "Stamps");
         var legacy = System.IO.Path.Combine(appData, LegacyAppName, "Stamps");
