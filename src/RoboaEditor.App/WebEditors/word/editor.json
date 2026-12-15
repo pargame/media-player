@@ -1,0 +1,5 @@
+{
+  "name": "Word 편집기",
+  "entry": "roboa-host.html",
+  "formats": { ".docx": "docx" }
+}

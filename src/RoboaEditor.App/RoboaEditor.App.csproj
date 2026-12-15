@@ -57,22 +57,29 @@
     </ItemGroup>
   </Target>
 
-  <!-- 웹 편집기: 저장소에 있는 연결 파일(WebEditors\<이름>\)과, 빌드할 때 받아 오는 편집기 본체(vendor\<이름>-editor\)를
-       앱의 editors\<이름>\ 한 폴더에 모은다. 편집기 본체가 없으면 처음 빌드할 때 받는다. -->
+  <!-- 웹 편집기: 저장소에 있는 연결 파일(WebEditors\<이름>\)과, 빌드할 때 받아 오는 편집기 본체(vendor\editors\<이름>\)를
+       앱의 editors\<이름>\ 한 폴더에 모은다. 본체가 없으면 처음 빌드할 때 scripts\fetch-<이름>-editor.ps1로 받거나 묶는다. -->
   <PropertyGroup>
-    <HangulEditorVendor>$(MSBuildProjectDirectory)\..\..\vendor\hangul-editor</HangulEditorVendor>
+    <WebEditorVendor>$(MSBuildProjectDirectory)\..\..\vendor\editors</WebEditorVendor>
   </PropertyGroup>
 
-  <Target Name="FetchHangulEditor" BeforeTargets="BeforeBuild" Condition="!Exists('$(HangulEditorVendor)\viewer.html')">
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-hangul-editor.ps1&quot; -Destination &quot;$(HangulEditorVendor)&quot;" />
+  <ItemGroup>
+    <!-- Probe: 받아 왔는지 알아볼 파일 -->
+    <WebEditorDownload Include="hangul" Probe="viewer.html" />
+    <WebEditorDownload Include="word" Probe="editor.js" />
+  </ItemGroup>
+
+  <Target Name="FetchWebEditors" BeforeTargets="BeforeBuild">
+    <Exec Condition="!Exists('$(WebEditorVendor)\%(WebEditorDownload.Identity)\%(WebEditorDownload.Probe)')"
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-%(WebEditorDownload.Identity)-editor.ps1&quot; -Destination &quot;$(WebEditorVendor)\%(WebEditorDownload.Identity)&quot;" />
   </Target>
 
   <Target Name="CollectWebEditorFiles">
     <ItemGroup>
       <_WebEditorOwn Include="WebEditors\**\*" />
-      <_WebEditorVendor Include="$(HangulEditorVendor)\**\*" />
+      <_WebEditorVendor Include="$(WebEditorVendor)\**\*" />
       <_WebEditorFile Include="@(_WebEditorOwn)" RelativePath="editors\%(_WebEditorOwn.RecursiveDir)%(_WebEditorOwn.Filename)%(_WebEditorOwn.Extension)" />
-      <_WebEditorFile Include="@(_WebEditorVendor)" RelativePath="editors\hangul\%(_WebEditorVendor.RecursiveDir)%(_WebEditorVendor.Filename)%(_WebEditorVendor.Extension)" />
+      <_WebEditorFile Include="@(_WebEditorVendor)" RelativePath="editors\%(_WebEditorVendor.RecursiveDir)%(_WebEditorVendor.Filename)%(_WebEditorVendor.Extension)" />
     </ItemGroup>
   </Target>
 

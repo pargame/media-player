@@ -11,9 +11,11 @@ namespace RoboaEditor.App;
 
 /// <summary>
 /// 웹으로 만든 문서 편집기 하나. 앱 폴더의 editors\&lt;이름&gt;\editor.json이 편집기 이름, 첫 화면 파일, 여는 확장자와
-/// 그 확장자를 저장할 때 쓸 형식을 적는다. 앱은 확장자를 직접 알지 않고 이 목록에서 찾는다.
+/// 그 확장자를 저장할 때 쓸 형식, 편집기가 인터넷에서 받아도 되는 곳(allowedHosts, 글꼴 등)을 적는다.
+/// 앱은 확장자를 직접 알지 않고 이 목록에서 찾는다.
 /// </summary>
-internal sealed record WebEditor(string Name, string Folder, string Entry, IReadOnlyDictionary<string, string> Formats)
+internal sealed record WebEditor(string Name, string Folder, string Entry, IReadOnlyDictionary<string, string> Formats,
+    IReadOnlySet<string> AllowedHosts)
 {
     /// <summary>편집기 폴더를 내어 주는 가상 주소. 편집기 파일이 / 아래 경로를 쓰므로 폴더마다 주소를 따로 둔다.</summary>
     public string HostName => $"{Path.GetFileName(Folder).ToLowerInvariant()}.editor.roboa";
@@ -47,7 +49,10 @@ internal sealed record WebEditor(string Name, string Folder, string Entry, IRead
                 if (!File.Exists(Path.Combine(folder, entry))) continue;
                 var formats = json.RootElement.GetProperty("formats").EnumerateObject()
                     .ToDictionary(p => p.Name.ToLowerInvariant(), p => p.Value.GetString()!);
-                editors.Add(new WebEditor(json.RootElement.GetProperty("name").GetString()!, folder, entry, formats));
+                var hosts = json.RootElement.TryGetProperty("allowedHosts", out var allowed)
+                    ? allowed.EnumerateArray().Select(h => h.GetString()!).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                editors.Add(new WebEditor(json.RootElement.GetProperty("name").GetString()!, folder, entry, formats, hosts));
             }
             catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
             {
@@ -138,6 +143,22 @@ internal sealed class WebEditorView : IDisposable
             OpenOutside(e.Uri);
         };
         core.DownloadStarting += (_, e) => e.Cancel = true;
+        // 이 PC에 깔린 글꼴(맑은 고딕 등)은 편집기 페이지에만 읽게 한다. 문서를 원래 글꼴로 그리는 데 쓴다. 다른 권한은 주지 않는다.
+        core.PermissionRequested += (_, e) =>
+        {
+            var own = Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && uri.Host.Equals(Editor.HostName, StringComparison.OrdinalIgnoreCase);
+            e.State = own && e.PermissionKind == CoreWebView2PermissionKind.LocalFonts
+                ? CoreWebView2PermissionState.Allow
+                : CoreWebView2PermissionState.Deny;
+        };
+        // 편집기는 앱에 들어 있는 파일로 돈다. 사용 통계처럼 밖으로 나가는 요청은 막고, editor.json이 허락한 곳(글꼴 등)만 받는다.
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) =>
+        {
+            if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+            if (uri.Host.Equals(Editor.HostName, StringComparison.OrdinalIgnoreCase) || Editor.AllowedHosts.Contains(uri.Host)) return;
+            e.Response = core.Environment.CreateWebResourceResponse(null, 403, "Blocked", "");
+        };
         core.Navigate($"https://{Editor.HostName}/{Editor.Entry}");
         var finished = await Task.WhenAny(_ready.Task, Task.Delay(StartTimeout));
         if (finished != _ready.Task) throw new TimeoutException("편집기가 준비되지 않았어요");

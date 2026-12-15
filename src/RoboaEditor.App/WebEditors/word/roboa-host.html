@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>로보아 에디터 · Word 편집기</title>
+<link rel="stylesheet" href="editor.css">
+<style>
+  html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  /* 어두운 테마에서도 쪽은 Word처럼 흰 종이에 원래 색으로 보인다. 편집기는 어두운 테마에서 쪽 내용을 반전해 그린다. */
+  .docx-editor.dark .docx-page, .docx-editor.dark .docx-page * { filter: none !important; }
+  .docx-editor.dark .docx-page { background-color: #fff !important; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<!-- editor.js: web/word-editor/src/main.jsx를 묶은 것. 앱과 주고받는 방법은 그 파일에 있다. -->
+<script type="module" src="editor.js"></script>
+</body>
+</html>

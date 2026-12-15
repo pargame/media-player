@@ -1,5 +1,6 @@
 {
   "name": "한글 편집기",
   "entry": "roboa-host.html",
-  "formats": { ".hwp": "hwp", ".hwpx": "hwpx" }
+  "formats": { ".hwp": "hwp", ".hwpx": "hwpx" },
+  "allowedHosts": ["cdn.jsdelivr.net"]
 }
