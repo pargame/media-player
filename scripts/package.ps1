@@ -14,8 +14,9 @@ $project = Join-Path $root 'src\MediaPlayer.App\MediaPlayer.App.csproj'
 if (-not $Version) {
     $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw -Encoding UTF8)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 }
+$appName = ([xml](Get-Content $project -Raw -Encoding UTF8)).Project.PropertyGroup.AssemblyName | Where-Object { $_ } | Select-Object -First 1
 $dist = Join-Path $root 'dist'
-$name = "RoboaViewer-$Version-win-x64"
+$name = "$appName-$Version-win-x64"
 $staging = Join-Path $dist $name
 $zip = Join-Path $dist "$name.zip"
 
@@ -28,6 +29,9 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 Get-ChildItem $app -Recurse -Filter *.pdb | Remove-Item -Force
 
 Copy-Item (Join-Path $PSScriptRoot 'install.ps1') (Join-Path $app 'install.ps1')
+# The 1.3.1 updater only takes a zip whose app folder holds install.ps1 and MediaPlayer.exe (the old app name).
+# An empty file of that name lets installed 1.3.x copies update; install.ps1 neither copies nor runs it.
+if ($appName -ne 'MediaPlayer') { New-Item (Join-Path $app 'MediaPlayer.exe') -ItemType File | Out-Null }
 Copy-Item (Join-Path $PSScriptRoot 'release-readme.txt') (Join-Path $staging 'README.txt')
 Set-Content (Join-Path $staging 'install.cmd') -Encoding Ascii -Value @(
     '@echo off',
@@ -47,7 +51,7 @@ Remove-Item $exe -Force -ErrorAction SilentlyContinue
 dotnet publish $project -c Release -r win-x64 --self-contained -p:Version=$Version -p:DebugType=none -o $single --nologo -v q `
     -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish (single file) failed' }
-Move-Item (Join-Path $single 'MediaPlayer.exe') $exe
+Move-Item (Join-Path $single "$appName.exe") $exe
 Remove-Item $single -Recurse -Force
 Write-Host "Packaged $exe ($([math]::Round((Get-Item $exe).Length / 1MB)) MB)"
 exit 0

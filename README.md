@@ -1,12 +1,12 @@
 # 로보아뷰어
 
-동영상, 사진, PDF, 한글·Word·마크다운·텍스트 문서를 한 창에서 보고 다른 형식으로 바꿔 저장하며, 문서와 사진에는 도장·서명·로고 그림을 얹어 저장하고, CSV 표는 바로 고쳐 저장할 수 있는 Windows용 뷰어입니다. 처음 쓰는 사람도 헤매지 않도록 재생, 정지, 되감기, 배속, 전체 화면 같은 기본 기능만 눈에 띄게 두었고, 동영상 엔진·사진 디코더·문서 엔진·표 형식은 플러그인으로 분리해서 폴더를 넣고 빼는 것만으로 붙이고 뗄 수 있습니다.
+동영상, 사진, PDF, 한글·Word·마크다운·텍스트 문서를 한 창에서 보고 다른 형식으로 바꿔 저장하며, 문서와 사진에는 도장·서명·로고 그림을 얹어 저장하고, CSV·엑셀 표는 바로 고쳐 저장할 수 있는 Windows용 뷰어입니다. 처음 쓰는 사람도 헤매지 않도록 재생, 정지, 되감기, 배속, 전체 화면 같은 기본 기능만 눈에 띄게 두었고, 동영상 엔진·사진 디코더·문서 엔진·표 형식은 플러그인으로 분리해서 폴더를 넣고 빼는 것만으로 붙이고 뗄 수 있습니다.
 
 - C# / WPF (.NET 10), x64
 - 동영상·음악: [libmpv](https://mpv.io/) 플러그인 (FFmpeg 기반, 하드웨어 디코딩). GIF·MP4 변환도 이 플러그인이 합니다.
 - 사진: Windows 이미지 코덱(WIC) 플러그인 (JPEG, PNG, GIF, BMP, TIFF, WebP, HEIC, AVIF 등). 움직이는 GIF도 재생합니다.
 - 문서: Windows 내장 PDF 엔진(`Windows.Data.Pdf`) 플러그인, 한글(HWP 5.0·HWPX)·Word(.docx, Word가 있는 PC에서는 .doc도)·마크다운·텍스트 문서를 직접 읽는 문서 플러그인
-- 표: CSV·TSV를 읽고 쓰는 플러그인. 앱이 엑셀처럼 고치는 화면을 줍니다.
+- 표: CSV·TSV를 읽고 쓰는 플러그인과, 엑셀(.xlsx, 엑셀이 있는 PC에서는 .xls도)을 서식·수식을 지키며 읽고 쓰는 [ClosedXML](https://github.com/ClosedXML/ClosedXML) 플러그인. 앱이 엑셀처럼 고치는 화면을 줍니다.
 
 ## 사용법
 
@@ -45,9 +45,9 @@ Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번
 
 도장은 원본 파일을 건드리지 않습니다. 패널의 저장 버튼이나 저장 메뉴의 "도장 찍은 …" 항목을 누르면 문서는 쪽마다 그림으로 그려 도장을 합친 PDF로, 사진은 PNG·JPG·PDF 중 고른 형식으로 따로 저장합니다. 문서를 PDF로 바꿀 때와 같은 배율로 그리므로 이 PDF의 글자도 고르거나 찾을 수 없습니다. 도장을 넣고 저장하지 않은 채 다른 파일로 넘어가거나 창을 닫으면 저장할지 묻고, 저장을 고르면 저장이 끝난 뒤 넘어가거나 닫습니다. 넣어 둔 그림은 `%LOCALAPPDATA%\<실행 파일 이름>\Stamps`에 복사해 두므로 원본 그림을 옮기거나 지워도 남고, 패널에서 그림을 오른쪽 클릭해 목록에서 뺄 수 있습니다.
 
-### CSV 표 고치기
+### 표 고치기
 
-CSV·TSV를 열면 엑셀처럼 칸이 나뉜 표가 나오고, 행에는 1부터 번호가, 열에는 A, B, C… 이름이 붙습니다. 첫 줄도 머리글로 따로 떼지 않고 1행으로 보여 줘서 그대로 고칠 수 있습니다.
+CSV·TSV·엑셀 파일을 열면 엑셀처럼 칸이 나뉜 표가 나오고, 행에는 1부터 번호가, 열에는 A, B, C… 이름이 붙습니다. 첫 줄도 머리글로 따로 떼지 않고 1행으로 보여 줘서 그대로 고칠 수 있습니다.
 
 | 키·조작 | 하는 일 |
 |---|---|
@@ -58,12 +58,17 @@ CSV·TSV를 열면 엑셀처럼 칸이 나뉜 표가 나오고, 행에는 1부�
 | Ctrl++ / Ctrl+- | 아래에 행 추가 / 고른 행 삭제 |
 | 오른쪽 클릭 | 위·아래 행 추가, 왼쪽·오른쪽 열 추가, 행·열 삭제, 붙여넣기, 내용 지우기, 실행 취소·다시 실행 |
 | Ctrl+S / Ctrl+Shift+S | 원본에 저장 / 다른 이름으로 저장 |
-| Ctrl+PageUp / Ctrl+PageDown | 같은 폴더의 이전 / 다음 표 |
+| Ctrl+PageUp / Ctrl+PageDown | 이전 / 다음 시트 (시트가 하나면 같은 폴더의 이전 / 다음 표) |
+| Ctrl+Shift+PageUp / Ctrl+Shift+PageDown | 같은 폴더의 이전 / 다음 표 |
 | F11 | 전체 화면 (편집 중이 아닐 때 Esc로 나가기) |
 
 표에서는 글자·방향키·Enter를 칸 편집에 써야 하므로 동영상·사진용 단축키는 쓰지 않습니다.
 
-저장할 때는 읽을 때 본 인코딩(BOM이 있으면 그대로, 없으면 UTF-8로 읽어 보고 깨지면 한글 Windows의 CP949), 구분자(`.tsv`는 탭, 나머지는 첫 줄에서 쉼표·탭·세미콜론·세로선 중 가장 많은 것), 줄바꿈 방식, 끝 줄바꿈 유무를 그대로 지킵니다. 따옴표는 구분자·따옴표·줄바꿈이 든 칸에만 붙이므로, 원래 필요 없이 따옴표로 감싸 있던 칸은 저장하면 따옴표가 빠집니다. 행마다 칸 수가 달랐던 파일은 가장 긴 행에 맞춰 빈칸을 채워 저장합니다. 저장은 옆에 임시 파일을 먼저 쓰고 바꿔 끼우므로 도중에 실패해도 원본이 깨지지 않습니다. 고친 뒤 저장하지 않고 다른 파일로 넘어가거나 창을 닫으면 저장할지 묻고, 제목 옆의 `*`와 상태 줄의 "저장 안 함"으로 저장하지 않은 변경이 있다는 것을 보여 줍니다.
+CSV는 저장할 때 읽을 때 본 인코딩(BOM이 있으면 그대로, 없으면 UTF-8로 읽어 보고 깨지면 한글 Windows의 CP949), 구분자(`.tsv`는 탭, 나머지는 첫 줄에서 쉼표·탭·세미콜론·세로선 중 가장 많은 것), 줄바꿈 방식, 끝 줄바꿈 유무를 그대로 지킵니다. 따옴표는 구분자·따옴표·줄바꿈이 든 칸에만 붙이므로, 원래 필요 없이 따옴표로 감싸 있던 칸은 저장하면 따옴표가 빠집니다. 행마다 칸 수가 달랐던 파일은 가장 긴 행에 맞춰 빈칸을 채워 저장합니다. 저장은 옆에 임시 파일을 먼저 쓰고 바꿔 끼우므로 도중에 실패해도 원본이 깨지지 않습니다. 고친 뒤 저장하지 않고 다른 파일로 넘어가거나 창을 닫으면 저장할지 묻고, 제목 옆의 `*`와 상태 줄의 "저장 안 함"으로 저장하지 않은 변경이 있다는 것을 보여 줍니다.
+
+엑셀 파일은 시트가 여러 개면 표 아래에 시트 탭이 나오고, 칸에는 엑셀과 같은 표시 형식(천 단위 쉼표, 백분율, 날짜 등)을 적용한 값과 수식 결과가 보입니다. 칸을 고칠 때는 엑셀 수식 입력줄처럼 칸에 든 그대로의 값이 나오고, `=`로 시작하면 수식이 됩니다. 입력한 글자는 엑셀에 직접 칠 때처럼 숫자, 백분율(`50%`), 날짜, `TRUE`/`FALSE`로 바꿔 넣고, 텍스트 서식(`@`) 칸이거나 `'`로 시작하면 글자로 넣습니다. 칸을 고치면 잠시 뒤 수식을 다시 계산해서, 그 칸을 참조하는 다른 칸과 다른 시트의 값도 바뀝니다. 계산은 ClosedXML이 하므로 SUM·IF·VLOOKUP·SUMIF·INDEX/MATCH 같은 함수는 결과가 나오지만, XLOOKUP·UNIQUE처럼 ClosedXML이 모르는 새 함수는 화면에 `#NAME?`으로 보입니다. 이때도 수식은 그대로 저장되므로 엑셀에서 열면 계산됩니다. 화면은 글꼴·색·열 너비 같은 서식을 그리지 않지만 저장할 때는 원본 서식을 그대로 남깁니다.
+
+엑셀 파일을 저장할 때는 원본 통합 문서를 다시 열어, 연 뒤로 한 변경(칸 쓰기, 행·열 넣기와 빼기)을 한 순서대로 다시 적용해 씁니다. 그래서 고치지 않은 칸의 서식·수식, 열 너비, 다른 시트는 원본 그대로 남고, 행·열을 넣거나 빼면 엑셀에서처럼 아래쪽 서식과 수식 참조가 함께 옮겨집니다. 다만 ClosedXML이 다루지 못하는 차트·피벗 테이블·슬라이서·양식 컨트롤은 저장하면 빠지므로, 이런 것이 든 파일을 원본에 처음 저장할 때는 그대로 저장할지 묻고 [아니요]를 누르면 다른 이름으로 저장합니다. 예전 형식 .xls는 직접 읽지 않고, 이 PC에 Microsoft Excel이 있을 때만 Excel을 화면에 띄우지 않고 불러 .xlsx로 바꾼 뒤 읽습니다. 그래서 고친 .xls는 원본에 덮어쓰지 않고 .xlsx로 다른 이름 저장을 묻습니다.
 
 ### 다른 형식으로 저장
 
@@ -76,7 +81,7 @@ CSV·TSV를 열면 엑셀처럼 칸이 나뉜 표가 나오고, 행에는 1부�
 | 사진 | JPG, PNG, 이 사진 한 장 또는 같은 폴더의 사진 전부를 PDF 하나로 |
 | PDF | 지금 쪽을 PNG·JPG로, 모든 쪽을 고른 폴더에 PNG로 |
 | 한글·Word·마크다운·텍스트 문서 | PDF와 같은 항목에 더해, 모든 쪽을 PDF 하나로 |
-| 표 | 원본에 저장, 다른 이름으로 저장 |
+| 표 | 원본에 저장, 다른 이름으로 저장 (.xls는 .xlsx로) |
 
 GIF는 장면 전체에서 고른 256색 팔레트로 만들고, 초당 장면 수와 최대 가로 크기는 `MpvEncoder`의 상수가 정합니다. 사진을 PDF로 묶을 때는 사진 한 장이 한 쪽이 되고, 쪽 크기는 사진을 96dpi로 본 크기입니다. 문서 쪽을 사진으로 저장하거나 PDF가 아닌 문서를 PDF로 바꿀 때는 `MainWindow`의 `PageExportScale` 배율로 쪽을 그림으로 그려 넣으므로, 이렇게 만든 PDF 안의 글자는 고르거나 찾을 수 없습니다. 변환은 한 번에 하나씩 돌고, 진행률과 결과는 아래 상태 줄에 나옵니다.
 
@@ -107,7 +112,9 @@ dotnet run --project src/MediaPlayer.App
 powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 ```
 
-어느 쪽이든 `scripts/install.ps1`이 앱을 `%LOCALAPPDATA%\Programs\MediaPlayer`에 복사하고, 시작 메뉴 바로 가기와 설정 > 앱의 제거 항목을 만든 뒤 처음 설치할 때만 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 소스에서 실행하면 Release로 게시해서 넣고, 릴리스 zip에서는 `-Source`로 받은 앱 폴더를 그대로 넣으면서 인터넷에서 받은 파일 표시(Zone.Identifier)를 지웁니다. 다시 실행하면 덮어쓰고(설치된 앱이 켜져 있으면 닫습니다), `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
+어느 쪽이든 `scripts/install.ps1`이 앱을 `%LOCALAPPDATA%\Programs\RoboaViewer`에 복사하고, 시작 메뉴 바로 가기와 설정 > 앱의 제거 항목을 만든 뒤 처음 설치할 때만 설정의 기본 앱 화면을 엽니다. 관리자 권한은 필요 없습니다. 소스에서 실행하면 Release로 게시해서 넣고, 릴리스 zip에서는 `-Source`로 받은 앱 폴더를 그대로 넣으면서 인터넷에서 받은 파일 표시(Zone.Identifier)를 지웁니다. 다시 실행하면 덮어쓰고(설치된 앱이 켜져 있으면 닫습니다), `-Uninstall`을 붙이면 등록과 파일을 모두 지웁니다. 설치 위치는 `-Destination`으로 바꿀 수 있습니다.
+
+1.3.1까지는 실행 파일이 `MediaPlayer.exe`였고 `Programs\MediaPlayer`에 설치했습니다. `install.ps1`은 설정 > 앱의 `MediaPlayer` 항목이 남아 있으면 그 설치를 새 이름으로 옮깁니다. 예전 실행 파일의 `--unregister`로 등록을 지운 뒤 새 앱을 등록하고, 예전 제거 항목과 폴더를 지웁니다. 예전 업데이트 도우미는 예전 폴더를 `-Destination`으로 넘기므로 이때는 새 이름의 기본 폴더에 설치하고, 도우미가 다시 열려는 예전 실행 파일은 없어졌으므로 `install.ps1`이 새 앱을 직접 엽니다(도우미의 `$OpenPath`를 PowerShell 동적 범위로 읽어 열던 파일도 넘깁니다). 앱은 켤 때 `%LOCALAPPDATA%\MediaPlayer\Stamps`가 남아 있고 새 도장 폴더가 없으면 새 폴더로 옮깁니다.
 
 ### 릴리스 만들기
 
@@ -118,7 +125,7 @@ gh release create v<버전> dist/RoboaViewer-<버전>-win-x64.zip dist/RoboaView
 
 버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, 나중에 설정 > 앱에서 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다. 이어서 같은 앱을 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`로 한 번 더 게시해 휴대용 실행 파일을 만듭니다. 앱 프로젝트는 게시할 때 플러그인 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 플러그인이 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래의 `plugins`로 찾힙니다.
 
-등록은 앱이 직접 합니다. `MediaPlayer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`, `MediaPlayer.Table`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
+등록은 앱이 직접 합니다. `RoboaViewer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`, `MediaPlayer.Table`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶여 있으므로, 실행 파일 이름이 바뀌어도 고른 설정이 남도록 ProgID는 처음 이름(`MediaPlayer.*`)을 계속 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
 
 ## libmpv
 
@@ -135,6 +142,7 @@ plugins/
   MediaPlayer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
   MediaPlayer.Plugin.Pdf/       Windows 내장 PDF 엔진
   MediaPlayer.Plugin.Csv/       CSV·TSV 읽기·쓰기(인코딩·구분자 자동 판별, 원래 형식대로 저장)
+  MediaPlayer.Plugin.Excel/     엑셀 읽기·쓰기·수식 계산(ClosedXML, 원본 통합 문서에 변경을 다시 적용해 저장)
   MediaPlayer.Plugin.Documents/ 문서 읽기: 한글(HwpReader, HwpxReader), Word(DocxReader), 마크다운·텍스트(MarkdownReader)를
                                 공통 모델(Model)로 모아 FlowDocument로 배치(FlowBuilder, LaidOutDocument)
 scripts/
@@ -170,9 +178,11 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
 
 ### 표 편집의 구조
 
-표 파일을 읽고 쓰는 것은 `ITableFormat` 플러그인이 하고, 화면과 편집은 앱이 합니다. `TableEditor`가 행 목록을 들고 있고, 칸 쓰기·행 추가/삭제·열 추가/삭제는 모두 이 클래스를 거쳐 실행 취소 기록을 남깁니다. 붙여넣기·지우기처럼 여러 칸을 바꾸는 일은 `Batch`로 묶어 한 번에 되돌립니다. 저장 여부는 저장할 때의 실행 취소 기록 맨 위를 기억해 두고 비교해서 정하므로, 고친 뒤 실행 취소로 되돌리면 다시 "저장할 것 없음"이 됩니다.
+표 파일을 읽고 쓰는 것은 `ITableFormat` 플러그인이 하고, 화면과 편집은 앱이 합니다. `TableEditor`가 시트(`TableSheetEditor`)마다 행 목록을 들고 있고, 칸 쓰기·행 추가/삭제·열 추가/삭제는 모두 시트를 거쳐 하나뿐인 실행 취소 기록에 남습니다. 기록 하나에는 화면을 바꾸고 되돌리는 동작과 함께 형식에 넘길 변경(`TableEdit`: `SetCellEdit`, `InsertRowsEdit`, `DeleteRowsEdit`, `InsertColumnsEdit`, `DeleteColumnsEdit`)이 들어 있고, 실행 취소·다시 실행은 그 기록의 시트를 화면에 띄웁니다. 붙여넣기·지우기처럼 여러 칸을 바꾸는 일은 `Batch`로 묶어 한 번에 되돌립니다. 저장 여부는 저장할 때의 실행 취소 기록 맨 위를 기억해 두고 비교해서 정하므로, 고친 뒤 실행 취소로 되돌리면 다시 "저장할 것 없음"이 됩니다.
 
-화면은 `DataGrid`이고 열은 `[0]`, `[1]`처럼 행의 인덱서에 바인딩합니다. `DataGrid`는 한쪽 방향 바인딩이나 setter 없는 속성의 열을 읽기 전용으로 만들기 때문에 바인딩은 양방향(`UpdateSourceTrigger.Explicit`)으로 두고 인덱서에 setter를 두지만, 그 setter는 아무것도 하지 않습니다. 실제 값은 `CellEditEnding`에서 `TableEditor.SetCell`로 넣습니다. 바인딩을 한쪽 방향으로 바꾸거나 setter에서 값을 직접 쓰면 칸을 고칠 수 없게 되거나 실행 취소 기록이 빠집니다.
+`Snapshot`은 시트마다 지금 칸 글자와 함께, 실행 취소 기록을 오래된 것부터 펼친 변경 목록(`TableFile.Edits`)을 담습니다. CSV는 지금 칸 글자만 쓰고, 엑셀은 원본에 이 변경 목록을 차례로 적용합니다. 실행 취소한 변경은 목록에서 빠지므로 저장 결과는 언제나 화면과 같고, 저장한 뒤에도 원본 통합 문서는 연 때의 것을 그대로 두고 변경 목록을 처음부터 다시 적용합니다. 형식이 `ITableCalculator`도 구현하면 앱은 변경이 멈춘 뒤 `RecalculateDelay`만큼 기다렸다가 백그라운드에서 `Calculate`를 불러 칸 글자(옮겨진 수식 참조 반영)와 화면 글자를 다시 받고, 그사이 또 고쳤으면 받은 결과를 버립니다. 이렇게 받은 글자는 실행 취소 기록을 남기지 않고 `TableRow.Refresh`로 바꿉니다.
+
+화면은 `DataGrid`이고 열(`TableColumn`)은 `[0]`, `[1]`처럼 행의 인덱서(화면 글자)에, 편집 상자는 `Input[0]`처럼 칸에 든 그대로의 글자에 바인딩합니다. `DataGrid`는 한쪽 방향 바인딩이나 setter 없는 속성의 열을 읽기 전용으로 만들기 때문에 바인딩은 양방향(`UpdateSourceTrigger.Explicit`)으로 두고 인덱서에 setter를 두지만, 그 setter는 아무것도 하지 않습니다. `Input`의 인덱서도 같은 이유로 setter를 두고 무시합니다. 실제 값은 `CellEditEnding`에서 `TableSheetEditor.SetCell`로 넣습니다. 바인딩을 한쪽 방향으로 바꾸거나 setter에서 값을 직접 쓰면 칸을 고칠 수 없게 되거나 실행 취소 기록이 빠집니다.
 
 창의 키 처리(`PreviewKeyDown`)는 표를 볼 때 표 전용 키만 가로채고 나머지는 `DataGrid`에 넘깁니다. 칸을 편집하는 중이면 Ctrl+Z·Ctrl+V·Delete도 편집 상자에 맡깁니다.
 
@@ -184,10 +194,10 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
    - `IVideoBackend`: 재생 엔진. 이벤트는 어느 스레드에서 올려도 되고, 앱이 UI 스레드로 넘겨서 처리합니다.
    - `IImageDecoder`: 사진 디코더. `Decode`는 백그라운드 스레드에서 불리므로 `Freeze()`한 이미지를 돌려줘야 합니다. 움직이는 사진도 열려면 `IAnimatedImageDecoder`를 구현해 앞 장면과 합성을 마친 장면 목록을 돌려줍니다.
    - `IDocumentRenderer`: 여러 쪽짜리 문서 엔진. 여는 것도, 쪽을 그리는 것도 백그라운드 스레드에서 겹쳐 불릴 수 있습니다.
-   - `ITableFormat`: 표 파일 형식. `Read`가 돌려준 `TableFile.Format`(인코딩·구분자 같은 형식 정보)을 앱이 그대로 `Write`에 넘기므로, 형식은 원래 모양대로 저장하는 데 필요한 것을 여기에 담아 둡니다.
+   - `ITableFormat`: 표 파일 형식. `Read`가 돌려준 `TableFile.Format`(인코딩·구분자, 원본 통합 문서 같은 형식 정보)을 앱이 그대로 `Write`에 넘기므로, 형식은 원래 모양대로 저장하는 데 필요한 것을 여기에 담아 둡니다. 원래 확장자로 다시 쓸 수 없으면 `SaveExtension`을, 저장하면 빠지는 것이 있으면 `SaveWarning`을 채웁니다. 수식처럼 칸 사이에 계산이 있으면 `ITableCalculator`를 함께 구현하고, `TableSheet.Shown`에 화면 글자를 채웁니다.
    - `IVideoEncoder`: 동영상·GIF 변환기. `Extensions`는 읽을 수 있는 원본 확장자이고, 앱의 저장 메뉴가 이 목록으로 변환 항목을 보여 줍니다.
 4. `dotnet build`를 하면 앱의 `plugins` 폴더에 함께 들어갑니다. 이미 빌드된 앱에 붙일 때는 출력 폴더를 통째로 `plugins\<어셈블리 이름>\`에 넣으면 됩니다.
 
 ## 라이선스
 
-[GPL-3.0](LICENSE). 함께 배포되는 libmpv(shinchiro 빌드)는 GPL 구성 요소를 포함하고, 마크다운 해석에 쓰는 Markdig는 BSD-2-Clause 라이선스입니다.
+[GPL-3.0](LICENSE). 함께 배포되는 libmpv(shinchiro 빌드)는 GPL 구성 요소를 포함하고, 마크다운 해석에 쓰는 Markdig는 BSD-2-Clause, 엑셀을 다루는 ClosedXML과 그 의존 패키지(ClosedXML.Parser, DocumentFormat.OpenXml, ExcelNumberFormat, RBush)는 MIT, SixLabors.Fonts 1.0은 Apache-2.0 라이선스입니다.

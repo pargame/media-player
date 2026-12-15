@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
-    <AssemblyName>MediaPlayer</AssemblyName>
+    <AssemblyName>RoboaViewer</AssemblyName>
     <RootNamespace>MediaPlayer.App</RootNamespace>
     <!-- 창 제목, 시작 메뉴, 기본 앱 목록에 보이는 이름. 코드는 이 값을 읽어 쓴다. -->
     <AssemblyTitle>로보아뷰어</AssemblyTitle>

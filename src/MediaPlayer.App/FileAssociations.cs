@@ -18,10 +18,13 @@ internal static class FileAssociations
     private static string ExePath => Environment.ProcessPath!;
     private static string ExeName => Path.GetFileName(ExePath);
     private static string CapabilitiesPath => $@"Software\{AppKey}\Capabilities";
-    private static string VideoProgId => $"{AppKey}.Media";
-    private static string ImageProgId => $"{AppKey}.Image";
-    private static string DocumentProgId => $"{AppKey}.Document";
-    private static string TableProgId => $"{AppKey}.Table";
+    // 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶여 있어서, 실행 파일 이름이 바뀌어도 고른 설정이 남도록
+    // 처음 이름(MediaPlayer.exe 시절)의 ProgID를 그대로 쓴다.
+    private const string ProgIdPrefix = "MediaPlayer";
+    private static string VideoProgId => $"{ProgIdPrefix}.Media";
+    private static string ImageProgId => $"{ProgIdPrefix}.Image";
+    private static string DocumentProgId => $"{ProgIdPrefix}.Document";
+    private static string TableProgId => $"{ProgIdPrefix}.Table";
 
     public static void Register(PluginHost plugins)
     {
@@ -58,7 +61,7 @@ internal static class FileAssociations
         using (var caps = Registry.CurrentUser.CreateSubKey(CapabilitiesPath))
         {
             caps.SetValue("ApplicationName", DisplayName);
-            caps.SetValue("ApplicationDescription", "동영상, 사진, 문서를 한 창에서 보고 CSV 표를 고치는 뷰어");
+            caps.SetValue("ApplicationDescription", "동영상, 사진, 문서를 한 창에서 보고 CSV·엑셀 표를 고치는 뷰어");
             caps.SetValue("ApplicationIcon", icon);
             using var assoc = caps.CreateSubKey("FileAssociations");
             foreach (var (ext, progId) in map) assoc.SetValue(ext, progId);

@@ -52,10 +52,33 @@ internal sealed class PlacedStamp(StampImage image)
 /// </summary>
 internal static class StampLibrary
 {
-    public static string Folder { get; } = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+    // 어셈블리 이름이 MediaPlayer였던 1.3.1까지 도장 목록을 두던 이름.
+    private const string LegacyAppName = "MediaPlayer";
+
+    public static string Folder { get; } = FindFolder();
+
+    private static string FindFolder()
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         // 실행 파일 이름이 아니라 어셈블리 이름을 써서, 설치본과 실행 파일 하나짜리 휴대용이 같은 목록을 쓴다.
-        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "MediaPlayer", "Stamps");
+        var name = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? LegacyAppName;
+        var folder = System.IO.Path.Combine(appData, name, "Stamps");
+        var legacy = System.IO.Path.Combine(appData, LegacyAppName, "Stamps");
+        if (!Directory.Exists(folder) && Directory.Exists(legacy) && !string.Equals(folder, legacy, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(folder)!);
+                Directory.Move(legacy, folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 옮기지 못하면 예전 목록을 그대로 쓴다.
+                return legacy;
+            }
+        }
+        return folder;
+    }
 
     public static IReadOnlyList<string> Files() =>
         Directory.Exists(Folder)
