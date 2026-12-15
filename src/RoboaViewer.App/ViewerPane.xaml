@@ -86,6 +86,53 @@
                          TextChanged="OnTextEditChanged" />
             </Grid>
 
+            <!-- 한글·Word 문서 고치기 화면. 문단마다 입력 칸 하나. -->
+            <Grid x:Name="ParagraphEditHost" Visibility="Collapsed" Background="{DynamicResource TableBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition />
+                </Grid.RowDefinitions>
+                <Border Padding="44,12,28,12" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+                    <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="문단마다 글자를 고칠 수 있어요. 글자 모양과 표·그림은 그대로 두고, 문단을 새로 만들거나 합치는 일은 한글·Word에서 해 주세요." />
+                </Border>
+                <ItemsControl x:Name="ParagraphList" Grid.Row="1" Focusable="False" PreviewKeyDown="OnParagraphKeyDown"
+                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
+                              ScrollViewer.CanContentScroll="True">
+                    <ItemsControl.Template>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <ScrollViewer CanContentScroll="True" Focusable="False" Padding="0,10,0,24"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ScrollViewer.Resources>
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
+                                </ScrollViewer.Resources>
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </ControlTemplate>
+                    </ItemsControl.Template>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,1,28,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="52" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Number}" FontSize="11" HorizontalAlignment="Right"
+                                           VerticalAlignment="Top" Margin="0,10,8,0" Opacity="0.6"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBox Grid.Column="1" Style="{StaticResource ParagraphBox}" AllowDrop="False"
+                                         Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+
             <Grid x:Name="Placeholder">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Border Width="96" Height="96" CornerRadius="28" Background="{DynamicResource BarBrush}"

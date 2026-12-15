@@ -316,6 +316,7 @@ public partial class ViewerPane : UserControl
         ClearStamps();
         ClearTextEdit();
         _textFormat = null;
+        _paragraphFormat = null;
     }
 
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
@@ -338,6 +339,7 @@ public partial class ViewerPane : UserControl
             _document = document;
             _page = 0;
             _textFormat = _plugins.FindText(Path.GetExtension(path));
+            _paragraphFormat = _plugins.FindParagraphs(Path.GetExtension(path));
             SetKind(MediaKind.Document);
             SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
             // 첫 쪽이 그려진 뒤에 나타나게 한다.

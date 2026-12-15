@@ -14,3 +14,21 @@ public interface ITextDocumentFormat : IPlugin
 
 /// <summary>고칠 글과, 다시 쓸 때 형식이 쓰려고 붙여 둔 것(인코딩, 줄 끝 모양). Format은 앱이 들여다보지 않고 그대로 돌려준다.</summary>
 public sealed record TextDocument(string Text, object? Format = null);
+
+/// <summary>
+/// 서식이 있는 문서(한글, Word)의 글을 문단 단위로 고쳐 저장할 수 있는 형식. 문단의 글자만 바꾸고 문단 수와 서식, 표·그림은 그대로 둔다.
+/// </summary>
+public interface IParagraphDocumentFormat : IPlugin
+{
+    /// <summary>문서의 문단들을 문서에 나오는 차례대로 읽는다(표 안의 문단 포함). 백그라운드 스레드에서 불린다.</summary>
+    ParagraphDocument ReadParagraphs(string path);
+
+    /// <summary>
+    /// 고친 문단들을 쓴다. 문단 수는 읽었을 때와 같아야 하고, 글자가 달라진 문단만 바꾼다.
+    /// 읽은 뒤에 파일이 다른 곳에서 바뀌었으면 InvalidDataException을 던진다.
+    /// </summary>
+    void WriteParagraphs(ParagraphDocument document, string path);
+}
+
+/// <summary>문단마다의 글과, 다시 쓸 때 형식이 쓰려고 붙여 둔 것. Format은 앱이 들여다보지 않고 그대로 돌려준다.</summary>
+public sealed record ParagraphDocument(IReadOnlyList<string> Paragraphs, object? Format = null);

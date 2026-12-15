@@ -2,26 +2,36 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
+using System.Xml;
 using RoboaViewer.Core;
 
 namespace RoboaViewer.App;
 
 /// <summary>
-/// 텍스트·마크다운처럼 글자로만 된 문서를 고치는 화면. 쪽으로 그린 문서 위에 원문을 담은 입력 상자를 덮어 고치고,
-/// 고치기를 끝내면 저장한 내용으로 문서를 다시 그린다. 읽고 쓰는 일은 문서 플러그인(ITextDocumentFormat)이 한다.
+/// 문서의 글을 고치는 화면. 쪽으로 그린 문서 위에 입력 화면을 덮어 고치고, 고치기를 끝내면 저장한 내용으로 문서를 다시 그린다.
+/// 텍스트·마크다운은 원문을 통째로 입력 상자 하나에(ITextDocumentFormat), 한글·Word처럼 서식이 있는 문서는 문단마다 입력 칸 하나에
+/// (IParagraphDocumentFormat) 담는다. 읽고 쓰는 일은 문서 플러그인이 한다.
 /// </summary>
 public partial class ViewerPane
 {
-    // 지금 보는 문서를 글로 고칠 수 있게 해 주는 형식. 고칠 수 없는 문서면 null.
+    // 지금 보는 문서를 고칠 수 있게 해 주는 형식. 둘 중 많아야 하나만 있고, 고칠 수 없는 문서면 둘 다 null.
     private ITextDocumentFormat? _textFormat;
-    // 고치는 중인 원문. 고치는 중이 아니면 null.
+    private IParagraphDocumentFormat? _paragraphFormat;
+    // 고치는 중인 원문 또는 문단들. 고치는 중이 아니면 둘 다 null.
     private TextDocument? _textDocument;
+    private ParagraphDocument? _paragraphDocument;
+    private List<ParagraphLine> _paragraphLines = [];
     private bool _textDirty;
     // 고치는 동안 저장한 적이 있어서, 끝낼 때 문서를 다시 그려야 하는지.
     private bool _textSaved;
     private bool _fillingText;
 
-    private bool TextEditing => _textDocument is not null;
+    private bool TextEditing => _textDocument is not null || _paragraphDocument is not null;
+    private bool CanEditText => _textFormat is not null || _paragraphFormat is not null;
+
+    private static bool IsFileError(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or InvalidDataException or XmlException;
 
     private void OnEditTextClick(object sender, RoutedEventArgs e) => _ = SetTextEditingAsync(EditTextButton.IsChecked == true);
 
@@ -49,61 +59,99 @@ public partial class ViewerPane
         }
 
         EditTextButton.IsChecked = false;
-        if (_textFormat is not { } format || _currentPath is not { } path || _kind != MediaKind.Document) return;
+        if (!CanEditText || _currentPath is not { } path || _kind != MediaKind.Document) return;
         // 얹어 둔 도장은 쪽 위치에 묶여 있어서 글이 바뀌면 어긋난다. 먼저 저장할지 묻고 걷어 낸다.
         if (!ConfirmLeaveStamps(() => _ = SetTextEditingAsync(true))) return;
         ClearStamps();
         ShowStampPanel(false);
-        TextDocument document;
+        TextDocument? text = null;
+        ParagraphDocument? paragraphs = null;
         try
         {
-            document = await Task.Run(() => format.ReadText(path));
+            if (_textFormat is { } plain) text = await Task.Run(() => plain.ReadText(path));
+            else if (_paragraphFormat is { } rich) paragraphs = await Task.Run(() => rich.ReadParagraphs(path));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception ex) when (IsFileError(ex))
         {
             ShowStatus($"글을 읽지 못했어요: {ex.Message}");
             return;
         }
-        if (path != _currentPath || _kind != MediaKind.Document) return;
+        if (path != _currentPath || _kind != MediaKind.Document || TextEditing) return;
 
-        _textDocument = document;
         _textDirty = false;
         _textSaved = false;
-        _fillingText = true;
-        // 되돌리기 기록을 비워서, 다른 파일에서 고친 것이 되돌려지지 않게 한다.
-        TextEditBox.IsUndoEnabled = false;
-        TextEditBox.Text = document.Text;
-        TextEditBox.IsUndoEnabled = true;
-        _fillingText = false;
-        UpdateTextEditUi();
-        Motion.FadeIn(TextEditHost, rise: 8);
-        TextEditBox.CaretIndex = 0;
-        TextEditBox.ScrollToHome();
-        Keyboard.Focus(TextEditBox);
+        if (text is not null)
+        {
+            _textDocument = text;
+            _fillingText = true;
+            // 되돌리기 기록을 비워서, 다른 파일에서 고친 것이 되돌려지지 않게 한다.
+            TextEditBox.IsUndoEnabled = false;
+            TextEditBox.Text = text.Text;
+            TextEditBox.IsUndoEnabled = true;
+            _fillingText = false;
+            UpdateTextEditUi();
+            Motion.FadeIn(TextEditHost, rise: 8);
+            TextEditBox.CaretIndex = 0;
+            TextEditBox.ScrollToHome();
+            Keyboard.Focus(TextEditBox);
+        }
+        else if (paragraphs is not null)
+        {
+            _paragraphDocument = paragraphs;
+            _paragraphLines = paragraphs.Paragraphs.Select((line, index) => new ParagraphLine(index + 1, line, MarkTextDirty)).ToList();
+            ParagraphList.ItemsSource = _paragraphLines;
+            UpdateTextEditUi();
+            Motion.FadeIn(ParagraphEditHost, rise: 8);
+            // 입력 칸은 화면에 놓인 뒤에야 생긴다.
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (_paragraphDocument is not null) ParagraphList.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            });
+        }
     }
 
-    private void OnTextEditChanged(object sender, TextChangedEventArgs e)
+    private void OnTextEditChanged(object sender, TextChangedEventArgs e) => MarkTextDirty();
+
+    private void MarkTextDirty()
     {
         if (_fillingText || !TextEditing || _textDirty) return;
         _textDirty = true;
         UpdateTextEditUi();
     }
 
+    /// <summary>문단 입력 칸에서는 줄을 바꿀 수 없으니 Enter는 다음 문단으로 넘어가는 데 쓴다.</summary>
+    private void OnParagraphKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Keyboard.FocusedElement is not TextBox box) return;
+        box.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        e.Handled = true;
+    }
+
     /// <summary>고친 글을 저장한다. 저장했으면 true.</summary>
     private bool SaveText()
     {
-        if (_textDocument is not { } document || _textFormat is not { } format || _currentPath is not { } path) return false;
+        if (!TextEditing || _currentPath is not { } path) return false;
         try
         {
-            document = document with { Text = TextEditBox.Text };
-            format.WriteText(document, path);
+            if (_textDocument is { } text && _textFormat is { } plain)
+            {
+                text = text with { Text = TextEditBox.Text };
+                plain.WriteText(text, path);
+                _textDocument = text;
+            }
+            else if (_paragraphDocument is { } paragraphs && _paragraphFormat is { } rich)
+            {
+                rich.WriteParagraphs(paragraphs with { Paragraphs = _paragraphLines.Select(line => line.Text).ToList() }, path);
+                // 다음에 저장할 때 견줄 기준(지금 파일의 문단들)을 새로 잡는다.
+                _paragraphDocument = rich.ReadParagraphs(path);
+            }
+            else return false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsFileError(ex))
         {
             MessageBox.Show(Host, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
-        _textDocument = document;
         _textDirty = false;
         _textSaved = true;
         UpdateTextEditUi();
@@ -129,10 +177,13 @@ public partial class ViewerPane
     private void ClearTextEdit()
     {
         _textDocument = null;
+        _paragraphDocument = null;
+        _paragraphLines = [];
         _textDirty = false;
         _textSaved = false;
         _fillingText = true;
         TextEditBox.Clear();
+        ParagraphList.ItemsSource = null;
         _fillingText = false;
     }
 
@@ -141,9 +192,10 @@ public partial class ViewerPane
     {
         var editing = TextEditing;
         var document = _kind == MediaKind.Document;
-        TextEditHost.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        TextEditHost.Visibility = _textDocument is not null ? Visibility.Visible : Visibility.Collapsed;
+        ParagraphEditHost.Visibility = _paragraphDocument is not null ? Visibility.Visible : Visibility.Collapsed;
         EditTextButton.IsChecked = editing;
-        EditTextButton.Visibility = document && _textFormat is not null ? Visibility.Visible : Visibility.Collapsed;
+        EditTextButton.Visibility = document && CanEditText ? Visibility.Visible : Visibility.Collapsed;
         SaveTextButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         SaveTextButton.IsEnabled = _textDirty;
         // 고치는 동안에는 쪽으로 그린 문서를 다루는 단추를 치운다. 저장하기 전의 문서가 인쇄되거나 도장이 얹히지 않게 한다.
@@ -197,6 +249,25 @@ public partial class ViewerPane
             case Key.F11: RequestFullscreen(); return true;
             case Key.Escape when _fullscreen: RequestFullscreen(); return true;
             default: return false;
+        }
+    }
+}
+
+/// <summary>문단 고치기 화면의 한 줄. 입력 칸이 글자를 바꾸면 알려 준다.</summary>
+internal sealed class ParagraphLine(int number, string text, Action changed)
+{
+    private string _text = text;
+
+    public int Number { get; } = number;
+
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value) return;
+            _text = value;
+            changed();
         }
     }
 }

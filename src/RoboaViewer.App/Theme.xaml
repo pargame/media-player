@@ -533,10 +533,8 @@
         </Setter>
     </Style>
 
-    <!-- 글 고치기 입력 상자. 세로 스크롤 막대를 테마 색의 가는 막대로 바꾼다. -->
-    <Style x:Key="TextEditor" TargetType="TextBox">
-        <Style.Resources>
-            <Style TargetType="ScrollBar">
+    <!-- 글 고치기 화면의 세로 스크롤 막대. 테마 색의 가는 막대. -->
+    <Style x:Key="ThinScrollBar" TargetType="ScrollBar">
                 <Setter Property="Width" Value="12" />
                 <Setter Property="MinWidth" Value="12" />
                 <Setter Property="Template">
@@ -558,7 +556,12 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
-            </Style>
+    </Style>
+
+    <!-- 텍스트·마크다운 원문을 통째로 고치는 입력 상자. -->
+    <Style x:Key="TextEditor" TargetType="TextBox">
+        <Style.Resources>
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
         </Style.Resources>
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Background" Value="Transparent" />
@@ -567,6 +570,38 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <!-- 한글·Word 문서의 문단 하나를 고치는 입력 칸. 마우스를 올리거나 고칠 때만 테두리가 보인다. -->
+    <Style x:Key="ParagraphBox" TargetType="TextBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                            BorderThickness="1" CornerRadius="6">
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False"
+                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ChipBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource ChipBrush}" />
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="SheetTabs" TargetType="ListBox">

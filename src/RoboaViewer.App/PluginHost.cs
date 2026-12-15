@@ -85,6 +85,10 @@ public sealed class PluginHost : IDisposable
     public ITextDocumentFormat? FindText(string extension) =>
         _plugins.OfType<ITextDocumentFormat>().FirstOrDefault(p => Handles(p, extension));
 
+    /// <summary>문단의 글자를 고쳐 저장할 수 있는 문서 형식.</summary>
+    public IParagraphDocumentFormat? FindParagraphs(string extension) =>
+        _plugins.OfType<IParagraphDocumentFormat>().FirstOrDefault(p => Handles(p, extension));
+
     public IVideoEncoder? FindEncoder(string extension) => VideoEncoders.FirstOrDefault(p => Handles(p, extension));
 
     private static bool Handles(IPlugin plugin, string extension) =>
