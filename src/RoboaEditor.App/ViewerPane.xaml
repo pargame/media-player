@@ -288,6 +288,15 @@
                     <CheckBox x:Name="StampBackgroundCheck" Style="{StaticResource PanelCheck}" Margin="0,10,0,0"
                               Content="배경 지우기" Click="OnStampOptionChanged"
                               ToolTip="그림 가장자리의 색을 배경으로 보고 투명하게 해요. 종이에 찍어 스캔하거나 사진으로 찍은 도장에 써요" />
+                    <StackPanel x:Name="StampLevelRow" Margin="28,2,0,0">
+                        <Grid>
+                            <TextBlock Text="지우는 정도" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="덜 ← → 더" FontSize="11" HorizontalAlignment="Right" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Grid>
+                        <Slider x:Name="StampLevelSlider" Style="{StaticResource FluentSlider}" Minimum="-10" Maximum="10" Value="0"
+                                TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OnStampLevelChanged"
+                                ToolTip="가운데는 그림에 맞춰 자동으로 정한 만큼이에요. 도장의 연한 부분까지 지워지면 왼쪽으로, 배경이 남으면 오른쪽으로 옮겨요" />
+                    </StackPanel>
                     <CheckBox x:Name="StampAllPagesCheck" Style="{StaticResource PanelCheck}" Margin="0,8,0,0"
                               Content="모든 쪽의 같은 자리에 넣기" Click="OnStampOptionChanged" />
                     <TextBlock Text="투명도" FontSize="12" Margin="0,12,0,0" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -327,6 +336,79 @@
                 </ScrollViewer>
             </DockPanel>
         </Border>
+
+        <!-- 동영상 구간 잘라 저장 패널. 시작·끝을 정하면 그 구간만 반복 재생하고, GIF나 MP4로 저장한다. -->
+        <Border x:Name="ClipPanel" Grid.Column="1" Width="288" Visibility="Collapsed" Margin="0,12,12,12"
+                CornerRadius="18" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="1">
+            <Border.Resources>
+                <Style x:Key="ClipChip" TargetType="ToggleButton" BasedOn="{StaticResource ChipToggle}">
+                    <Setter Property="Margin" Value="0,0,6,6" />
+                    <Setter Property="Padding" Value="11,0" />
+                    <Setter Property="Height" Value="32" />
+                </Style>
+                <Style x:Key="ClipLabel" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="12" />
+                    <Setter Property="Margin" Value="0,14,0,6" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                </Style>
+            </Border.Resources>
+            <DockPanel Margin="18,14,18,18">
+                <Grid DockPanel.Dock="Top">
+                    <TextBlock Text="구간 잘라 저장" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE711;" FontSize="12" Width="34" Height="34"
+                            HorizontalAlignment="Right" ToolTip="닫기 (Esc)" Click="OnClipCloseClick" />
+                </Grid>
+                <TextBlock DockPanel.Dock="Top" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Text="재생하다가 I 키로 시작, O 키로 끝을 잡아요. 시간을 직접 고쳐 써도 되고, 정한 구간은 반복해서 재생돼요." />
+
+                <Button x:Name="ClipSaveButton" DockPanel.Dock="Bottom" Style="{StaticResource AccentButton}" Margin="0,14,0,0"
+                        HorizontalAlignment="Stretch" Padding="20,13" Click="OnClipSaveClick">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE74E;" FontFamily="{StaticResource IconFont}" FontSize="15"
+                                   VerticalAlignment="Center" Margin="0,1,10,0" />
+                        <TextBlock x:Name="ClipSaveText" Text="GIF로 저장" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
+                    <StackPanel>
+                        <TextBlock Text="시작" Style="{StaticResource ClipLabel}" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="8,0,0,0"
+                                    Content="지금 위치" ToolTip="지금 재생 위치를 시작으로 (I)" Click="OnClipStartHereClick" />
+                            <TextBox x:Name="ClipStartBox" Style="{StaticResource TableBarBox}" FontSize="14"
+                                     Typography.NumeralAlignment="Tabular" ToolTip="분:초.소수 (예: 1:05.5)"
+                                     KeyDown="OnClipTimeKeyDown" LostKeyboardFocus="OnClipTimeCommitted" />
+                        </DockPanel>
+                        <TextBlock Text="끝" Style="{StaticResource ClipLabel}" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="8,0,0,0"
+                                    Content="지금 위치" ToolTip="지금 재생 위치를 끝으로 (O)" Click="OnClipEndHereClick" />
+                            <TextBox x:Name="ClipEndBox" Style="{StaticResource TableBarBox}" FontSize="14"
+                                     Typography.NumeralAlignment="Tabular" ToolTip="분:초.소수 (예: 1:10)"
+                                     KeyDown="OnClipTimeKeyDown" LostKeyboardFocus="OnClipTimeCommitted" />
+                        </DockPanel>
+                        <TextBlock x:Name="ClipLengthText" FontSize="12" Margin="0,8,0,0"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <CheckBox x:Name="ClipLoopCheck" Style="{StaticResource PanelCheck}" Margin="0,10,0,0" IsChecked="True"
+                                  Content="구간만 반복 재생" Click="OnClipLoopClick" />
+
+                        <TextBlock Text="형식" Style="{StaticResource ClipLabel}" />
+                        <WrapPanel x:Name="ClipFormatChoices" />
+                        <StackPanel x:Name="ClipGifOptions">
+                            <TextBlock Text="초당 프레임" Style="{StaticResource ClipLabel}" />
+                            <WrapPanel x:Name="ClipFpsChoices" />
+                            <TextBlock Text="가로 크기" Style="{StaticResource ClipLabel}" />
+                            <WrapPanel x:Name="ClipWidthChoices" />
+                            <TextBlock FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="프레임이 많고 클수록 부드럽지만 파일이 커져요." />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
         </Grid>
 
         <!-- 조작 막대: 아래 가장자리에 붙어 있다 -->
@@ -342,8 +424,12 @@
                     <TextBlock x:Name="PositionText" Text="0:00" FontSize="12" MinWidth="44"
                                Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
                                Typography.NumeralAlignment="Tabular" />
+                    <!-- 구간 잘라 저장에서 고른 구간. 재생 막대 뒤에 깔아 막대를 가리지 않는다. -->
+                    <Canvas x:Name="ClipBand" Grid.Column="1" Margin="8,0" IsHitTestVisible="False" Visibility="Collapsed">
+                        <Rectangle x:Name="ClipBandFill" Fill="{DynamicResource AccentBrush}" Opacity="0.35" RadiusX="3" RadiusY="3" />
+                    </Canvas>
                     <Slider x:Name="SeekBar" Grid.Column="1" Style="{StaticResource FluentSlider}"
-                            Margin="8,0" Minimum="0" Maximum="1" />
+                            Margin="8,0" Minimum="0" Maximum="1" SizeChanged="OnSeekBarSizeChanged" />
                     <TextBlock x:Name="DurationText" Grid.Column="2" Text="0:00" FontSize="12" MinWidth="44"
                                TextAlignment="Right" Foreground="{DynamicResource TextSecondaryBrush}"
                                VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
@@ -421,6 +507,8 @@
                                       ToolTip="글 고치기 · 다시 누르면 고치기를 끝내요" Click="OnEditButtonClick" />
                         <ToggleButton x:Name="StampButton" Style="{StaticResource IconToggle}" Content="&#xEE56;"
                                       ToolTip="도장·서명·로고 넣기" Click="OnStampButtonClick" />
+                        <ToggleButton x:Name="ClipButton" Style="{StaticResource IconToggle}" Content="&#xE8C6;"
+                                      ToolTip="구간 잘라 GIF·MP4로 저장" Click="OnClipButtonClick" />
                         <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Content="&#xE740;"
                                 ToolTip="전체 화면 (F · 나갈 때는 Esc)" Click="OnFullscreenClick" />
                     </StackPanel>

@@ -20,6 +20,11 @@ internal sealed class Settings
     /// <summary>파일을 열 때 이미 떠 있는 창의 새 탭이 아니라 새 창에 열지.</summary>
     public bool OpenInNewWindow { get; set; }
 
+    /// <summary>구간 잘라 저장에서 마지막으로 고른 형식("gif" 또는 "mp4"), GIF의 초당 프레임과 가로 크기(0이면 원본).</summary>
+    public string ClipFormat { get; set; } = "gif";
+    public int ClipFps { get; set; } = 15;
+    public int ClipWidth { get; set; } = 480;
+
     private static Settings Load()
     {
         try

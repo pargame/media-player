@@ -5,15 +5,23 @@ using System.Windows.Media.Imaging;
 
 namespace RoboaEditor.App;
 
-/// <summary>도장·로고로 쓸 그림 한 장. 배경을 지운 그림은 처음 쓸 때 한 번만 만든다.</summary>
+/// <summary>도장·로고로 쓸 그림 한 장. 배경을 지운 그림은 지우는 정도마다 처음 쓸 때 한 번만 만든다.</summary>
 internal sealed class StampImage(string path, BitmapSource original)
 {
-    private BitmapSource? _clean;
+    // 슬라이더를 오가며 고르는 동안 다시 만들지 않도록 최근 몇 단계만 남겨 둔다.
+    private const int CacheSize = 4;
+    private readonly Dictionary<int, BitmapSource> _clean = [];
 
     public string Path { get; } = path;
     public BitmapSource Original { get; } = original;
 
-    public BitmapSource Get(bool removeBackground) => removeBackground ? _clean ??= StampImaging.RemoveBackground(Original) : Original;
+    public BitmapSource Get(bool removeBackground, int level)
+    {
+        if (!removeBackground) return Original;
+        if (_clean.TryGetValue(level, out var cached)) return cached;
+        if (_clean.Count >= CacheSize) _clean.Clear();
+        return _clean[level] = StampImaging.RemoveBackground(Original, level);
+    }
 }
 
 /// <summary>
@@ -33,7 +41,17 @@ internal sealed class PlacedStamp(StampImage image)
     public double Opacity { get; set; } = 1;
     public bool RemoveBackground { get; set; }
 
-    public BitmapSource Source => Image.Get(RemoveBackground);
+    /// <summary>배경을 지우는 정도. 0이면 그림에 맞춰 자동으로 정한 만큼, 음수면 덜, 양수면 더 지운다(StampImaging.MaxLevel까지).</summary>
+    public int BackgroundLevel { get; set; }
+
+    public BitmapSource Source => Image.Get(RemoveBackground, BackgroundLevel);
+
+    /// <summary>저장·인쇄하는 동안 도장을 옮겨도 결과가 바뀌지 않도록 떠 둔 사본.</summary>
+    public PlacedStamp Copy() => new(Image)
+    {
+        Page = Page, AllPages = AllPages, X = X, Y = Y, Width = Width,
+        Rotation = Rotation, Opacity = Opacity, RemoveBackground = RemoveBackground, BackgroundLevel = BackgroundLevel,
+    };
 
     public bool IsOn(int page) => AllPages || Page == page;
 
@@ -117,12 +135,15 @@ internal static class StampLibrary
 
 internal static class StampImaging
 {
+    /// <summary>지우는 정도의 끝값. 한 단계마다 자동으로 정한 문턱을 2의 1/5제곱배씩 줄이거나 늘려서, 끝에서는 1/4배와 4배가 된다.</summary>
+    public const int MaxLevel = 10;
+
     /// <summary>
     /// 그림의 배경을 투명하게 한다. 배경색은 가장자리 띠에서 네 모서리 쪽마다 중앙값으로 어림하고 그 사이를 이어 붙여서,
     /// 사진으로 찍어 한쪽이 어두워진 종이도 배경으로 본다. 색마다 배경색에서 떨어진 만큼만 남겨(color to alpha)
     /// 번진 가장자리가 자연스럽고, 가장자리 띠의 얼룩 정도로 흔들리는 색은 지운다.
     /// </summary>
-    public static BitmapSource RemoveBackground(BitmapSource source)
+    public static BitmapSource RemoveBackground(BitmapSource source, int level = 0)
     {
         var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
         var width = converted.PixelWidth;
@@ -134,6 +155,7 @@ internal static class StampImaging
         var (corners, noise) = EstimateBackground(pixels, width, height);
         // 배경의 흔들림이 클수록 더 많이 지운다.
         var threshold = Math.Clamp((noise * 3 + 14) / 255.0, 0.06, 0.35);
+        threshold = Math.Clamp(threshold * Math.Pow(2, Math.Clamp(level, -MaxLevel, MaxLevel) / 5.0), 0.015, 0.7);
         var background = new double[3];
         for (var y = 0; y < height; y++)
         {

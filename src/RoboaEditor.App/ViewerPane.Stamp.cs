@@ -254,6 +254,8 @@ public partial class ViewerPane
         {
             _updatingStampEditor = true;
             StampBackgroundCheck.IsChecked = stamp.RemoveBackground;
+            StampLevelSlider.Value = stamp.BackgroundLevel;
+            StampLevelRow.IsEnabled = stamp.RemoveBackground;
             StampAllPagesCheck.IsChecked = stamp.AllPages;
             StampAllPagesCheck.IsEnabled = _kind == MediaKind.Document && (_document?.PageCount ?? 1) > 1;
             StampOpacitySlider.Value = stamp.Opacity * 100;
@@ -403,6 +405,7 @@ public partial class ViewerPane
     {
         if (_updatingStampEditor || _selectedStamp is not { } stamp) return;
         stamp.RemoveBackground = StampBackgroundCheck.IsChecked == true;
+        StampLevelRow.IsEnabled = stamp.RemoveBackground;
         stamp.AllPages = StampAllPagesCheck.IsChecked == true;
         if (!stamp.AllPages) stamp.Page = _kind == MediaKind.Document ? _page : 0;
         _stampsDirty = true;
@@ -416,6 +419,17 @@ public partial class ViewerPane
         stamp.Rotation = StampRotationSlider.Value;
         _stampsDirty = true;
         if (_stampElements.GetValueOrDefault(stamp) is { } element) LayoutStamp(stamp, element);
+    }
+
+    /// <summary>지우는 정도를 바꾸면 그 단계로 배경을 다시 지운 그림으로 바꿔 그린다.</summary>
+    private void OnStampLevelChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updatingStampEditor || _selectedStamp is not { } stamp) return;
+        var level = (int)Math.Round(StampLevelSlider.Value);
+        if (level == stamp.BackgroundLevel) return;
+        stamp.BackgroundLevel = level;
+        _stampsDirty = true;
+        RefreshStamps();
     }
 
     private void DeleteSelectedStamp()
@@ -511,11 +525,7 @@ public partial class ViewerPane
             return;
         }
         // 저장하는 동안 도장을 옮겨도 저장 결과가 바뀌지 않도록 지금 상태를 떠 둔다.
-        var stamps = _stamps.Select(s => new PlacedStamp(s.Image)
-        {
-            Page = s.Page, AllPages = s.AllPages, X = s.X, Y = s.Y, Width = s.Width,
-            Rotation = s.Rotation, Opacity = s.Opacity, RemoveBackground = s.RemoveBackground,
-        }).ToList();
+        var stamps = _stamps.Select(s => s.Copy()).ToList();
 
         if (_kind == MediaKind.Document && _plugins.FindDocument(Path.GetExtension(source)) is { } renderer)
         {

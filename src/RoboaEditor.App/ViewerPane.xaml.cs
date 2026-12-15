@@ -405,6 +405,9 @@ public partial class ViewerPane : UserControl
     private void SetKind(MediaKind kind)
     {
         _kind = kind;
+        // 구간은 그 파일에 대한 것이므로 다른 파일을 띄우면 닫는다.
+        if (ClipMode) ShowClipPanel(false);
+        UpdateClipButton();
         if (kind != MediaKind.Document && _webActive) ClearWebEditor();
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
@@ -447,6 +450,7 @@ public partial class ViewerPane : UserControl
 
         _updatingSeek = true;
         SeekBar.Maximum = Math.Max(duration, 1);
+        if (ClipMode) LayoutClipBand();
         if (!_seekDragging)
         {
             SeekBar.Value = Math.Min(position, SeekBar.Maximum);
@@ -672,6 +676,8 @@ public partial class ViewerPane : UserControl
             if (HandleTextKey(e)) e.Handled = true;
             return;
         }
+        // 구간 시간 칸에 쓰는 동안에는 글자·방향키를 그 칸에 맡긴다.
+        if (ClipMode && Keyboard.FocusedElement is TextBox) return;
         if (HandleStampKey(e))
         {
             e.Handled = true;
@@ -695,6 +701,9 @@ public partial class ViewerPane : UserControl
             case Key.PageDown: Navigate(1); break;
             case Key.F or Key.F11 or Key.Enter: RequestFullscreen(); break;
             case Key.Escape when _fullscreen: RequestFullscreen(); break;
+            case Key.Escape when ClipMode: ShowClipPanel(false); break;
+            case Key.I when ClipMode: SetClipStartHere(); break;
+            case Key.O when ClipMode: SetClipEndHere(); break;
             case Key.M: ToggleMute(); break;
             case Key.OemOpenBrackets: SetSpeed(_speed - 0.25); break;
             case Key.OemCloseBrackets: SetSpeed(_speed + 0.25); break;

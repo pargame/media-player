@@ -142,9 +142,5 @@ public partial class ViewerPane
     }
 
     /// <summary>인쇄하는 동안 도장을 옮겨도 결과가 바뀌지 않도록 지금 놓인 도장을 떠 둔다.</summary>
-    private List<PlacedStamp> CopyStamps() => _stamps.Select(s => new PlacedStamp(s.Image)
-    {
-        Page = s.Page, AllPages = s.AllPages, X = s.X, Y = s.Y, Width = s.Width,
-        Rotation = s.Rotation, Opacity = s.Opacity, RemoveBackground = s.RemoveBackground,
-    }).ToList();
+    private List<PlacedStamp> CopyStamps() => _stamps.Select(s => s.Copy()).ToList();
 }

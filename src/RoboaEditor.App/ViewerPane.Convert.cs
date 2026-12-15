@@ -52,10 +52,8 @@ public partial class ViewerPane
         switch (_kind)
         {
             case MediaKind.Video when _plugins.FindEncoder(extension) is { } encoder:
-                var start = _video?.Position ?? 0;
-                yield return Item("GIF로 저장 · 지금부터 5초", () => ConvertVideo(encoder, path, EncodeFormat.Gif, start, 5));
-                yield return Item("GIF로 저장 · 지금부터 10초", () => ConvertVideo(encoder, path, EncodeFormat.Gif, start, 10));
-                if (extension != ".mp4") yield return Item("MP4로 저장", () => ConvertVideo(encoder, path, EncodeFormat.Mp4, 0, null));
+                if (CanClip) yield return Item("구간 잘라 GIF·MP4로 저장…", () => ShowClipPanel(true));
+                if (extension != ".mp4") yield return Item("전체를 MP4로 저장", () => ConvertVideo(encoder, path, EncodeFormat.Mp4, 0, null));
                 break;
 
             case MediaKind.Image:
@@ -103,7 +101,8 @@ public partial class ViewerPane
         return item;
     }
 
-    private void ConvertVideo(IVideoEncoder encoder, string source, EncodeFormat format, double start, double? duration)
+    private void ConvertVideo(IVideoEncoder encoder, string source, EncodeFormat format, double start, double? duration,
+        int? fps = null, int? width = null)
     {
         var (extension, description) = format == EncodeFormat.Gif ? (".gif", "GIF 움짤") : (".mp4", "MP4 동영상");
         if (AskSavePath(source, extension, description) is not { } output) return;
@@ -115,7 +114,7 @@ public partial class ViewerPane
         var name = extension.TrimStart('.').ToUpperInvariant();
         _ = RunConversionAsync($"{name}로 바꾸는 중", $"{name}로 바꾸지 못했어요", async (progress, token) =>
         {
-            await encoder.EncodeAsync(new EncodeRequest(source, output, format, start, duration), progress, token);
+            await encoder.EncodeAsync(new EncodeRequest(source, output, format, start, duration, fps, width), progress, token);
             return $"저장했어요: {Path.GetFileName(output)}";
         });
     }
@@ -267,6 +266,7 @@ public partial class ViewerPane
         Func<IProgress<double>, CancellationToken, Task<string>> work)
     {
         _converting = true;
+        ClipSaveButton.IsEnabled = false;
         ShowStatus($"{busyText}…");
         var progress = new Progress<double>(p => ShowStatus($"{busyText}… {p:P0}"));
         try
@@ -283,6 +283,7 @@ public partial class ViewerPane
         finally
         {
             _converting = false;
+            ClipSaveButton.IsEnabled = true;
         }
     }
 }

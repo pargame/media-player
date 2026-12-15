@@ -99,8 +99,10 @@ public sealed class MpvEncoder : IVideoEncoder
                 yield return ("of", "gif");
                 yield return ("ovc", "gif");
                 // 장면 전체에서 고른 256색 팔레트를 쓰면 기본 팔레트보다 훨씬 깨끗하다.
+                var width = request.Width ?? GifMaxWidth;
+                var scale = width > 0 ? $"scale=w='min({width},iw)':h=-2:flags=lanczos," : "";
                 yield return ("vf", Lavfi(
-                    $"fps={GifFps},scale=w='min({GifMaxWidth},iw)':h=-2:flags=lanczos,split[a][b];" +
+                    $"fps={request.Fps ?? GifFps},{scale}split[a][b];" +
                     "[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"));
                 break;
             case EncodeFormat.Mp4:
