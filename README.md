@@ -174,6 +174,7 @@ tests/
 scripts/
   fetch-libmpv.ps1      libmpv 내려받기
   install.ps1           현재 사용자용 설치·기본 앱 등록·제거(소스 빌드 또는 릴리스 zip)
+  make-icon.ps1         앱 아이콘(src/MediaPlayer.App/app.ico) 그리기: 로보아 심볼(r과 점)에 재생 세모를 넣은 모양. 색이나 모양을 바꾸려면 이 스크립트를 고쳐서 다시 돌린다(-Preview로 크기별 모습을 PNG로 볼 수 있다)
   package.ps1           다른 PC용 릴리스 zip과 휴대용 실행 파일 하나 만들기
   release-readme.txt    릴리스 zip에 넣는 설치 안내
 ```
