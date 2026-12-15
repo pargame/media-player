@@ -1,9 +1,9 @@
 # Builds a release zip that installs on any 64-bit Windows 10/11 PC without the .NET SDK or runtime.
-#   dist\RoboaViewer.zip
+#   dist\RoboaEditor.zip
 #     install.cmd   double-click to install (runs app\install.ps1 -Source app)
 #     README.txt    install / uninstall notes for people
 #     app\          self-contained publish output, plus install.ps1 for uninstalling later
-#   dist\RoboaViewer.exe
+#   dist\RoboaEditor.exe
 #     portable single file: the same app and plugins bundled into one exe that unpacks itself on first run
 # The file names carry no version: the portable exe updates itself in place and keeps the name it was downloaded with,
 # so a versioned name would go stale, and a fixed name gives a stable releases/latest/download link.
@@ -12,7 +12,7 @@ param([string]$Version)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$project = Join-Path $root 'src\RoboaViewer.App\RoboaViewer.App.csproj'
+$project = Join-Path $root 'src\RoboaEditor.App\RoboaEditor.App.csproj'
 if (-not $Version) {
     $Version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw -Encoding UTF8)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 }
@@ -31,9 +31,12 @@ if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 Get-ChildItem $app -Recurse -Filter *.pdb | Remove-Item -Force
 
 Copy-Item (Join-Path $PSScriptRoot 'install.ps1') (Join-Path $app 'install.ps1')
-# The 1.3.1 updater only takes a zip whose app folder holds install.ps1 and MediaPlayer.exe (the old app name).
-# An empty file of that name lets installed 1.3.x copies update; install.ps1 neither copies nor runs it.
-if ($appName -ne 'MediaPlayer') { New-Item (Join-Path $app 'MediaPlayer.exe') -ItemType File | Out-Null }
+# An installed copy's updater only takes a zip whose app folder holds install.ps1 and an exe named after that copy:
+# MediaPlayer.exe up to 1.3.1, RoboaViewer.exe up to 1.17. Empty files of those names let old installs update;
+# install.ps1 neither copies nor runs them, and moves the install over to the current name.
+foreach ($legacyName in @('MediaPlayer', 'RoboaViewer')) {
+    if ($appName -ne $legacyName) { New-Item (Join-Path $app "$legacyName.exe") -ItemType File | Out-Null }
+}
 Copy-Item (Join-Path $PSScriptRoot 'release-readme.txt') (Join-Path $staging 'README.txt')
 Set-Content (Join-Path $staging 'install.cmd') -Encoding Ascii -Value @(
     '@echo off',

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 외부 테스트 패키지 없이 도는 점검 프로그램. README의 "자동 점검"대로 dotnet run으로 돌리고, 하나라도 틀리면 종료 코드가 1이다. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RoboaEditor.Core\RoboaEditor.Core.csproj" />
+    <ProjectReference Include="..\..\src\RoboaEditor.App\RoboaEditor.App.csproj" />
+    <ProjectReference Include="..\..\plugins\RoboaEditor.Plugin.Csv\RoboaEditor.Plugin.Csv.csproj" />
+    <ProjectReference Include="..\..\plugins\RoboaEditor.Plugin.Excel\RoboaEditor.Plugin.Excel.csproj" />
+    <ProjectReference Include="..\..\plugins\RoboaEditor.Plugin.Documents\RoboaEditor.Plugin.Documents.csproj" />
+  </ItemGroup>
+
+</Project>

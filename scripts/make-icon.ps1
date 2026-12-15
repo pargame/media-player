@@ -2,7 +2,7 @@
 # 심볼 모양은 사내 브랜드 원본(roboa-symbol.svg)의 경로를 그대로 옮긴 것이므로, 로고가 바뀌면 아래 경로를 함께 고친다.
 # 크기마다 벡터로 새로 그려서 작은 크기에서도 흐려지지 않는다. -Preview를 주면 크기별 모습을 한 장에 모은 PNG도 만든다.
 param(
-    [string]$Out = (Join-Path $PSScriptRoot '..\src\RoboaViewer.App\app.ico'),
+    [string]$Out = (Join-Path $PSScriptRoot '..\src\RoboaEditor.App\app.ico'),
     [string]$Preview,
     [string]$Background = '#141D3D',
     [string]$Letter = '#FFFFFF',

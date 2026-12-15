@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/plugins/">
+    <Project Path="plugins/RoboaEditor.Plugin.Csv/RoboaEditor.Plugin.Csv.csproj" />
+    <Project Path="plugins/RoboaEditor.Plugin.Documents/RoboaEditor.Plugin.Documents.csproj" />
+    <Project Path="plugins/RoboaEditor.Plugin.Excel/RoboaEditor.Plugin.Excel.csproj" />
+    <Project Path="plugins/RoboaEditor.Plugin.Mpv/RoboaEditor.Plugin.Mpv.csproj" />
+    <Project Path="plugins/RoboaEditor.Plugin.Pdf/RoboaEditor.Plugin.Pdf.csproj" />
+    <Project Path="plugins/RoboaEditor.Plugin.WicImage/RoboaEditor.Plugin.WicImage.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/RoboaEditor.App/RoboaEditor.App.csproj" />
+    <Project Path="src/RoboaEditor.Core/RoboaEditor.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RoboaEditor.Tests/RoboaEditor.Tests.csproj" />
+  </Folder>
+</Solution>

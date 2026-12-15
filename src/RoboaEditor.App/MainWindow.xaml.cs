@@ -1,0 +1,441 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace RoboaEditor.App;
+
+/// <summary>
+/// 뷰어 창. 파일마다 탭(ViewerPane) 하나를 두고, 탭 줄·전체 화면·키 넘겨주기·닫을 때 묻기처럼 창이 할 일만 맡는다.
+/// 창은 여러 개일 수 있고 모두 한 프로세스에서 돈다.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private const string CloseGlyph = "";
+    private const string EmptyTabName = "새 탭";
+    private const double TabMaxWidth = 240;
+
+    private static readonly string WindowTitle = $"{FileAssociations.DisplayName} {AppInfo.Version}";
+    // 가장 최근에 쓴 창. 밖에서 파일을 열라고 하면 여기에 연다.
+    private static MainWindow? _lastActive;
+
+    private sealed record Tab(ViewerPane Pane, Border Header, TextBlock Name);
+
+    private readonly PluginHost _plugins;
+    private readonly List<Tab> _tabs = [];
+    private Tab? _active;
+    private bool _fullscreen;
+    private WindowState _restoreState;
+    private bool _closeConfirmed;
+
+    /// <summary>업데이트하려고 끝내는 중이면 true. 저장할지는 이미 물었으므로 닫을 때 다시 묻지 않는다.</summary>
+    public static bool ClosingForUpdate { get; set; }
+
+    private static IEnumerable<MainWindow> All => Application.Current.Windows.OfType<MainWindow>();
+
+    public ViewerPane ActivePane => _active!.Pane;
+    public IEnumerable<ViewerPane> PanesInOrder => _tabs.Select(t => t.Pane);
+
+    /// <param name="plugins">앱이 불러 둔 플러그인. 탭마다 Fork해서 쓴다.</param>
+    /// <param name="paths">탭으로 열 파일들. 없으면 빈 탭 하나로 시작한다.</param>
+    public MainWindow(PluginHost plugins, IReadOnlyList<string> paths)
+    {
+        Themes.EnsureApplied();
+        InitializeComponent();
+        _plugins = plugins;
+        var files = paths.Select(FullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (files.Count == 0) AddTab((string?)null);
+        else foreach (var file in files) AddTab(file);
+    }
+
+    private MainWindow(PluginHost plugins, ViewerPane pane)
+    {
+        Themes.EnsureApplied();
+        InitializeComponent();
+        _plugins = plugins;
+        AddTab(pane);
+    }
+
+    private void AddTab(string? path) => AddTab(new ViewerPane(_plugins.Fork(), path));
+
+    private void AddTab(ViewerPane pane)
+    {
+        var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+        var close = new Button
+        {
+            Style = (Style)FindResource("IconButton"),
+            Content = CloseGlyph,
+            FontSize = 9,
+            Width = 22,
+            Height = 22,
+            Margin = new Thickness(8, 0, 0, 0),
+            ToolTip = "탭 닫기 (Ctrl+W)",
+        };
+        var row = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(close, Dock.Right);
+        row.Children.Add(close);
+        row.Children.Add(name);
+        var header = new Border
+        {
+            Child = row,
+            MaxWidth = TabMaxWidth,
+            Padding = new Thickness(14, 6, 6, 7),
+            Margin = new Thickness(0, 0, 2, 0),
+            CornerRadius = new CornerRadius(9, 9, 0, 0),
+            Cursor = Cursors.Hand,
+        };
+        var tab = new Tab(pane, header, name);
+
+        close.Click += (_, _) => CloseTab(tab);
+        header.MouseLeftButtonDown += (_, _) => Select(tab);
+        header.MouseDown += (_, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Middle) return;
+            e.Handled = true;
+            CloseTab(tab);
+        };
+        header.MouseEnter += (_, _) => StyleHeader(tab);
+        header.MouseLeave += (_, _) => StyleHeader(tab);
+        header.ContextMenu = new ContextMenu();
+        header.ContextMenuOpening += (_, _) => FillTabMenu(tab);
+        pane.HeaderChanged += OnPaneHeaderChanged;
+
+        pane.Visibility = Visibility.Collapsed;
+        pane.ApplyFullscreen(_fullscreen);
+        _tabs.Add(tab);
+        TabStrip.Children.Add(header);
+        Panes.Children.Add(pane);
+        UpdateHeader(tab);
+        Select(tab);
+    }
+
+    private void FillTabMenu(Tab tab)
+    {
+        var menu = tab.Header.ContextMenu!;
+        menu.Items.Clear();
+        MenuItem Item(string text, Action action, bool enabled = true)
+        {
+            var item = new MenuItem { Header = text, IsEnabled = enabled };
+            item.Click += (_, _) => action();
+            return item;
+        }
+        menu.Items.Add(Item("새 탭", NewTab));
+        menu.Items.Add(Item("새 창으로 옮기기", () => MoveToNewWindow(tab), _tabs.Count > 1));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("탭 닫기", () => CloseTab(tab)));
+        menu.Items.Add(Item("다른 탭 닫기", () =>
+        {
+            foreach (var other in _tabs.Where(t => t != tab).ToList())
+                if (!CloseTab(other)) break;
+        }, _tabs.Count > 1));
+    }
+
+    private void OnPaneHeaderChanged(object? sender, EventArgs e)
+    {
+        if (_tabs.FirstOrDefault(t => t.Pane == sender) is { } tab) UpdateHeader(tab);
+    }
+
+    private void UpdateHeader(Tab tab)
+    {
+        tab.Name.Text = tab.Pane.Header ?? EmptyTabName;
+        tab.Header.ToolTip = tab.Pane.FilePath;
+        if (tab == _active) Title = tab.Pane.Header is { } header ? $"{header} - {WindowTitle}" : WindowTitle;
+    }
+
+    private void StyleHeader(Tab tab)
+    {
+        var selected = tab == _active;
+        if (selected) tab.Header.SetResourceReference(Border.BackgroundProperty, "StageBrush");
+        else if (tab.Header.IsMouseOver) tab.Header.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        else tab.Header.Background = Brushes.Transparent;
+        tab.Name.SetResourceReference(TextBlock.ForegroundProperty, selected ? "TextPrimaryBrush" : "TextSecondaryBrush");
+        tab.Name.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+    }
+
+    private void Select(Tab tab)
+    {
+        if (_active == tab) return;
+        var previous = _active;
+        _active = tab;
+        if (previous is not null && _tabs.Contains(previous))
+        {
+            previous.Pane.OnHidden();
+            previous.Pane.Visibility = Visibility.Collapsed;
+        }
+        tab.Pane.Visibility = Visibility.Visible;
+        tab.Pane.OnShown();
+        foreach (var each in _tabs) StyleHeader(each);
+        UpdateHeader(tab);
+        UpdateTabBar();
+        tab.Header.BringIntoView();
+        // 가려진 탭에 있던 키보드 포커스를 창으로 가져와야 단축키가 새 탭으로 간다.
+        if (IsActive) Keyboard.Focus(this);
+    }
+
+    private void UpdateTabBar() => TabBar.Visibility = _fullscreen ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>빈 탭을 새로 만들어 보여 준다.</summary>
+    public void NewTab() => AddTab((string?)null);
+
+    private void OnNewTabClick(object sender, RoutedEventArgs e) => NewTab();
+
+    // 탭이 넘칠 때도 새 탭 버튼이 밀려나지 않게 탭들이 차지할 너비를 막아 둔다.
+    private void OnTabBarSizeChanged(object sender, SizeChangedEventArgs e) =>
+        TabScroll.MaxWidth = Math.Max(0, TabBar.ActualWidth - NewTabButton.Width - 28);
+
+    /// <summary>탭을 닫는다. 저장하지 않은 내용이 있으면 먼저 묻고, 닫지 않기로 했으면 false. 마지막 탭을 닫으면 창도 닫힌다.</summary>
+    private bool CloseTab(Tab tab)
+    {
+        if (!_tabs.Contains(tab)) return true;
+        // 무엇을 저장할지 묻는 동안 그 탭이 보이게 한다.
+        if (tab.Pane.HasUnsavedChanges) Select(tab);
+        if (!tab.Pane.ConfirmClose(() => CloseTab(tab))) return false;
+        Detach(tab);
+        tab.Pane.Release();
+        return true;
+    }
+
+    /// <summary>탭을 이 창에서 떼어 낸다. 남은 탭이 없으면 창을 닫는다.</summary>
+    private void Detach(Tab tab)
+    {
+        var index = _tabs.IndexOf(tab);
+        tab.Pane.HeaderChanged -= OnPaneHeaderChanged;
+        _tabs.RemoveAt(index);
+        TabStrip.Children.Remove(tab.Header);
+        Panes.Children.Remove(tab.Pane);
+        if (_tabs.Count == 0)
+        {
+            _closeConfirmed = true;
+            Close();
+            return;
+        }
+        if (_active == tab) Select(_tabs[Math.Min(index, _tabs.Count - 1)]);
+        UpdateTabBar();
+    }
+
+    private void MoveToNewWindow(Tab tab)
+    {
+        if (_tabs.Count < 2) return;
+        Detach(tab);
+        new MainWindow(_plugins, tab.Pane)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = Left + 32,
+            Top = Top + 32,
+            Width = ActualWidth,
+            Height = ActualHeight,
+        }.Show();
+    }
+
+    /// <summary>
+    /// 파일들을 연다. 이미 열려 있는 파일은 그 탭을 보여 주기만 해서, 같은 파일을 여러 번 열어도 하나만 뜬다.
+    /// 처음 여는 파일은 from(없으면 지금 탭)이 비어 있으면 거기에, 아니면 새 탭에 연다. 설정에서 새 창으로 열기를 켰으면 새 창에 연다.
+    /// 마지막 파일이 보이는 창을 돌려준다.
+    /// </summary>
+    public MainWindow OpenFiles(IReadOnlyList<string> paths, ViewerPane? from = null)
+    {
+        var shown = this;
+        foreach (var path in paths.Select(FullPath))
+        {
+            if (Find(path) is { } found)
+            {
+                found.Window.Select(found.Tab);
+                shown = found.Window;
+                continue;
+            }
+            var empty = from is { IsEmpty: true } ? from : _active is { Pane.IsEmpty: true } ? _active.Pane : null;
+            if (empty is not null && _tabs.FirstOrDefault(t => t.Pane == empty) is { } tab)
+            {
+                Select(tab);
+                empty.OpenFile(path);
+                shown = this;
+            }
+            else if (Settings.Current.OpenInNewWindow)
+            {
+                shown = new MainWindow(_plugins, [path]);
+                shown.Show();
+            }
+            else
+            {
+                AddTab(path);
+                shown = this;
+            }
+        }
+        if (shown != this) shown.BringToFront();
+        return shown;
+    }
+
+    /// <summary>이 파일을 열어 둔 탭을 모든 창에서 찾는다. path는 FullPath로 맞춘 경로여야 한다.</summary>
+    private static (MainWindow Window, Tab Tab)? Find(string path)
+    {
+        foreach (var window in All)
+            foreach (var tab in window._tabs)
+                if (tab.Pane.FilePath is { } open && string.Equals(FullPath(open), path, StringComparison.OrdinalIgnoreCase))
+                    return (window, tab);
+        return null;
+    }
+
+    private static string FullPath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path;
+        }
+    }
+
+    /// <summary>
+    /// 다른 프로세스가 넘긴 열기 요청을 받는다(탐색기에서 파일을 더블클릭했을 때). 가장 최근에 쓴 창에 열고, 파일이 보이는 창을 앞으로 올린다.
+    /// 파일 없이 앱만 또 켰으면 켤 때마다 빈 탭을 하나 새로 만든다. 떠 있는 창이 없으면 false.
+    /// </summary>
+    public static bool OpenExternal(IReadOnlyList<string> paths)
+    {
+        var window = _lastActive is not null && All.Contains(_lastActive) ? _lastActive : All.FirstOrDefault();
+        if (window is null) return false;
+        if (paths.Count == 0) window.NewTab();
+        window.OpenFiles(paths).BringToFront();
+        return true;
+    }
+
+    private void BringToFront()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (NativeMethods.IsIconic(hwnd)) NativeMethods.ShowWindow(hwnd, NativeMethods.ShowRestore);
+        Activate();
+        NativeMethods.SetForegroundWindow(hwnd);
+    }
+
+    public void ToggleFullscreen()
+    {
+        if (!_fullscreen)
+        {
+            _restoreState = WindowState;
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Normal;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            WindowState = _restoreState;
+        }
+        _fullscreen = !_fullscreen;
+        foreach (var tab in _tabs) tab.Pane.ApplyFullscreen(_fullscreen);
+        UpdateTabBar();
+        TakeKeyboardFocus();
+    }
+
+    public void TakeKeyboardFocus()
+    {
+        Activate();
+        NativeMethods.SetFocus(new WindowInteropHelper(this).Handle);
+        Keyboard.Focus(this);
+    }
+
+    /// <summary>이 창의 모든 탭에 닫아도 되는지 묻는다. 도장을 저장하기로 한 탭이 있으면 false를 돌려주고 저장이 끝난 뒤 retry를 부른다.</summary>
+    private bool ConfirmCloseTabs(Action retry)
+    {
+        foreach (var tab in _tabs.ToList())
+        {
+            if (!tab.Pane.HasUnsavedChanges) continue;
+            Select(tab);
+            if (!tab.Pane.ConfirmClose(retry)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>앱을 끝내기 전에 모든 창의 모든 탭에 묻는다.</summary>
+    public static bool ConfirmCloseAll(Action retry) => All.ToList().All(window => window.ConfirmCloseTabs(retry));
+
+    /// <summary>어느 창의 어느 탭에든 저장하지 않은 내용이 있는지.</summary>
+    public static bool HasUnsavedChanges => All.Any(window => window._tabs.Any(tab => tab.Pane.HasUnsavedChanges));
+
+    /// <summary>
+    /// 앱을 껐다 켤 때(업데이트) 다시 열 파일들. 열어 둔 탭을 모두 담고, 다시 켰을 때 보일 탭이 되도록 last(없으면 지금 보는 탭)를 맨 뒤에 둔다.
+    /// </summary>
+    public static IReadOnlyList<string> FilesToReopen(string? last = null)
+    {
+        var files = All.SelectMany(window => window._tabs).Select(tab => tab.Pane.FilePath).OfType<string>().Select(FullPath).Where(File.Exists)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var window = _lastActive is not null && All.Contains(_lastActive) ? _lastActive : All.FirstOrDefault();
+        last = last is not null ? FullPath(last) : window?._active?.Pane.FilePath is { } shown ? FullPath(shown) : null;
+        if (last is null) return files;
+        files.RemoveAll(file => string.Equals(file, last, StringComparison.OrdinalIgnoreCase));
+        files.Add(last);
+        return files;
+    }
+
+    public static void SetAllEnabled(bool enabled)
+    {
+        foreach (var window in All) window.IsEnabled = enabled;
+    }
+
+    // 제목 표시줄을 조작 막대와 같은 색으로 맞춘다(Windows 11 22000 이상, 그 아래에서는 무시된다).
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        Themes.ApplyTitleBar(this);
+        Motion.FadeIn((FrameworkElement)Content, rise: 0);
+    }
+
+    private void OnActivated(object? sender, EventArgs e) => _lastActive = this;
+
+    private void OnKeyDown(object sender, KeyEventArgs e)
+    {
+        var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (control && key == Key.Tab && _tabs.Count > 1)
+        {
+            var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
+            Select(_tabs[(_tabs.IndexOf(_active!) + step + _tabs.Count) % _tabs.Count]);
+            e.Handled = true;
+        }
+        else if (control && key == Key.T)
+        {
+            NewTab();
+            e.Handled = true;
+        }
+        else if (control && key is Key.W or Key.F4 && _active is not null)
+        {
+            CloseTab(_active);
+            e.Handled = true;
+        }
+        else _active?.Pane.HandleKey(e);
+    }
+
+    private void OnTabWheel(object sender, MouseWheelEventArgs e)
+    {
+        TabScroll.ScrollToHorizontalOffset(TabScroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
+
+    // 탭 줄 위에 놓은 파일. 탭 안에 놓은 것은 그 탭이 먼저 받아 처리한다.
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnDrop(object sender, DragEventArgs e)
+    {
+        if (e.Handled || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files) return;
+        e.Handled = true;
+        OpenFiles(files);
+    }
+
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (!ClosingForUpdate && !_closeConfirmed && !ConfirmCloseTabs(Close))
+        {
+            e.Cancel = true;
+            return;
+        }
+        foreach (var tab in _tabs) tab.Pane.Release();
+        if (_lastActive == this) _lastActive = null;
+    }
+}
