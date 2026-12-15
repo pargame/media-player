@@ -74,7 +74,7 @@ public partial class ViewerPane : UserControl
     public bool IsEmpty => FilePath is null;
 
     /// <summary>닫으면 사라질, 저장하지 않은 내용이 있는지.</summary>
-    public bool HasUnsavedChanges => _table is { IsDirty: true } || (_stampsDirty && _stamps.Count > 0);
+    public bool HasUnsavedChanges => _table is { IsDirty: true } || _textDirty || (_stampsDirty && _stamps.Count > 0);
 
     private MainWindow? Shell => Window.GetWindow(this) as MainWindow;
     private Window Host => Window.GetWindow(this) ?? Application.Current.MainWindow!;
@@ -166,7 +166,7 @@ public partial class ViewerPane : UserControl
         }
         // 명령줄로 받은 경로는 상대 경로이거나 /로 적혀 있을 수 있다. 같은 폴더의 파일 목록과 견줄 수 있게 맞춰 둔다.
         path = Path.GetFullPath(path);
-        if (!ConfirmLeaveTable() || !ConfirmLeaveStamps(() => OpenFile(path))) return;
+        if (!ConfirmLeaveTable() || !ConfirmLeaveText() || !ConfirmLeaveStamps(() => OpenFile(path))) return;
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
             OpenVideo(video, path);
@@ -314,6 +314,8 @@ public partial class ViewerPane : UserControl
         ImageView.Width = ImageView.Height = double.NaN;
         ClearTable();
         ClearStamps();
+        ClearTextEdit();
+        _textFormat = null;
     }
 
     private async Task OpenDocumentAsync(IDocumentRenderer renderer, string path)
@@ -335,6 +337,7 @@ public partial class ViewerPane : UserControl
             ShowAsCurrent(path);
             _document = document;
             _page = 0;
+            _textFormat = _plugins.FindText(Path.GetExtension(path));
             SetKind(MediaKind.Document);
             SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
             // 첫 쪽이 그려진 뒤에 나타나게 한다.
@@ -416,6 +419,7 @@ public partial class ViewerPane : UserControl
             element.Visibility = tableOnly;
         SaveAsButton.Visibility = kind == MediaKind.None ? Visibility.Collapsed : Visibility.Visible;
         PrintButton.Visibility = CanPrint ? Visibility.Visible : Visibility.Collapsed;
+        UpdateTextEditUi();
 
         UpdateNavigationButtons();
         var name = _currentPath is null || kind == MediaKind.None ? null : Path.GetFileName(_currentPath);
@@ -644,6 +648,12 @@ public partial class ViewerPane : UserControl
             if (HandleTableKey(e)) e.Handled = true;
             return;
         }
+        // 글을 고치는 동안에도 글자·방향키는 입력 상자가 써야 한다.
+        if (TextEditing)
+        {
+            if (HandleTextKey(e)) e.Handled = true;
+            return;
+        }
         if (HandleStampKey(e))
         {
             e.Handled = true;
@@ -678,13 +688,13 @@ public partial class ViewerPane : UserControl
 
     private void OnStageMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2 && _kind != MediaKind.Table) RequestFullscreen();
+        if (e.ClickCount == 2 && _kind != MediaKind.Table && !TextEditing) RequestFullscreen();
     }
 
     private void OnStageWheel(object sender, MouseWheelEventArgs e)
     {
         if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
-        else if (_kind == MediaKind.Document) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
+        else if (_kind == MediaKind.Document && !TextEditing) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
     }
 
     private void OnStageSizeChanged(object sender, SizeChangedEventArgs e)
@@ -729,7 +739,7 @@ public partial class ViewerPane : UserControl
     /// 탭이나 창을 닫기 전에 저장하지 않은 내용을 묻는다. 닫아도 되면 true.
     /// 도장을 저장하기로 했으면 false를 돌려주고, 저장이 끝난 뒤 retry를 부른다.
     /// </summary>
-    public bool ConfirmClose(Action retry) => ConfirmLeaveTable() && ConfirmLeaveStamps(retry);
+    public bool ConfirmClose(Action retry) => ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveStamps(retry);
 
     /// <summary>탭을 닫을 때 한 번 부른다. 하던 일을 멈추고 쥐고 있던 파일과 동영상 엔진을 놓는다.</summary>
     public void Release()

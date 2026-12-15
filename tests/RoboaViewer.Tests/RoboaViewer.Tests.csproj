@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\RoboaViewer.App\RoboaViewer.App.csproj" />
     <ProjectReference Include="..\..\plugins\RoboaViewer.Plugin.Csv\RoboaViewer.Plugin.Csv.csproj" />
     <ProjectReference Include="..\..\plugins\RoboaViewer.Plugin.Excel\RoboaViewer.Plugin.Excel.csproj" />
+    <ProjectReference Include="..\..\plugins\RoboaViewer.Plugin.Documents\RoboaViewer.Plugin.Documents.csproj" />
   </ItemGroup>
 
 </Project>

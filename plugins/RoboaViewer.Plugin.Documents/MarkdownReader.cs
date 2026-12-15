@@ -71,18 +71,7 @@ internal sealed partial class MarkdownReader
         return [section];
     }
 
-    /// <summary>BOM이 없으면 UTF-8로 읽어 보고, 깨지면 한글 Windows 기본 인코딩(CP949)으로 읽는다.</summary>
-    private static string ReadText(string path)
-    {
-        var bytes = SharedFile.ReadAllBytes(path);
-        using (var probe = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true))
-        {
-            try { return probe.ReadToEnd(); }
-            catch (DecoderFallbackException) { }
-        }
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        return Encoding.GetEncoding(949).GetString(bytes);
-    }
+    private static string ReadText(string path) => TextFile.Read(path).Text;
 
     private void AddBlock(List<DocBlock> output, Block block, int depth, CharStyle style)
     {

@@ -1,0 +1,202 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using RoboaViewer.Core;
+
+namespace RoboaViewer.App;
+
+/// <summary>
+/// 텍스트·마크다운처럼 글자로만 된 문서를 고치는 화면. 쪽으로 그린 문서 위에 원문을 담은 입력 상자를 덮어 고치고,
+/// 고치기를 끝내면 저장한 내용으로 문서를 다시 그린다. 읽고 쓰는 일은 문서 플러그인(ITextDocumentFormat)이 한다.
+/// </summary>
+public partial class ViewerPane
+{
+    // 지금 보는 문서를 글로 고칠 수 있게 해 주는 형식. 고칠 수 없는 문서면 null.
+    private ITextDocumentFormat? _textFormat;
+    // 고치는 중인 원문. 고치는 중이 아니면 null.
+    private TextDocument? _textDocument;
+    private bool _textDirty;
+    // 고치는 동안 저장한 적이 있어서, 끝낼 때 문서를 다시 그려야 하는지.
+    private bool _textSaved;
+    private bool _fillingText;
+
+    private bool TextEditing => _textDocument is not null;
+
+    private void OnEditTextClick(object sender, RoutedEventArgs e) => _ = SetTextEditingAsync(EditTextButton.IsChecked == true);
+
+    private void OnSaveTextClick(object sender, RoutedEventArgs e) => SaveText();
+
+    private async Task SetTextEditingAsync(bool on)
+    {
+        if (on == TextEditing)
+        {
+            EditTextButton.IsChecked = TextEditing;
+            return;
+        }
+        if (!on)
+        {
+            if (!ConfirmLeaveText())
+            {
+                EditTextButton.IsChecked = true;
+                return;
+            }
+            var reload = _textSaved;
+            ClearTextEdit();
+            UpdateTextEditUi();
+            if (reload) await ReloadDocumentAsync();
+            return;
+        }
+
+        EditTextButton.IsChecked = false;
+        if (_textFormat is not { } format || _currentPath is not { } path || _kind != MediaKind.Document) return;
+        // 얹어 둔 도장은 쪽 위치에 묶여 있어서 글이 바뀌면 어긋난다. 먼저 저장할지 묻고 걷어 낸다.
+        if (!ConfirmLeaveStamps(() => _ = SetTextEditingAsync(true))) return;
+        ClearStamps();
+        ShowStampPanel(false);
+        TextDocument document;
+        try
+        {
+            document = await Task.Run(() => format.ReadText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ShowStatus($"글을 읽지 못했어요: {ex.Message}");
+            return;
+        }
+        if (path != _currentPath || _kind != MediaKind.Document) return;
+
+        _textDocument = document;
+        _textDirty = false;
+        _textSaved = false;
+        _fillingText = true;
+        // 되돌리기 기록을 비워서, 다른 파일에서 고친 것이 되돌려지지 않게 한다.
+        TextEditBox.IsUndoEnabled = false;
+        TextEditBox.Text = document.Text;
+        TextEditBox.IsUndoEnabled = true;
+        _fillingText = false;
+        UpdateTextEditUi();
+        Motion.FadeIn(TextEditHost, rise: 8);
+        TextEditBox.CaretIndex = 0;
+        TextEditBox.ScrollToHome();
+        Keyboard.Focus(TextEditBox);
+    }
+
+    private void OnTextEditChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_fillingText || !TextEditing || _textDirty) return;
+        _textDirty = true;
+        UpdateTextEditUi();
+    }
+
+    /// <summary>고친 글을 저장한다. 저장했으면 true.</summary>
+    private bool SaveText()
+    {
+        if (_textDocument is not { } document || _textFormat is not { } format || _currentPath is not { } path) return false;
+        try
+        {
+            document = document with { Text = TextEditBox.Text };
+            format.WriteText(document, path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(Host, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        _textDocument = document;
+        _textDirty = false;
+        _textSaved = true;
+        UpdateTextEditUi();
+        ShowStatus("저장했어요");
+        return true;
+    }
+
+    /// <summary>고친 글을 두고 다른 파일로 넘어가거나 닫기 전에 저장할지 묻는다. 계속해도 되면 true.</summary>
+    private bool ConfirmLeaveText()
+    {
+        if (!TextEditing || !_textDirty || _currentPath is null) return true;
+        var answer = MessageBox.Show(Host, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장할까요?", AppTitle,
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        return answer switch
+        {
+            MessageBoxResult.Yes => SaveText(),
+            MessageBoxResult.No => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>고치기 화면을 치운다. 다른 파일을 띄우기 직전과 고치기를 끝낼 때 부른다.</summary>
+    private void ClearTextEdit()
+    {
+        _textDocument = null;
+        _textDirty = false;
+        _textSaved = false;
+        _fillingText = true;
+        TextEditBox.Clear();
+        _fillingText = false;
+    }
+
+    /// <summary>고치는 중인지에 따라 화면과 단추, 탭 이름을 맞춘다.</summary>
+    private void UpdateTextEditUi()
+    {
+        var editing = TextEditing;
+        var document = _kind == MediaKind.Document;
+        TextEditHost.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        EditTextButton.IsChecked = editing;
+        EditTextButton.Visibility = document && _textFormat is not null ? Visibility.Visible : Visibility.Collapsed;
+        SaveTextButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        SaveTextButton.IsEnabled = _textDirty;
+        // 고치는 동안에는 쪽으로 그린 문서를 다루는 단추를 치운다. 저장하기 전의 문서가 인쇄되거나 도장이 얹히지 않게 한다.
+        var paged = document && !editing ? Visibility.Visible : Visibility.Collapsed;
+        foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton }) element.Visibility = paged;
+        if (!document) return;
+        StampButton.Visibility = PrintButton.Visibility = SaveAsButton.Visibility = paged;
+        if (_currentPath is not { } path) return;
+        var name = Path.GetFileName(path);
+        var marked = _textDirty ? $"{name} *" : name;
+        TitleText.Text = marked;
+        if (Header != marked) SetHeader(marked);
+        if (editing) SetDefaultStatus(DescribeFile(path, "고치는 중", _textDirty ? "저장 안 함" : null));
+        else if (_document is { } shown) SetDefaultStatus(DescribeFile(path, $"{shown.PageCount}쪽"));
+    }
+
+    /// <summary>저장한 내용으로 문서를 다시 열어 그린다. 보던 쪽이 남아 있으면 그 쪽을 그대로 보여 준다.</summary>
+    private async Task ReloadDocumentAsync()
+    {
+        if (_currentPath is not { } path || _plugins.FindDocument(Path.GetExtension(path)) is not { } renderer) return;
+        var version = _openVersion;
+        using var busy = Busy("고친 내용으로 다시 그리는 중이에요");
+        try
+        {
+            var document = await Task.Run(() => renderer.Open(path));
+            if (version != _openVersion || path != _currentPath)
+            {
+                document.Dispose();
+                return;
+            }
+            _document?.Dispose();
+            _document = document;
+            _page = Math.Min(_page, document.PageCount - 1);
+            SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
+            await RenderPageAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"문서를 다시 그리지 못했어요: {ex.Message}");
+        }
+    }
+
+    /// <summary>고치는 동안에는 글자와 방향키를 입력 상자에 맡기고 여기서는 저장·열기·전체 화면만 받는다.</summary>
+    private bool HandleTextKey(KeyEventArgs e)
+    {
+        var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        switch (e.Key)
+        {
+            case Key.S when control: SaveText(); return true;
+            case Key.O when control: ShowOpenDialog(); return true;
+            case Key.F11: RequestFullscreen(); return true;
+            case Key.Escape when _fullscreen: RequestFullscreen(); return true;
+            default: return false;
+        }
+    }
+}

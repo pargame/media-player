@@ -78,6 +78,14 @@
                          SelectionChanged="OnSheetTabChanged" PreviewMouseWheel="OnSheetTabsWheel" />
             </Grid>
 
+            <!-- 텍스트·마크다운 고치기 화면. 쪽으로 그린 문서를 덮는다. -->
+            <Grid x:Name="TextEditHost" Visibility="Collapsed" Background="{DynamicResource TableBrush}">
+                <TextBox x:Name="TextEditBox" Style="{StaticResource TextEditor}" AcceptsReturn="True" AcceptsTab="True"
+                         TextWrapping="Wrap" AllowDrop="False" Padding="44,30,28,30"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                         TextChanged="OnTextEditChanged" />
+            </Grid>
+
             <Grid x:Name="Placeholder">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Border Width="96" Height="96" CornerRadius="28" Background="{DynamicResource BarBrush}"
@@ -319,6 +327,16 @@
                                 <TextBlock Text="도장" VerticalAlignment="Center" />
                             </StackPanel>
                         </ToggleButton>
+                        <ToggleButton x:Name="EditTextButton" Style="{StaticResource ChipToggle}"
+                                      ToolTip="글을 고쳐서 저장하기 · 다시 누르면 고치기를 끝내요" Click="OnEditTextClick">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE70F;" FontFamily="{StaticResource IconFont}" FontSize="15"
+                                           VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="고치기" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <Button x:Name="SaveTextButton" Style="{StaticResource IconButton}" Content="&#xE74E;"
+                                ToolTip="저장 (Ctrl+S)" Click="OnSaveTextClick" />
                         <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Content="&#xE7A7;"
                                 ToolTip="실행 취소 (Ctrl+Z)" Click="OnUndoClick" />
                         <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Content="&#xE7A6;"
