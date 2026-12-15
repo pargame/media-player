@@ -41,6 +41,12 @@ public partial class ViewerPane
         if (show && !CanStamp) return;
         StampPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         UpdateEditButton();
+        // 편집기로 보던 문서는 도장을 넣는 동안 쪽 보기로 바꾼다.
+        if (_webActive)
+        {
+            UpdateWebEditorSurface();
+            UpdateTextEditUi();
+        }
         // 도장 층은 도장 모드에서만 빈 곳 클릭(고른 것 풀기)을 받는다.
         StampLayer.Background = show ? Brushes.Transparent : null;
         if (show)
@@ -429,6 +435,7 @@ public partial class ViewerPane
     {
         UpdateEditButton();
         var menu = new ContextMenu { PlacementTarget = EditButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        if (_webActive && !StampMode) menu.Items.Add(Item("저장 (Ctrl+S)", () => _ = SaveWebEditorAsync(), _webDirty));
         if (_kind == MediaKind.Document && CanEditText)
         {
             if (TextEditing)

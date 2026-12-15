@@ -387,25 +387,31 @@ public partial class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (control && key == Key.Tab && _tabs.Count > 1)
+        if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
+        else _active?.Pane.HandleKey(e);
+    }
+
+    /// <summary>창이 맡는 단축키(탭 넘기기·새 탭·탭 닫기). 처리했으면 true. 웹 편집기 안에서 누른 키도 탭이 여기로 넘긴다.</summary>
+    public bool HandleShortcut(Key key, ModifierKeys modifiers)
+    {
+        if (!modifiers.HasFlag(ModifierKeys.Control)) return false;
+        if (key == Key.Tab && _tabs.Count > 1)
         {
-            var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
+            var step = modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
             Select(_tabs[(_tabs.IndexOf(_active!) + step + _tabs.Count) % _tabs.Count]);
-            e.Handled = true;
+            return true;
         }
-        else if (control && key == Key.T)
+        if (key == Key.T)
         {
             NewTab();
-            e.Handled = true;
+            return true;
         }
-        else if (control && key is Key.W or Key.F4 && _active is not null)
+        if (key is Key.W or Key.F4 && _active is not null)
         {
             CloseTab(_active);
-            e.Handled = true;
+            return true;
         }
-        else _active?.Pane.HandleKey(e);
+        return false;
     }
 
     private void OnTabWheel(object sender, MouseWheelEventArgs e)

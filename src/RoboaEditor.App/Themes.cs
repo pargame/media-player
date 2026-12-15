@@ -115,10 +115,14 @@ internal static class Themes
         };
     }
 
+    /// <summary>적용한 색 묶음이 바뀌었다. WPF 밖에서 그리는 화면(웹 편집기)이 따라 바꾼다.</summary>
+    public static event Action? Changed;
+
     private static void Apply(Theme theme)
     {
         _applied = true;
         Current = theme;
+        Changed?.Invoke();
         var resources = Application.Current.Resources;
         // 덧칠 색: 어두운 테마에서는 흰색을, 밝은 테마에서는 검은색을 옅게 얹는다.
         var ink = theme.Dark ? Colors.White : Colors.Black;

@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 한글 편집기(rhwp-studio)를 띄우는 웹 화면. 실행에 쓰는 WebView2 엔진은 Windows 10·11에 들어 있다. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\RoboaEditor.Core\RoboaEditor.Core.csproj" />
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
   </ItemGroup>
@@ -49,6 +54,35 @@
     <ItemGroup>
       <ResolvedFileToPublish Include="@(_PluginFile)" RelativePath="plugins\%(_PluginFile.PluginName)\%(_PluginFile.RecursiveDir)%(_PluginFile.Filename)%(_PluginFile.Extension)"
                              CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <!-- 웹 편집기: 저장소에 있는 연결 파일(WebEditors\<이름>\)과, 빌드할 때 받아 오는 편집기 본체(vendor\<이름>-editor\)를
+       앱의 editors\<이름>\ 한 폴더에 모은다. 편집기 본체가 없으면 처음 빌드할 때 받는다. -->
+  <PropertyGroup>
+    <HangulEditorVendor>$(MSBuildProjectDirectory)\..\..\vendor\hangul-editor</HangulEditorVendor>
+  </PropertyGroup>
+
+  <Target Name="FetchHangulEditor" BeforeTargets="BeforeBuild" Condition="!Exists('$(HangulEditorVendor)\viewer.html')">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-hangul-editor.ps1&quot; -Destination &quot;$(HangulEditorVendor)&quot;" />
+  </Target>
+
+  <Target Name="CollectWebEditorFiles">
+    <ItemGroup>
+      <_WebEditorOwn Include="WebEditors\**\*" />
+      <_WebEditorVendor Include="$(HangulEditorVendor)\**\*" />
+      <_WebEditorFile Include="@(_WebEditorOwn)" RelativePath="editors\%(_WebEditorOwn.RecursiveDir)%(_WebEditorOwn.Filename)%(_WebEditorOwn.Extension)" />
+      <_WebEditorFile Include="@(_WebEditorVendor)" RelativePath="editors\hangul\%(_WebEditorVendor.RecursiveDir)%(_WebEditorVendor.Filename)%(_WebEditorVendor.Extension)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyWebEditors" AfterTargets="Build" DependsOnTargets="CollectWebEditorFiles">
+    <Copy SourceFiles="@(_WebEditorFile)" DestinationFiles="@(_WebEditorFile->'$(OutDir)%(RelativePath)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishWebEditors" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CollectWebEditorFiles">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_WebEditorFile)" RelativePath="%(_WebEditorFile.RelativePath)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 

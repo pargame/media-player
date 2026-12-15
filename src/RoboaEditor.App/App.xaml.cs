@@ -60,6 +60,7 @@ public partial class App : Application
         MainWindow = new MainWindow(_plugins, open);
         MainWindow.Show();
         RegisterQuietly(_plugins);
+        WebEditorView.Prewarm();
     }
 
     /// <summary>

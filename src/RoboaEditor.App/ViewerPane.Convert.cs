@@ -14,6 +14,8 @@ public partial class ViewerPane
     private void ShowSaveMenu()
     {
         if (_kind == MediaKind.None || _currentPath is null || _converting) return;
+        // 다른 형식으로 저장은 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
+        if (!ConfirmLeaveWebEditor(ShowSaveMenu, "다른 형식으로 저장")) return;
         var menu = new ContextMenu { PlacementTarget = SaveAsButton, Placement = PlacementMode.Top };
         foreach (var item in BuildSaveMenu(_currentPath)) menu.Items.Add(item);
         if (menu.Items.Count == 0) return;

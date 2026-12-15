@@ -26,6 +26,8 @@
                 <Canvas x:Name="StampLayer" ClipToBounds="True" SizeChanged="OnStampLayerSizeChanged"
                         MouseLeftButtonDown="OnStampLayerMouseDown" />
             </Grid>
+            <!-- 웹 편집기(한글 편집기 등). 편집기가 있는 문서는 쪽 보기 대신 이것을 보여 준다. -->
+            <ContentControl x:Name="WebEditorSlot" Focusable="False" Visibility="Collapsed" />
             <!-- 표 편집 화면. 위에 수식 입력줄과 찾기 상자가 있고, 시트가 여러 개면 아래에 시트 탭이 나온다. -->
             <Grid x:Name="TableHost" Visibility="Collapsed">
                 <Grid.RowDefinitions>

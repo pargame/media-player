@@ -61,15 +61,27 @@ Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번
 
 도장은 원본 파일을 건드리지 않습니다. 패널의 저장 버튼이나 저장 메뉴의 "도장 찍은 …" 항목을 누르면 문서는 쪽마다 그림으로 그려 도장을 합친 PDF로, 사진은 PNG·JPG·PDF 중 고른 형식으로 따로 저장합니다. 문서를 PDF로 바꿀 때와 같은 배율로 그리므로 이 PDF의 글자도 고르거나 찾을 수 없습니다. 도장을 넣고 저장하지 않은 채 다른 파일로 넘어가거나 창을 닫으면 저장할지 묻고, 저장을 고르면 저장이 끝난 뒤 넘어가거나 닫습니다. 넣어 둔 그림은 `%LOCALAPPDATA%\<실행 파일 이름>\Stamps`에 복사해 두므로 원본 그림을 옮기거나 지워도 남고, 패널에서 그림을 오른쪽 클릭해 목록에서 뺄 수 있습니다.
 
+### 한글 편집기
+
+한글 문서(.hwp, .hwpx)는 열면 바로 한글 편집기로 보입니다. 한글 프로그램처럼 메뉴, 도구 상자, 눈금자가 있고 쪽 위에서 바로 글을 쓰고 글자·문단 모양과 표를 고칩니다. 고친 내용이 있으면 탭 이름과 창 제목에 `*`가 붙고, Ctrl+S(또는 연필 아이콘 메뉴의 "저장", 편집기 "파일" 메뉴의 "저장")로 원래 파일에 원래 형식(.hwp는 .hwp, .hwpx는 .hwpx)으로 저장합니다. 저장하지 않고 다른 파일로 넘어가거나 탭을 닫으면 저장할지 묻습니다.
+
+편집기는 공개 HWP 엔진 [rhwp](https://github.com/edwardkim/rhwp)(MIT)의 웹 편집기 rhwp-studio이고, 앱은 이것을 WebView2(Windows 10·11에 들어 있는 Edge 엔진)로 띄웁니다. 편집기 파일은 앱에 함께 들어 있어서 인터넷이 없어도 열리고, 함초롬 글꼴처럼 편집기가 인터넷에서 받는 글꼴만 처음 한 번 받아 둡니다. 이 PC에 WebView2가 없거나 편집기를 띄우지 못하면 예전처럼 쪽으로 그린 보기로 엽니다.
+
+파일 열기·저장·인쇄는 앱이 맡습니다. 편집기의 새로 만들기·열기·다른 이름으로 저장·인쇄 메뉴는 숨기고, 편집기 안에서 누른 Ctrl+S·Ctrl+O·Ctrl+P·Ctrl+Tab·Ctrl+T·Ctrl+W·F11은 앱으로 넘깁니다. 인쇄, 다른 형식으로 저장, 도장은 저장된 파일로 하므로, 고친 내용이 있으면 먼저 저장할지 묻습니다. 도장을 넣는 동안에는 쪽으로 그린 보기로 바뀌었다가 도장 넣기를 닫으면 편집기로 돌아옵니다.
+
+앱은 확장자를 직접 알지 않습니다. 앱 폴더의 `editors\<이름>\editor.json`이 편집기 이름, 첫 화면 파일, 여는 확장자와 저장 형식을 적고(`WebEditor`), 탭은 그 목록에서 찾은 편집기를 `WebEditorView`로 띄웁니다(`ViewerPane.WebEditor.cs`). 편집기 폴더는 가상 주소(`https://<이름>.editor.roboa/`)로 내어 주고, 연결 페이지 `roboa-host.html`이 [@rhwp/editor](https://www.npmjs.com/package/@rhwp/editor)(MIT)로 편집기와 이야기하며 앱과는 WebView2 메시지로 주고받습니다. 파일 넣기(`load`), 꺼내기(`export`), 저장 알림(`saved`)을 요청하고, 편집기는 고친 내용 여부(`dirty`)와 앱 단축키(`key`)를 알립니다. 고친 내용 여부는 편집기가 고친 내용이 있을 때 페이지 닫기(`beforeunload`)를 막는 것을 이용해, 입력이 있을 때마다 그 처리기를 불러 봐서 알아냅니다. WebView2의 데이터(받아 둔 글꼴, 편집기 설정)는 `%LOCALAPPDATA%\<앱 이름>\WebView2`에 둡니다.
+
+편집기 본체는 저장소에 넣지 않습니다. 앱을 빌드할 때 `vendor\hangul-editor\`가 없으면 `scripts/fetch-hangul-editor.ps1`이 rhwp 0.9.0 Chrome 확장 zip(그 안의 rhwp-studio 빌드), npm의 @rhwp/editor 0.9.2, rhwp 라이선스를 받아 SHA-256이 고정값과 맞는지 확인한 뒤 풀어 두고, 빌드와 게시는 이것을 `WebEditors\hangul\`의 연결 파일과 함께 `editors\hangul\`로 넣습니다. 다른 버전으로 바꾸려면 이 스크립트의 주소와 SHA-256을 함께 바꾸고 `vendor\hangul-editor\`를 지운 뒤 다시 빌드합니다.
+
 ### 글 고치기
 
-문서를 볼 때 조작 막대에 "고치기"가 나오면 그 문서의 글을 고쳐 저장할 수 있습니다. 저장 버튼이나 Ctrl+S로 저장하고, 고친 내용이 있으면 탭 이름과 창 제목에 `*`가 붙으며, 저장하지 않고 다른 파일로 넘어가거나 탭을 닫으면 저장할지 묻습니다. "고치기"를 다시 누르면 고치기를 끝내고 저장한 내용으로 쪽을 다시 그립니다. 고치는 동안에는 쪽 넘기기·도장·인쇄·다른 형식으로 저장 버튼을 숨기는데, 이 기능들은 디스크에 저장된 문서를 쓰기 때문입니다.
+한글 문서 말고 텍스트·마크다운·Word 문서는 조작 막대 오른쪽의 연필 아이콘을 누르고 "글 고치기"를 고르면 그 문서의 글을 고쳐 저장할 수 있습니다. 저장 버튼이나 Ctrl+S로 저장하고, 고친 내용이 있으면 탭 이름과 창 제목에 `*`가 붙으며, 저장하지 않고 다른 파일로 넘어가거나 탭을 닫으면 저장할지 묻습니다. 연필 아이콘 메뉴의 "고치기 끝내기"를 누르면 고치기를 끝내고 저장한 내용으로 쪽을 다시 그립니다. 고치는 동안에는 쪽 넘기기·인쇄·다른 형식으로 저장 버튼을 숨기고 연필 메뉴에서 도장도 빼는데, 이 기능들은 디스크에 저장된 문서를 쓰기 때문입니다.
 
 | 문서 | 고치는 방식 |
 | --- | --- |
 | 텍스트(.txt), 마크다운(.md) | 원문 전체가 입력 상자 하나에 뜹니다. |
-| 한글(.hwpx), Word(.docx) | 문단마다 입력 칸이 하나씩 뜨고(표 안의 문단 포함), 글자만 고칩니다. Enter는 다음 문단으로 넘어갑니다. |
-| 예전 한글(.hwp) | 고칠 수 없습니다. 저장 메뉴의 "한글 문서(HWPX)로 저장"으로 바꾸면 바꾼 문서가 새 탭으로 열리고, 거기서 고칠 수 있습니다. |
+| Word(.docx), 한글 편집기를 띄우지 못한 .hwpx | 문단마다 입력 칸이 하나씩 뜨고(표 안의 문단 포함), 글자만 고칩니다. Enter는 다음 문단으로 넘어갑니다. |
+| 한글(.hwp, .hwpx) | 한글 편집기에서 바로 고칩니다(위 "한글 편집기"). |
 | 예전 Word(.doc), PDF | 고칠 수 없습니다. Word에서 .docx로 저장하면 고칠 수 있습니다. |
 
 텍스트·마크다운은 읽을 때의 인코딩(UTF-8, BOM 있는 UTF-8, UTF-16, CP949)과 줄 끝 모양(CRLF·LF)을 지켜 저장합니다. CP949로 된 파일에 그 인코딩에 없는 글자(이모지 등)를 넣었으면 글자가 물음표로 바뀌지 않도록 BOM 있는 UTF-8로 바꿔 씁니다.
@@ -215,6 +227,7 @@ tests/
   RoboaEditor.Tests/    자동 점검(표 편집기, CSV·엑셀 플러그인, 인쇄, 기본 앱 등록, 하나만 켜 두기)
 scripts/
   fetch-libmpv.ps1      libmpv 내려받기
+  fetch-hangul-editor.ps1  한글 편집기(rhwp-studio와 @rhwp/editor) 내려받기
   install.ps1           현재 사용자용 설치·기본 앱 등록·제거(소스 빌드 또는 릴리스 zip)
   make-icon.ps1         앱 아이콘(src/RoboaEditor.App/app.ico) 그리기: 로보아 심볼(r과 점)에 재생 세모를 넣은 모양. 색이나 모양을 바꾸려면 이 스크립트를 고쳐서 다시 돌린다(-Preview로 크기별 모습을 PNG로 볼 수 있다)
   package.ps1           다른 PC용 릴리스 zip과 휴대용 실행 파일 하나 만들기
@@ -275,4 +288,4 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
 
 ## 라이선스
 
-[GPL-3.0](LICENSE). 함께 배포되는 libmpv(shinchiro 빌드)는 GPL 구성 요소를 포함하고, 마크다운 해석에 쓰는 Markdig는 BSD-2-Clause, 엑셀을 다루는 ClosedXML과 그 의존 패키지(ClosedXML.Parser, DocumentFormat.OpenXml, ExcelNumberFormat, RBush)는 MIT, SixLabors.Fonts 1.0은 Apache-2.0 라이선스입니다. hwp를 hwpx로 바꿀 때 처음 한 번 내려받는 rhwp 명령줄 도구는 뷰어와 함께 배포하지 않으며 MIT 라이선스입니다.
+[GPL-3.0](LICENSE). 함께 배포되는 libmpv(shinchiro 빌드)는 GPL 구성 요소를 포함하고, 마크다운 해석에 쓰는 Markdig는 BSD-2-Clause, 엑셀을 다루는 ClosedXML과 그 의존 패키지(ClosedXML.Parser, DocumentFormat.OpenXml, ExcelNumberFormat, RBush)는 MIT, SixLabors.Fonts 1.0은 Apache-2.0 라이선스입니다. 앱에 함께 들어 있는 한글 편집기(rhwp-studio, @rhwp/editor)와 hwp를 hwpx로 바꿀 때 처음 한 번 내려받는 rhwp 명령줄 도구는 MIT 라이선스이고, 편집기 폴더의 `LICENSE-rhwp.txt`와 `THIRD_PARTY_LICENSES.md`에 고지가 있습니다. WebView2 SDK는 Microsoft의 BSD 스타일 라이선스입니다.

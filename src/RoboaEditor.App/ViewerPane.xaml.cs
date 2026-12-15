@@ -74,7 +74,7 @@ public partial class ViewerPane : UserControl
     public bool IsEmpty => FilePath is null;
 
     /// <summary>닫으면 사라질, 저장하지 않은 내용이 있는지.</summary>
-    public bool HasUnsavedChanges => _table is { IsDirty: true } || _textDirty || (_stampsDirty && _stamps.Count > 0);
+    public bool HasUnsavedChanges => _table is { IsDirty: true } || _textDirty || _webDirty || (_stampsDirty && _stamps.Count > 0);
 
     private MainWindow? Shell => Window.GetWindow(this) as MainWindow;
     private Window Host => Window.GetWindow(this) ?? Application.Current.MainWindow!;
@@ -165,7 +165,8 @@ public partial class ViewerPane : UserControl
         }
         // 명령줄로 받은 경로는 상대 경로이거나 /로 적혀 있을 수 있다. 같은 폴더의 파일 목록과 견줄 수 있게 맞춰 둔다.
         path = Path.GetFullPath(path);
-        if (!ConfirmLeaveTable() || !ConfirmLeaveText() || !ConfirmLeaveStamps(() => OpenFile(path))) return;
+        if (!ConfirmLeaveTable() || !ConfirmLeaveText() || !ConfirmLeaveWebEditor(() => OpenFile(path))
+            || !ConfirmLeaveStamps(() => OpenFile(path))) return;
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
             OpenVideo(video, path);
@@ -314,6 +315,7 @@ public partial class ViewerPane : UserControl
         ClearTable();
         ClearStamps();
         ClearTextEdit();
+        ClearWebEditor();
         _textFormat = null;
         _paragraphFormat = null;
     }
@@ -341,6 +343,8 @@ public partial class ViewerPane : UserControl
             _paragraphFormat = _plugins.FindParagraphs(Path.GetExtension(path));
             SetKind(MediaKind.Document);
             SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
+            // 편집기가 있는 형식은 편집기로 보여 준다. 다 열릴 때까지 여는 중 화면이 그대로 덮고 있다.
+            if (WebEditor.Find(path) is { } editor && await ShowWebEditorAsync(editor, path, version)) return;
             // 첫 쪽이 그려진 뒤에 나타나게 한다.
             if (wasEmpty) PageHost.Opacity = 0;
             await RenderPageAsync();
@@ -399,6 +403,7 @@ public partial class ViewerPane : UserControl
     private void SetKind(MediaKind kind)
     {
         _kind = kind;
+        if (kind != MediaKind.Document && _webActive) ClearWebEditor();
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         Placeholder.Visibility = kind == MediaKind.None ? Visibility.Visible : Visibility.Collapsed;
@@ -649,6 +654,12 @@ public partial class ViewerPane : UserControl
             if (HandleTableKey(e)) e.Handled = true;
             return;
         }
+        // 편집기를 보고 있으면 글자·방향키는 편집기가 쓴다.
+        if (_webActive && !StampMode)
+        {
+            if (HandleWebEditorKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
+            return;
+        }
         // 글을 고치는 동안에도 글자·방향키는 입력 상자가 써야 한다.
         if (TextEditing)
         {
@@ -735,7 +746,7 @@ public partial class ViewerPane : UserControl
     /// 탭이나 창을 닫기 전에 저장하지 않은 내용을 묻는다. 닫아도 되면 true.
     /// 도장을 저장하기로 했으면 false를 돌려주고, 저장이 끝난 뒤 retry를 부른다.
     /// </summary>
-    public bool ConfirmClose(Action retry) => ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveStamps(retry);
+    public bool ConfirmClose(Action retry) => ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveWebEditor(retry) && ConfirmLeaveStamps(retry);
 
     /// <summary>탭을 닫을 때 한 번 부른다. 하던 일을 멈추고 쥐고 있던 파일과 동영상 엔진을 놓는다.</summary>
     public void Release()
@@ -748,6 +759,7 @@ public partial class ViewerPane : UserControl
         _resizeTimer.Stop();
         _closing.Cancel();
         _document?.Dispose();
+        _web?.Dispose();
         _plugins.Dispose();
     }
 }

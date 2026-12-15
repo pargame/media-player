@@ -28,7 +28,8 @@ public partial class ViewerPane
     private bool _fillingText;
 
     private bool TextEditing => _textDocument is not null || _paragraphDocument is not null;
-    private bool CanEditText => _textFormat is not null || _paragraphFormat is not null;
+    // 편집기로 보고 있는 문서는 편집기에서 고치므로 여기 고치기 화면은 쓰지 않는다.
+    private bool CanEditText => !_webActive && (_textFormat is not null || _paragraphFormat is not null);
 
     private static bool IsFileError(Exception ex) =>
         ex is IOException or UnauthorizedAccessException or InvalidDataException or XmlException;
@@ -196,16 +197,18 @@ public partial class ViewerPane
         SaveTextButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         SaveTextButton.IsEnabled = _textDirty;
         // 고치는 동안에는 쪽으로 그린 문서를 다루는 단추를 치운다. 저장하기 전의 문서가 인쇄되거나 도장이 얹히지 않게 한다.
-        var paged = document && !editing ? Visibility.Visible : Visibility.Collapsed;
+        // 편집기는 쪽을 스스로 넘기므로 쪽 단추도 치운다.
+        var paged = document && !editing && (!_webActive || StampMode) ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton }) element.Visibility = paged;
         if (!document) return;
-        PrintButton.Visibility = SaveAsButton.Visibility = paged;
+        PrintButton.Visibility = SaveAsButton.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
         if (_currentPath is not { } path) return;
         var name = Path.GetFileName(path);
-        var marked = _textDirty ? $"{name} *" : name;
+        var marked = _textDirty || _webDirty ? $"{name} *" : name;
         TitleText.Text = marked;
         if (Header != marked) SetHeader(marked);
         if (editing) SetDefaultStatus(DescribeFile(path, "고치는 중", _textDirty ? "저장 안 함" : null));
+        else if (_webActive && _web is not null) SetDefaultStatus(DescribeFile(path, _web.Editor.Name, _webDirty ? "저장 안 함" : null));
         else if (_document is { } shown) SetDefaultStatus(DescribeFile(path, $"{shown.PageCount}쪽"));
     }
 
