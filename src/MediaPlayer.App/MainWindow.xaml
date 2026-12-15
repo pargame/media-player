@@ -28,13 +28,22 @@
                 <Canvas x:Name="StampLayer" ClipToBounds="True" SizeChanged="OnStampLayerSizeChanged"
                         MouseLeftButtonDown="OnStampLayerMouseDown" />
             </Grid>
-            <DataGrid x:Name="TableView" Style="{StaticResource TableGrid}" Visibility="Collapsed"
-                      CellEditEnding="OnTableCellEditEnding" PreviewMouseRightButtonDown="OnTableRightClick"
-                      ContextMenuOpening="OnTableMenuOpening">
-                <DataGrid.ContextMenu>
-                    <ContextMenu />
-                </DataGrid.ContextMenu>
-            </DataGrid>
+            <!-- 표 편집 화면. 시트가 여러 개면 아래에 시트 탭이 나온다. -->
+            <Grid x:Name="TableHost" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <DataGrid x:Name="TableView" Style="{StaticResource TableGrid}"
+                          CellEditEnding="OnTableCellEditEnding" PreviewMouseRightButtonDown="OnTableRightClick"
+                          ContextMenuOpening="OnTableMenuOpening">
+                    <DataGrid.ContextMenu>
+                        <ContextMenu />
+                    </DataGrid.ContextMenu>
+                </DataGrid>
+                <ListBox x:Name="SheetTabs" Grid.Row="1" Style="{StaticResource SheetTabs}" Visibility="Collapsed"
+                         SelectionChanged="OnSheetTabChanged" />
+            </Grid>
 
             <Grid x:Name="Placeholder">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">

@@ -27,24 +27,30 @@ public sealed class CsvFormat : ITableFormat
         var delimiter = Path.GetExtension(path).Equals(".tsv", StringComparison.OrdinalIgnoreCase) ? '\t' : GuessDelimiter(text);
         var newLine = text.Contains("\r\n", StringComparison.Ordinal) || !text.Contains('\n') ? "\r\n" : "\n";
         var layout = new CsvLayout(encoding, delimiter, newLine, text.EndsWith('\n') || text.EndsWith('\r') || text.Length == 0);
-        return new TableFile { Rows = Parse(text, delimiter), Format = layout, Description = Describe(layout) };
+        return new TableFile
+        {
+            Sheets = [new TableSheet { Name = Path.GetFileNameWithoutExtension(path), Rows = Parse(text, delimiter) }],
+            Format = layout,
+            Description = Describe(layout),
+        };
     }
 
     public void Write(TableFile table, string path)
     {
         var layout = table.Format as CsvLayout ?? new CsvLayout(new UTF8Encoding(true), ',', "\r\n", true);
+        var rows = table.Sheets.FirstOrDefault()?.Rows ?? [];
         var builder = new StringBuilder();
-        for (var r = 0; r < table.Rows.Count; r++)
+        for (var r = 0; r < rows.Count; r++)
         {
             if (r > 0) builder.Append(layout.NewLine);
-            var row = table.Rows[r];
+            var row = rows[r];
             for (var c = 0; c < row.Count; c++)
             {
                 if (c > 0) builder.Append(layout.Delimiter);
                 AppendField(builder, row[c], layout.Delimiter);
             }
         }
-        if (layout.TrailingNewLine && table.Rows.Count > 0) builder.Append(layout.NewLine);
+        if (layout.TrailingNewLine && rows.Count > 0) builder.Append(layout.NewLine);
 
         // 쓰다가 실패해도 원본이 깨지지 않도록 옆에 먼저 쓰고 바꿔 끼운다.
         var temp = path + ".saving";

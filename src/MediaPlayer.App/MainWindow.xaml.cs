@@ -304,7 +304,7 @@ public partial class MainWindow : Window
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
         Placeholder.Visibility = kind == MediaKind.None ? Visibility.Visible : Visibility.Collapsed;
-        TableView.Visibility = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
+        TableHost.Visibility = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
 
         var videoOnly = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[]
