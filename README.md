@@ -52,11 +52,14 @@ CSV·TSV·엑셀 파일을 열면 엑셀처럼 칸이 나뉜 표가 나오고, �
 | 키·조작 | 하는 일 |
 |---|---|
 | 글자 입력, 더블클릭, F2 | 칸 고치기 (Enter로 확정하고 아래로, Tab은 오른쪽으로, Esc는 취소) |
-| Ctrl+C / Ctrl+V | 복사 / 붙여넣기. 엑셀·구글 시트에서 복사한 여러 칸도 지금 칸부터 채우고, 모자라면 행·열을 늘립니다 |
+| 표 위 입력줄 | 고른 칸의 이름(B3)과 칸에 든 내용(수식)을 보여 주고, 여기서 고쳐도 됩니다 (Enter로 넣고 Esc로 취소) |
+| Ctrl+C / Ctrl+X / Ctrl+V | 복사 / 잘라내기 / 붙여넣기. 고른 자리부터 채우고, 모자라면 행·열을 늘립니다 |
+| Ctrl+D / Ctrl+R | 아래로 / 오른쪽으로 채우기. 고른 칸의 맨 위 행(맨 왼쪽 열)을 나머지에 복사하고, 한 칸만 골랐으면 바로 위(왼쪽) 칸을 가져옵니다 |
+| Ctrl+F, F3 / Shift+F3 | 찾기 상자로 가기, 다음 / 이전 찾기 (찾기 상자에서는 Enter / Shift+Enter) |
 | Delete | 고른 칸 내용 지우기 |
 | Ctrl+Z / Ctrl+Y | 실행 취소 / 다시 실행 (붙여넣기·지우기처럼 여러 칸을 바꾼 일은 한 번에) |
 | Ctrl++ / Ctrl+- | 아래에 행 추가 / 고른 행 삭제 |
-| 오른쪽 클릭 | 위·아래 행 추가, 왼쪽·오른쪽 열 추가, 행·열 삭제, 붙여넣기, 내용 지우기, 실행 취소·다시 실행 |
+| 오른쪽 클릭 | 잘라내기·복사·붙여넣기, 내용 지우기, 아래로·오른쪽으로 채우기, 위·아래 행 추가, 왼쪽·오른쪽 열 추가, 행·열 삭제, 실행 취소·다시 실행 |
 | Ctrl+S / Ctrl+Shift+S | 원본에 저장 / 다른 이름으로 저장 |
 | Ctrl+PageUp / Ctrl+PageDown | 이전 / 다음 시트 (시트가 하나면 같은 폴더의 이전 / 다음 표) |
 | Ctrl+Shift+PageUp / Ctrl+Shift+PageDown | 같은 폴더의 이전 / 다음 표 |
@@ -64,11 +67,13 @@ CSV·TSV·엑셀 파일을 열면 엑셀처럼 칸이 나뉜 표가 나오고, �
 
 표에서는 글자·방향키·Enter를 칸 편집에 써야 하므로 동영상·사진용 단축키는 쓰지 않습니다.
 
+숫자로 읽히는 칸은 오른쪽에 붙여 보여 주고, 여러 칸을 고르면 상태 줄에 숫자의 합계·평균·개수가 나옵니다. 찾기는 화면에 보이는 값과 칸에 든 글자(수식) 어느 쪽에 있어도 찾고, 끝까지 가면 처음으로 돌아옵니다. 이 프로그램 안에서 복사해 붙이거나 채우면 엑셀처럼 수식의 상대 참조가 옮긴 만큼 바뀌고(`=B2*2`를 한 줄 아래에 붙이면 `=B3*2`), 숫자·날짜도 종류와 표시 형식 그대로 갑니다. 복사한 뒤에 원본 칸을 고쳤거나 다른 프로그램에서 복사해 온 것은 글자로 붙습니다. 클립보드에는 복사하면 화면에 보이는 값이, 잘라내면 칸에 든 글자(수식)가 들어갑니다. 정렬·필터, 마우스로 끌어 채우기, 글꼴·색 같은 서식 바꾸기는 없습니다.
+
 CSV는 저장할 때 읽을 때 본 인코딩(BOM이 있으면 그대로, 없으면 UTF-8로 읽어 보고 깨지면 한글 Windows의 CP949), 구분자(`.tsv`는 탭, 나머지는 첫 줄에서 쉼표·탭·세미콜론·세로선 중 가장 많은 것), 줄바꿈 방식, 끝 줄바꿈 유무를 그대로 지킵니다. 따옴표는 구분자·따옴표·줄바꿈이 든 칸에만 붙이므로, 원래 필요 없이 따옴표로 감싸 있던 칸은 저장하면 따옴표가 빠집니다. 행마다 칸 수가 달랐던 파일은 가장 긴 행에 맞춰 빈칸을 채워 저장합니다. 저장은 옆에 임시 파일을 먼저 쓰고 바꿔 끼우므로 도중에 실패해도 원본이 깨지지 않습니다. 고친 뒤 저장하지 않고 다른 파일로 넘어가거나 창을 닫으면 저장할지 묻고, 제목 옆의 `*`와 상태 줄의 "저장 안 함"으로 저장하지 않은 변경이 있다는 것을 보여 줍니다.
 
-엑셀 파일은 시트가 여러 개면 표 아래에 시트 탭이 나오고, 칸에는 엑셀과 같은 표시 형식(천 단위 쉼표, 백분율, 날짜 등)을 적용한 값과 수식 결과가 보입니다. 칸을 고칠 때는 엑셀 수식 입력줄처럼 칸에 든 그대로의 값이 나오고, `=`로 시작하면 수식이 됩니다. 입력한 글자는 엑셀에 직접 칠 때처럼 숫자, 백분율(`50%`), 날짜, `TRUE`/`FALSE`로 바꿔 넣고, 텍스트 서식(`@`) 칸이거나 `'`로 시작하면 글자로 넣습니다. 칸을 고치면 잠시 뒤 수식을 다시 계산해서, 그 칸을 참조하는 다른 칸과 다른 시트의 값도 바뀝니다. 계산은 ClosedXML이 하므로 SUM·IF·VLOOKUP·SUMIF·INDEX/MATCH 같은 함수는 결과가 나오지만, XLOOKUP·UNIQUE처럼 ClosedXML이 모르는 새 함수는 화면에 `#NAME?`으로 보입니다. 이때도 수식은 그대로 저장되므로 엑셀에서 열면 계산됩니다. 화면은 글꼴·색·열 너비 같은 서식을 그리지 않지만 저장할 때는 원본 서식을 그대로 남깁니다.
+엑셀 파일은 시트가 여러 개면 표 아래에 시트 탭이 나오고, 칸에는 엑셀과 같은 표시 형식(천 단위 쉼표, 백분율, 날짜 등)을 적용한 값과 수식 결과가 보입니다. 칸을 고칠 때는 엑셀 수식 입력줄처럼 칸에 든 그대로의 값이 나오고, `=`로 시작하면 수식이 됩니다. 입력한 글자는 엑셀에 직접 칠 때처럼 숫자, 백분율(`50%`, 백분율 칸에서는 `30`도 30%), 시간(`12:30`), 날짜(`2026-3-4`, `3/4`), `TRUE`/`FALSE`로 바꿔 넣고, 텍스트 서식(`@`) 칸이거나 `'`로 시작하면 글자로 넣습니다. 칸을 고치면 잠시 뒤 수식을 다시 계산해서, 그 칸을 참조하는 다른 칸과 다른 시트의 값도 바뀝니다. 계산은 ClosedXML이 하므로 SUM·IF·VLOOKUP·SUMIF·INDEX/MATCH 같은 함수는 결과가 나오지만, XLOOKUP·UNIQUE·OFFSET·INDIRECT처럼 ClosedXML이 모르는 함수는 화면에 `#NAME?`으로 보입니다. 이때도 수식은 그대로 저장되므로 엑셀에서 열면 계산됩니다. 닫는 괄호만 빠진 수식은 채워서 넣고, 문법이 틀렸거나 순환 참조가 되거나 ClosedXML이 계산하지 못하는 수식은 글자로 넣은 뒤 상태 줄에 알립니다. 그런 수식이 통합 문서에 하나라도 있으면 ClosedXML이 다른 수식까지 계산하지 못하기 때문입니다. 원본 파일에 이미 그런 수식이 있으면 계산하지 못한 칸은 파일에 저장돼 있던 값이나 `#계산 불가`로 보이고 상태 줄에 알립니다. 화면은 글꼴·색·열 너비 같은 서식을 그리지 않지만 저장할 때는 원본 서식을 그대로 남깁니다.
 
-엑셀 파일을 저장할 때는 원본 통합 문서를 다시 열어, 연 뒤로 한 변경(칸 쓰기, 행·열 넣기와 빼기)을 한 순서대로 다시 적용해 씁니다. 그래서 고치지 않은 칸의 서식·수식, 열 너비, 다른 시트는 원본 그대로 남고, 행·열을 넣거나 빼면 엑셀에서처럼 아래쪽 서식과 수식 참조가 함께 옮겨집니다. 다만 ClosedXML이 다루지 못하는 차트·피벗 테이블·슬라이서·양식 컨트롤은 저장하면 빠지므로, 이런 것이 든 파일을 원본에 처음 저장할 때는 그대로 저장할지 묻고 [아니요]를 누르면 다른 이름으로 저장합니다. 예전 형식 .xls는 직접 읽지 않고, 이 PC에 Microsoft Excel이 있을 때만 Excel을 화면에 띄우지 않고 불러 .xlsx로 바꾼 뒤 읽습니다. 그래서 고친 .xls는 원본에 덮어쓰지 않고 .xlsx로 다른 이름 저장을 묻습니다.
+엑셀 파일을 저장할 때는 원본 통합 문서를 다시 열어, 연 뒤로 한 변경(칸 쓰기, 행·열 넣기와 빼기)을 한 순서대로 다시 적용해 씁니다. 그래서 고치지 않은 칸의 서식·수식, 열 너비, 다른 시트는 원본 그대로 남고, 행·열을 넣거나 빼면 엑셀에서처럼 아래쪽 서식과 수식 참조가 함께 옮겨집니다. 지운 행·열만 가리키던 참조는 엑셀처럼 `#REF!`가 되고, 범위는 남은 부분으로 줄어듭니다. 저장한 파일에는 수식 결과도 함께 써서, 계산하지 않고 값만 보여 주는 미리보기에서도 값이 보입니다. 다만 ClosedXML이 다루지 못하는 차트·피벗 테이블·슬라이서·양식 컨트롤은 저장하면 빠지므로, 이런 것이 든 파일을 원본에 처음 저장할 때는 그대로 저장할지 묻고 [아니요]를 누르면 다른 이름으로 저장합니다. 예전 형식 .xls는 직접 읽지 않고, 이 PC에 Microsoft Excel이 있을 때만 Excel을 화면에 띄우지 않고 불러 .xlsx로 바꾼 뒤 읽습니다. 그래서 고친 .xls는 원본에 덮어쓰지 않고 .xlsx로 다른 이름 저장을 묻습니다.
 
 ### 다른 형식으로 저장
 
@@ -92,7 +97,10 @@ GIF는 장면 전체에서 고른 256색 팔레트로 만들고, 초당 장면 �
 ```powershell
 dotnet build
 dotnet run --project src/MediaPlayer.App
+dotnet run --project tests/MediaPlayer.Tests
 ```
+
+마지막 줄은 자동 점검입니다. 외부 테스트 패키지 없이 도는 콘솔 프로그램이고, 표 편집기와 CSV·엑셀 플러그인을 임시 폴더의 파일로 점검해서 하나라도 틀리면 종료 코드 1로 끝납니다. 이름 일부를 인자로 주면 그 점검만 돕니다.
 
 ## 설치와 기본 앱 등록
 
@@ -123,7 +131,7 @@ powershell -ExecutionPolicy Bypass -File scripts/package.ps1
 gh release create v<버전> dist/RoboaViewer-<버전>-win-x64.zip dist/RoboaViewer-<버전>-win-x64.exe
 ```
 
-버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, 나중에 설정 > 앱에서 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다. 이어서 같은 앱을 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`로 한 번 더 게시해 휴대용 실행 파일을 만듭니다. 앱 프로젝트는 게시할 때 플러그인 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 플러그인이 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래의 `plugins`로 찾힙니다.
+버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64) 게시를 해서 `dist/`에 zip을 만듭니다. zip에는 `install.cmd`, 사람용 안내 `README.txt`(`scripts/release-readme.txt`), 앱 폴더 `app/`이 들어 있고, `app/`에는 크기 0인 `MediaPlayer.exe`도 넣습니다. 실행 파일 이름이 `MediaPlayer.exe`이던 1.3.1까지의 업데이트 기능은 그 이름의 파일이 있는 zip만 받아들이기 때문이고, `install.ps1`은 이 파일을 설치 폴더에 복사하지 않습니다. 또 나중에 설정 > 앱에서 제거할 수 있도록 `app/`에 `install.ps1`도 함께 넣습니다. 이어서 같은 앱을 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`로 한 번 더 게시해 휴대용 실행 파일을 만듭니다. 앱 프로젝트는 게시할 때 플러그인 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 플러그인이 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래의 `plugins`로 찾힙니다.
 
 등록은 앱이 직접 합니다. `RoboaViewer.exe --register`는 불러온 플러그인들의 `Extensions`를 모아 현재 사용자 레지스트리(HKCU)에 ProgID(`MediaPlayer.Media`, `MediaPlayer.Image`, `MediaPlayer.Document`, `MediaPlayer.Table`), 확장자별 `OpenWithProgids`, `RegisteredApplications`의 Capabilities를 씁니다. 사용자가 기본 앱으로 고른 설정은 ProgID 이름에 묶여 있으므로, 실행 파일 이름이 바뀌어도 고른 설정이 남도록 ProgID는 처음 이름(`MediaPlayer.*`)을 계속 씁니다. 그래서 플러그인을 더하거나 빼고 다시 등록하면 확장자 목록도 따라 바뀝니다. `--unregister`는 이것을 지웁니다. Windows는 프로그램이 기본 앱을 스스로 정하지 못하게 막아 두었기 때문에, 실제로 기본 앱으로 지정하는 것은 설정 > 앱 > 기본 앱에서 사용자가 고릅니다.
 
@@ -135,16 +143,18 @@ gh release create v<버전> dist/RoboaViewer-<버전>-win-x64.zip dist/RoboaView
 
 ```text
 src/
-  MediaPlayer.Core/     플러그인 인터페이스
-  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater)
+  MediaPlayer.Core/     플러그인 인터페이스, 플러그인이 함께 쓰는 안전한 파일 쓰기(AtomicFile)
+  MediaPlayer.App/      WPF 앱: 창, 조작, 변환 메뉴, 표 편집(TableEditor, TableText), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater)
 plugins/
   MediaPlayer.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
   MediaPlayer.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
   MediaPlayer.Plugin.Pdf/       Windows 내장 PDF 엔진
   MediaPlayer.Plugin.Csv/       CSV·TSV 읽기·쓰기(인코딩·구분자 자동 판별, 원래 형식대로 저장)
-  MediaPlayer.Plugin.Excel/     엑셀 읽기·쓰기·수식 계산(ClosedXML, 원본 통합 문서에 변경을 다시 적용해 저장)
+  MediaPlayer.Plugin.Excel/     엑셀 읽기·쓰기·수식 계산(ClosedXML, 열어 둔 통합 문서에 변경을 적용: WorkbookSession, CellText, DeletedReferences)
   MediaPlayer.Plugin.Documents/ 문서 읽기: 한글(HwpReader, HwpxReader), Word(DocxReader), 마크다운·텍스트(MarkdownReader)를
                                 공통 모델(Model)로 모아 FlowDocument로 배치(FlowBuilder, LaidOutDocument)
+tests/
+  MediaPlayer.Tests/    자동 점검(표 편집기, CSV·엑셀 플러그인)
 scripts/
   fetch-libmpv.ps1      libmpv 내려받기
   install.ps1           현재 사용자용 설치·기본 앱 등록·제거(소스 빌드 또는 릴리스 zip)
@@ -178,13 +188,15 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
 
 ### 표 편집의 구조
 
-표 파일을 읽고 쓰는 것은 `ITableFormat` 플러그인이 하고, 화면과 편집은 앱이 합니다. `TableEditor`가 시트(`TableSheetEditor`)마다 행 목록을 들고 있고, 칸 쓰기·행 추가/삭제·열 추가/삭제는 모두 시트를 거쳐 하나뿐인 실행 취소 기록에 남습니다. 기록 하나에는 화면을 바꾸고 되돌리는 동작과 함께 형식에 넘길 변경(`TableEdit`: `SetCellEdit`, `InsertRowsEdit`, `DeleteRowsEdit`, `InsertColumnsEdit`, `DeleteColumnsEdit`)이 들어 있고, 실행 취소·다시 실행은 그 기록의 시트를 화면에 띄웁니다. 붙여넣기·지우기처럼 여러 칸을 바꾸는 일은 `Batch`로 묶어 한 번에 되돌립니다. 저장 여부는 저장할 때의 실행 취소 기록 맨 위를 기억해 두고 비교해서 정하므로, 고친 뒤 실행 취소로 되돌리면 다시 "저장할 것 없음"이 됩니다.
+표 파일을 읽고 쓰는 것은 `ITableFormat` 플러그인이 하고, 화면과 편집은 앱이 합니다. `TableEditor`가 시트(`TableSheetEditor`)마다 행 목록을 들고 있고, 칸 쓰기·행 추가/삭제·열 추가/삭제는 모두 시트를 거쳐 하나뿐인 실행 취소 기록에 남습니다. 기록 하나에는 화면을 바꾸고 되돌리는 동작과 함께 형식에 넘길 변경(`TableEdit`: `SetCellEdit`, `CopyCellEdit`, `InsertRowsEdit`, `DeleteRowsEdit`, `InsertColumnsEdit`, `DeleteColumnsEdit`)이 들어 있고, 실행 취소·다시 실행은 그 기록의 시트를 화면에 띄웁니다. 붙여넣기·지우기처럼 여러 칸을 바꾸는 일은 `Batch`로 묶어 한 번에 되돌립니다. 저장 여부는 저장할 때의 실행 취소 기록 맨 위를 기억해 두고 비교해서 정하므로, 고친 뒤 실행 취소로 되돌리면 다시 "저장할 것 없음"이 됩니다.
 
-`Snapshot`은 시트마다 지금 칸 글자와 함께, 실행 취소 기록을 오래된 것부터 펼친 변경 목록(`TableFile.Edits`)을 담습니다. CSV는 지금 칸 글자만 쓰고, 엑셀은 원본에 이 변경 목록을 차례로 적용합니다. 실행 취소한 변경은 목록에서 빠지므로 저장 결과는 언제나 화면과 같고, 저장한 뒤에도 원본 통합 문서는 연 때의 것을 그대로 두고 변경 목록을 처음부터 다시 적용합니다. 형식이 `ITableCalculator`도 구현하면 앱은 변경이 멈춘 뒤 `RecalculateDelay`만큼 기다렸다가 백그라운드에서 `Calculate`를 불러 칸 글자(옮겨진 수식 참조 반영)와 화면 글자를 다시 받고, 그사이 또 고쳤으면 받은 결과를 버립니다. 이렇게 받은 글자는 실행 취소 기록을 남기지 않고 `TableRow.Refresh`로 바꿉니다.
+`Snapshot`은 시트마다 지금 칸 글자와 함께, 실행 취소 기록을 오래된 것부터 펼친 변경 목록(`TableFile.Edits`)을 담습니다. CSV는 지금 칸 글자만 쓰고, 엑셀은 원본에 이 변경 목록을 차례로 적용합니다. 실행 취소한 변경은 목록에서 빠지므로 저장 결과는 언제나 화면과 같습니다. 붙여넣기·채우기는 글자가 아니라 "어느 칸을 복사한다"(`CopyCellEdit`)로 남기는데, 수식의 참조를 옮기는 것은 수식 문법을 아는 형식이 할 일이기 때문입니다. 앱은 우선 원본 칸의 글자를 그대로 보여 주고, 다시 계산한 결과로 참조가 옮겨진 수식을 받습니다.
+
+엑셀 플러그인은 읽은 통합 문서를 `WorkbookSession`으로 열어 둔 채 `TableFile.Format`에 담아 둡니다. 계산하거나 저장할 때 받은 변경 목록이 앞서 적용한 것에서 늘어나기만 했으면 늘어난 것만 적용하고, 고친 칸과 수식 칸만 다시 읽습니다. 그래서 앱은 같은 변경을 매번 같은 객체로 넘겨야 합니다. 실행 취소로 목록이 줄었으면 원본을 다시 열어 처음부터 적용합니다. ClosedXML은 수식 하나를 계산할 때 다시 계산할 수식을 통합 문서 전체에서 한꺼번에 계산하고, 그러다 하나가 실패하면 그 뒤 차례의 수식을 계산하지 못합니다. 그래서 수식을 넣을 때마다 빈 통합 문서에서 먼저 계산해 보고(문법, 지원 여부), 넣은 뒤에 한 번 더 계산해서(순환 참조) 실패하면 글자로 넣습니다. 순환 참조가 드러난 변경은 글자로 넣기로 기억한 뒤 원본을 다시 열어 처음부터 적용합니다. 행·열을 지울 때는 ClosedXML이 지워지는 자리에 걸친 참조를 앞 행·열로 당겨 버리므로, 지우기 전에 `DeletedReferences`가 그런 참조를 `#REF!`로 바꾸거나 범위 끝을 지울 자리 밖으로 옮겨 둡니다. 표시 형식은 `CellText`가 적용하는데, 라이브러리가 딱 절반인 값을 짝수 쪽으로 반올림하는 것(3400.5 → 3,400)을 엑셀처럼 0에서 먼 쪽으로 가도록 고쳐서 넘깁니다. 형식이 `ITableCalculator`도 구현하면 앱은 변경이 멈춘 뒤 `RecalculateDelay`만큼 기다렸다가 백그라운드에서 `Calculate`를 불러 칸 글자(옮겨진 수식 참조 반영)와 화면 글자를 다시 받고, 그사이 또 고쳤으면 받은 결과를 버립니다. 이렇게 받은 글자는 실행 취소 기록을 남기지 않고 `TableRow.Refresh`로 바꿉니다. 형식이 함께 돌려준 알림(`TableCalculation.Notice`)은 상태 줄에 보여 줍니다.
 
 화면은 `DataGrid`이고 열(`TableColumn`)은 `[0]`, `[1]`처럼 행의 인덱서(화면 글자)에, 편집 상자는 `Input[0]`처럼 칸에 든 그대로의 글자에 바인딩합니다. `DataGrid`는 한쪽 방향 바인딩이나 setter 없는 속성의 열을 읽기 전용으로 만들기 때문에 바인딩은 양방향(`UpdateSourceTrigger.Explicit`)으로 두고 인덱서에 setter를 두지만, 그 setter는 아무것도 하지 않습니다. `Input`의 인덱서도 같은 이유로 setter를 두고 무시합니다. 실제 값은 `CellEditEnding`에서 `TableSheetEditor.SetCell`로 넣습니다. 바인딩을 한쪽 방향으로 바꾸거나 setter에서 값을 직접 쓰면 칸을 고칠 수 없게 되거나 실행 취소 기록이 빠집니다.
 
-창의 키 처리(`PreviewKeyDown`)는 표를 볼 때 표 전용 키만 가로채고 나머지는 `DataGrid`에 넘깁니다. 칸을 편집하는 중이면 Ctrl+Z·Ctrl+V·Delete도 편집 상자에 맡깁니다.
+창의 키 처리(`PreviewKeyDown`)는 표를 볼 때 표 전용 키만 가로채고 나머지는 `DataGrid`에 넘깁니다. 칸 편집 상자·수식 입력줄·찾기 상자에 글자를 치는 중이면 Ctrl+Z·Ctrl+C·Ctrl+V·Delete 같은 키도 그 상자에 맡깁니다. 표 화면 코드는 열기·시트·다시 계산·저장(`MainWindow.Table.cs`)과 칸을 고르고 고치는 일(`MainWindow.TableEdit.cs`: 수식 입력줄, 찾기, 복사·붙여넣기·채우기, 행·열, 오른쪽 클릭 메뉴)로 나뉘어 있습니다. 수식 입력줄은 포커스가 들어올 때 고칠 칸과 그때의 글자를 기억해 두어서, 다른 칸을 눌러 포커스가 나가도 원래 칸에 넣고 글자를 바꾸지 않았으면 넣지 않습니다. 클립보드에 주고받는 글(탭·줄바꿈, 따옴표로 감싼 칸)과 글자를 숫자로 읽는 규칙은 `TableText`에 있습니다.
 
 ## 플러그인 만들기
 
@@ -194,7 +206,7 @@ Word 문서는 zip 안의 `word/document.xml`을 `DocxReader`가 읽고, 스타�
    - `IVideoBackend`: 재생 엔진. 이벤트는 어느 스레드에서 올려도 되고, 앱이 UI 스레드로 넘겨서 처리합니다.
    - `IImageDecoder`: 사진 디코더. `Decode`는 백그라운드 스레드에서 불리므로 `Freeze()`한 이미지를 돌려줘야 합니다. 움직이는 사진도 열려면 `IAnimatedImageDecoder`를 구현해 앞 장면과 합성을 마친 장면 목록을 돌려줍니다.
    - `IDocumentRenderer`: 여러 쪽짜리 문서 엔진. 여는 것도, 쪽을 그리는 것도 백그라운드 스레드에서 겹쳐 불릴 수 있습니다.
-   - `ITableFormat`: 표 파일 형식. `Read`가 돌려준 `TableFile.Format`(인코딩·구분자, 원본 통합 문서 같은 형식 정보)을 앱이 그대로 `Write`에 넘기므로, 형식은 원래 모양대로 저장하는 데 필요한 것을 여기에 담아 둡니다. 원래 확장자로 다시 쓸 수 없으면 `SaveExtension`을, 저장하면 빠지는 것이 있으면 `SaveWarning`을 채웁니다. 수식처럼 칸 사이에 계산이 있으면 `ITableCalculator`를 함께 구현하고, `TableSheet.Shown`에 화면 글자를 채웁니다.
+   - `ITableFormat`: 표 파일 형식. `Read`가 돌려준 `TableFile.Format`(인코딩·구분자, 원본 통합 문서 같은 형식 정보)을 앱이 그대로 `Write`에 넘기므로, 형식은 원래 모양대로 저장하는 데 필요한 것을 여기에 담아 둡니다. 원래 확장자로 다시 쓸 수 없으면 `SaveExtension`을, 저장하면 빠지는 것이 있으면 `SaveWarning`을 채웁니다. 수식처럼 칸 사이에 계산이 있으면 `ITableCalculator`를 함께 구현하고, `TableSheet.Shown`에 화면 글자를 채웁니다. `Write`가 저장할 내용의 기준은 `TableFile.Sheets`의 칸 글자이고 `TableFile.Edits`는 읽은 원본에서 거기까지 간 길이므로, 칸 글자만으로 파일을 다 만들 수 있는 형식은 `Sheets`를, 서식이나 수식 참조처럼 칸 글자에 없는 것을 지켜야 하는 형식은 `Edits`를 씁니다. 파일은 `AtomicFile.Write`로 쓰면 도중에 실패해도 원본이 남습니다.
    - `IVideoEncoder`: 동영상·GIF 변환기. `Extensions`는 읽을 수 있는 원본 확장자이고, 앱의 저장 메뉴가 이 목록으로 변환 항목을 보여 줍니다.
 4. `dotnet build`를 하면 앱의 `plugins` 폴더에 함께 들어갑니다. 이미 빌드된 앱에 붙일 때는 출력 폴더를 통째로 `plugins\<어셈블리 이름>\`에 넣으면 됩니다.
 

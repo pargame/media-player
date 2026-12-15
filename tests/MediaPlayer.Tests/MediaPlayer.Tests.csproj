@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 외부 테스트 패키지 없이 도는 점검 프로그램. README의 "자동 점검"대로 dotnet run으로 돌리고, 하나라도 틀리면 종료 코드가 1이다. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MediaPlayer.Core\MediaPlayer.Core.csproj" />
+    <ProjectReference Include="..\..\src\MediaPlayer.App\MediaPlayer.App.csproj" />
+    <ProjectReference Include="..\..\plugins\MediaPlayer.Plugin.Csv\MediaPlayer.Plugin.Csv.csproj" />
+    <ProjectReference Include="..\..\plugins\MediaPlayer.Plugin.Excel\MediaPlayer.Plugin.Excel.csproj" />
+  </ItemGroup>
+
+</Project>

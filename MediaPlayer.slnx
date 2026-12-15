@@ -11,4 +11,7 @@
     <Project Path="src/MediaPlayer.App/MediaPlayer.App.csproj" />
     <Project Path="src/MediaPlayer.Core/MediaPlayer.Core.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MediaPlayer.Tests/MediaPlayer.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -58,8 +58,6 @@ public sealed class TableRow : INotifyPropertyChanged
         Changed();
     }
 
-    internal string ShownAt(int column) => this[column];
-
     internal void InsertCell(int column, string value)
     {
         Cells.Insert(column, value);
@@ -274,17 +272,45 @@ public sealed class TableSheetEditor
         if (row < 0 || column < 0) return;
         _owner.Batch(() =>
         {
-            if (row >= Rows.Count) InsertRows(Rows.Count, row - Rows.Count + 1);
-            if (column >= ColumnCount) InsertColumns(ColumnCount, column - ColumnCount + 1);
+            Grow(row, column);
             var target = Rows[row];
             var old = target.Cells[column];
             if (old == value) return;
-            var oldShown = target.ShownAt(column);
+            var oldShown = target[column];
             // 계산하는 형식이면 다시 계산이 끝날 때까지 입력한 글자를 그대로 보여 준다.
             Apply([new SetCellEdit(Index, row, column, value)],
                 () => target.Set(column, value, value),
                 () => target.Set(column, old, oldShown));
         });
+    }
+
+    /// <summary>
+    /// 다른 칸의 내용을 복사해 넣는다(복사해 붙여넣기, 채우기). 수식을 다루는 형식에서는 다시 계산이 끝나면
+    /// 옮긴 만큼 참조를 고친 수식으로 칸 글자가 바뀐다.
+    /// </summary>
+    public void CopyCell(int row, int column, TableSheetEditor source, int sourceRow, int sourceColumn)
+    {
+        if (row < 0 || column < 0 || sourceRow < 0 || sourceColumn < 0) return;
+        if (sourceRow >= source.Rows.Count || sourceColumn >= source.ColumnCount) return;
+        if (source == this && row == sourceRow && column == sourceColumn) return;
+        var from = source.Rows[sourceRow];
+        var (value, shown) = (from.Cells[sourceColumn], from[sourceColumn]);
+        _owner.Batch(() =>
+        {
+            Grow(row, column);
+            var target = Rows[row];
+            var (old, oldShown) = (target.Cells[column], target[column]);
+            Apply([new CopyCellEdit(Index, row, column, source.Index, sourceRow, sourceColumn)],
+                () => target.Set(column, value, shown),
+                () => target.Set(column, old, oldShown));
+        });
+    }
+
+    // 표 밖의 칸에 넣으려 하면 거기까지 행·열을 늘린다. 끝에 붙이므로 이미 있는 칸의 자리는 바뀌지 않는다.
+    private void Grow(int row, int column)
+    {
+        if (row >= Rows.Count) InsertRows(Rows.Count, row - Rows.Count + 1);
+        if (column >= ColumnCount) InsertColumns(ColumnCount, column - ColumnCount + 1);
     }
 
     public void InsertRows(int index, int count)
@@ -354,7 +380,7 @@ public sealed class TableSheetEditor
         if (sorted.Count == 0) return;
         var keepOne = sorted.Count == ColumnCount;
         // 지운 칸 내용을 행마다 기억해 두었다가 실행 취소 때 되살린다.
-        var saved = Rows.Select(r => (Row: r, Cells: sorted.Select(c => r.Cells[c]).ToList(), Shown: sorted.Select(r.ShownAt).ToList())).ToList();
+        var saved = Rows.Select(r => (Row: r, Cells: sorted.Select(c => r.Cells[c]).ToList(), Shown: sorted.Select(c => r[c]).ToList())).ToList();
         _owner.Batch(() =>
         {
             Apply([new DeleteColumnsEdit(Index, sorted)],

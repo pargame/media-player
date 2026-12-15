@@ -6,21 +6,35 @@ public interface ITableFormat : IPlugin
     /// <summary>파일을 읽는다. 백그라운드 스레드에서 불린다.</summary>
     TableFile Read(string path);
 
-    /// <summary>표를 파일로 쓴다. table.Format에 읽을 때의 인코딩·원본 통합 문서 같은 정보가 있으면 그대로 따른다.</summary>
+    /// <summary>
+    /// 표를 파일로 쓴다. table.Format에 읽을 때의 인코딩·원본 통합 문서 같은 정보가 있으면 그대로 따른다.
+    /// 저장할 내용의 기준은 table.Sheets의 칸 글자이고, table.Edits는 읽은 원본에서 거기까지 간 길이다.
+    /// 칸 글자만으로 파일을 다 만들 수 있는 형식(CSV)은 Sheets를 쓰고, 칸 글자에 없는 것(서식, 수식 참조)을 지켜야 하는
+    /// 형식(엑셀)은 원본에 Edits를 다시 적용한다.
+    /// </summary>
     void Write(TableFile table, string path);
 }
 
 /// <summary>
 /// 수식처럼 칸 사이에 계산이 있는 형식. 칸을 고칠 때마다 앱이 지금 표를 넘기면, 칸 글자와 화면 글자를 시트마다 다시 만들어 돌려준다.
-/// 백그라운드 스레드에서 불린다.
+/// 백그라운드 스레드에서 불리고, 저장(Write)과 겹쳐 불릴 수 있다.
 /// </summary>
 public interface ITableCalculator : ITableFormat
 {
+    TableCalculation Calculate(TableFile table);
+}
+
+/// <summary>다시 계산한 결과.</summary>
+public sealed class TableCalculation
+{
     /// <summary>
-    /// table.Sheets와 같은 순서·모양의 시트. Rows는 지금 칸 글자(행·열을 넣고 빼서 옮겨진 수식 참조를 반영),
+    /// 넘겨받은 table.Sheets와 같은 순서·모양의 시트. Rows는 지금 칸 글자(행·열을 넣고 빼서 옮겨진 수식 참조를 반영),
     /// Shown은 화면 글자다.
     /// </summary>
-    List<TableSheet> Calculate(TableFile table);
+    public List<TableSheet> Sheets { get; init; } = [];
+
+    /// <summary>계산하지 못한 수식이 있는 것처럼 사용자가 알아야 할 것. 상태 줄에 보여 준다. 없으면 null.</summary>
+    public string? Notice { get; init; }
 }
 
 /// <summary>시트 하나 이상으로 된 표.</summary>
@@ -42,6 +56,7 @@ public sealed class TableFile
     /// <summary>
     /// 앱이 저장·계산할 때 채운다. 읽은 뒤로 한 변경을 한 순서대로 담고, 읽은 원본에 이것을 차례로 다시 적용하면 Sheets와 같은 표가 된다.
     /// 엑셀처럼 행·열을 넣고 뺄 때 서식과 수식 참조를 함께 옮기는 형식은 이것을 따라 원본을 고친다.
+    /// 앱은 같은 변경을 매번 같은 객체로 넘기므로, 형식은 앞서 받은 목록과 견주어 새로 늘어난 것만 적용할 수 있다.
     /// </summary>
     public List<TableEdit> Edits { get; init; } = [];
 
@@ -66,6 +81,12 @@ public abstract record TableEdit(int Sheet);
 
 /// <summary>칸에 글자를 넣는다. 빈 글자는 내용 지우기다.</summary>
 public sealed record SetCellEdit(int Sheet, int Row, int Column, string Text) : TableEdit(Sheet);
+
+/// <summary>
+/// 다른 칸의 내용을 복사해 넣는다(복사·붙여넣기, 아래로·오른쪽으로 채우기). 수식을 다루는 형식은 엑셀처럼 상대 참조를
+/// 옮긴 만큼 고쳐 넣고, 값은 숫자·날짜·글자 종류 그대로 넣는다.
+/// </summary>
+public sealed record CopyCellEdit(int Sheet, int Row, int Column, int SourceSheet, int SourceRow, int SourceColumn) : TableEdit(Sheet);
 
 /// <summary>index 자리에 빈 행 count개를 넣는다.</summary>
 public sealed record InsertRowsEdit(int Sheet, int Index, int Count) : TableEdit(Sheet);

@@ -52,21 +52,11 @@ public sealed class CsvFormat : ITableFormat
         }
         if (layout.TrailingNewLine && rows.Count > 0) builder.Append(layout.NewLine);
 
-        // 쓰다가 실패해도 원본이 깨지지 않도록 옆에 먼저 쓰고 바꿔 끼운다.
-        var temp = path + ".saving";
-        try
+        AtomicFile.Write(path, stream =>
         {
-            using (var stream = File.Create(temp))
-            {
-                stream.Write(layout.Encoding.GetPreamble());
-                stream.Write(layout.Encoding.GetBytes(builder.ToString()));
-            }
-            File.Move(temp, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp)) File.Delete(temp);
-        }
+            stream.Write(layout.Encoding.GetPreamble());
+            stream.Write(layout.Encoding.GetBytes(builder.ToString()));
+        });
     }
 
     /// <summary>BOM을 먼저 보고, 없으면 UTF-8로 읽어 보다가 깨지면 한글 Windows의 기본 인코딩(CP949)으로 읽는다.</summary>

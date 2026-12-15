@@ -28,20 +28,46 @@
                 <Canvas x:Name="StampLayer" ClipToBounds="True" SizeChanged="OnStampLayerSizeChanged"
                         MouseLeftButtonDown="OnStampLayerMouseDown" />
             </Grid>
-            <!-- 표 편집 화면. 시트가 여러 개면 아래에 시트 탭이 나온다. -->
+            <!-- 표 편집 화면. 위에 수식 입력줄과 찾기 상자가 있고, 시트가 여러 개면 아래에 시트 탭이 나온다. -->
             <Grid x:Name="TableHost" Visibility="Collapsed">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <DataGrid x:Name="TableView" Style="{StaticResource TableGrid}"
+                <Border Background="{StaticResource BarBrush}" BorderBrush="{StaticResource DividerBrush}"
+                        BorderThickness="0,0,0,1" Padding="8,6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="220" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CellNameText" VerticalAlignment="Center" TextAlignment="Center" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                        <TextBox x:Name="FormulaBox" Grid.Column="1" Style="{StaticResource TableBarBox}"
+                                 ToolTip="고른 칸에 든 내용 · 수식은 =로 시작해요 (Enter로 넣고 Esc로 취소)"
+                                 GotKeyboardFocus="OnFormulaBoxGotFocus" LostKeyboardFocus="OnFormulaBoxLostFocus"
+                                 PreviewKeyDown="OnFormulaBoxKeyDown" />
+                        <Grid Grid.Column="2" Margin="8,0,0,0">
+                            <TextBox x:Name="FindBox" Style="{StaticResource TableBarBox}"
+                                     ToolTip="Enter는 다음, Shift+Enter는 이전 (F3 · Shift+F3)"
+                                     TextChanged="OnFindTextChanged" PreviewKeyDown="OnFindKeyDown" />
+                            <TextBlock x:Name="FindHint" Text="찾기 (Ctrl+F)" IsHitTestVisible="False" Margin="10,0"
+                                       VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                        </Grid>
+                    </Grid>
+                </Border>
+                <DataGrid x:Name="TableView" Grid.Row="1" Style="{StaticResource TableGrid}"
                           CellEditEnding="OnTableCellEditEnding" PreviewMouseRightButtonDown="OnTableRightClick"
-                          ContextMenuOpening="OnTableMenuOpening">
+                          ContextMenuOpening="OnTableMenuOpening" CurrentCellChanged="OnTableCurrentCellChanged"
+                          SelectedCellsChanged="OnTableSelectedCellsChanged">
                     <DataGrid.ContextMenu>
                         <ContextMenu />
                     </DataGrid.ContextMenu>
                 </DataGrid>
-                <ListBox x:Name="SheetTabs" Grid.Row="1" Style="{StaticResource SheetTabs}" Visibility="Collapsed"
+                <ListBox x:Name="SheetTabs" Grid.Row="2" Style="{StaticResource SheetTabs}" Visibility="Collapsed"
                          SelectionChanged="OnSheetTabChanged" />
             </Grid>
 
