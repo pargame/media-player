@@ -45,6 +45,16 @@ internal static class OffscreenWindows
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(IntPtr hwnd, ref Point point);
+
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
 
@@ -111,11 +121,17 @@ internal static class OffscreenWindows
         MoveOffscreen(hwnd);
     }
 
-    /// <summary>창이 아직 그 자리에 없으면 크기는 그대로 두고 옮긴다.</summary>
+    /// <summary>
+    /// 창이 아직 그 자리에 없으면 크기는 그대로 두고 옮긴다. 모니터에 걸치는 1픽셀은 창의 안쪽(클라이언트 영역)이어야 한다.
+    /// Windows 기본 제목 줄을 쓰는 창은 왼쪽에 보이지 않는 테두리가 있어서, 창 모서리만 걸치면 안쪽이 모두 화면 밖이라 WPF가 그리지 않는다.
+    /// </summary>
     public static void MoveOffscreen(IntPtr hwnd)
     {
         var (left, top) = Spot();
-        if (!NativeMethods.GetWindowRect(hwnd, out var rect) || (rect.Left == left && rect.Top == top)) return;
+        if (!NativeMethods.GetWindowRect(hwnd, out var rect)) return;
+        var inside = new Point();
+        if (ClientToScreen(hwnd, ref inside)) left -= Math.Max(0, inside.X - rect.Left);
+        if (rect.Left == left && rect.Top == top) return;
         NativeMethods.MoveWindow(hwnd, left, top);
     }
 }
