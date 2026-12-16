@@ -456,6 +456,59 @@
         </Setter>
     </Style>
 
+    <!-- 앱이 띄우는 창(Dialogs/AppWindow)의 글: 제목, 설명, 설정 이름표, 작은 안내 -->
+    <Style x:Key="DialogTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="DialogText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="LineHeight" Value="20" />
+        <Setter Property="Margin" Value="0,8,0,0" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="DialogLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="0,16,0,7" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="DialogNote" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+
+    <!-- 제목 줄 없이 띄우는 창(CardWindow)의 둥근 상자. 둘레는 그림자가 잘리지 않을 만큼 비운다. -->
+    <Style x:Key="DialogCard" TargetType="Border">
+        <Setter Property="Margin" Value="28" />
+        <Setter Property="Padding" Value="26,24,22,20" />
+        <Setter Property="MinWidth" Value="340" />
+        <Setter Property="MaxWidth" Value="480" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource BarBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ChipBorderBrush}" />
+        <Setter Property="Effect">
+            <Setter.Value>
+                <DropShadowEffect BlurRadius="28" ShadowDepth="6" Direction="270" Opacity="0.45" />
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 묻는 창의 단추를 키보드로 옮겨 다닐 때 둘레에 그리는 표시 -->
+    <Style x:Key="PillFocus">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-3" CornerRadius="22" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" Opacity="0.7" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- 패널 안의 보조 버튼: 강조 버튼과 같은 모양에 어두운 바탕과 옅은 테두리 -->
     <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource AccentButton}">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -463,6 +516,18 @@
         <Setter Property="BorderBrush" Value="{DynamicResource ChipBorderBrush}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Padding" Value="16,9" />
+    </Style>
+
+    <!-- 앱이 띄우는 창의 단추. 앞세울 일만 강조색이고 크기는 같다. -->
+    <Style x:Key="DialogMainPill" TargetType="Button" BasedOn="{StaticResource AccentButton}">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="18,9" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
+    </Style>
+    <Style x:Key="DialogPill" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="18,9" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource PillFocus}" />
     </Style>
 
     <!-- 어두운 패널용 켜기/끄기 스위치: 글은 왼쪽, 스위치는 오른쪽 끝 -->

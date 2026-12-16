@@ -45,15 +45,14 @@ public partial class ViewerPane
             }
 
             // 프린터·방향·색·매수·쪽 범위는 미리보기에서 모두 정하고, Windows 인쇄 창은 띄우지 않는다.
-            var preview = new PrintPreviewWindow(job, printers, setup) { Owner = Host };
+            var preview = new PrintPreviewWindow(Host, job, printers, setup);
             preview.ShowDialog();
             if (preview.Request is not { } request) return;
 
             var pages = job.Layout(request.Paper);
             var sheets = request.Pages.Count * request.Copies;
-            if (isTable && sheets > ConfirmTablePages && MessageBox.Show(Host,
-                    $"모두 {sheets:N0}장을 인쇄해요. 계속할까요?", AppTitle,
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (isTable && sheets > ConfirmTablePages && AskDialog.Ask(Host,
+                    $"모두 {sheets:N0}장을 인쇄할까요?", "쪽수가 많아서 한 번 더 확인해요.", "인쇄") != MessageBoxResult.Yes) return;
 
             _printing = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
             using var busy = Busy($"{job.Name} 인쇄하는 중이에요 · 인쇄 버튼을 다시 누르면 멈춰요");

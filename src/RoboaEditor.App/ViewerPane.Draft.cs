@@ -70,8 +70,7 @@ public partial class ViewerPane
         _leavingDraft = false;
         if (overwrite is null)
         {
-            var answer = MessageBox.Show(Host, $"{Path.GetFileName(path)} 원본에 저장할까요?\n[아니요]를 누르면 원본은 두고 새 파일로 저장해요.", AppTitle,
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = AskDialog.Ask(Host, $"{Path.GetFileName(path)} 원본에 저장할까요?", "새 파일로 저장하면 원본은 그대로 남아요.", "원본에 저장", "새 파일로 저장");
             if (answer == MessageBoxResult.Cancel) return false;
             overwrite = answer == MessageBoxResult.Yes;
         }
@@ -124,9 +123,10 @@ public partial class ViewerPane
         if (show) TextEditBox.Focus();
     }
 
-    private string LeaveQuestion(string path) => _draft
-        ? $"{Path.GetFileName(path)} 편집본을 원본에 저장할까요?\n[아니요]를 누르면 편집본을 버리고, 원본은 그대로 있어요."
-        : $"{Path.GetFileName(path)}에서 고친 내용을 저장할까요?";
+    /// <summary>고친 내용을 두고 닫거나 넘어가기 전에 저장할지 묻는다.</summary>
+    private MessageBoxResult AskLeave(string path) => _draft
+        ? AskDialog.Ask(Host, $"{Path.GetFileName(path)} 편집본을 저장할까요?", "저장하지 않으면 편집본은 사라지고 원본은 그대로 있어요.", "원본에 저장", "저장 안 함")
+        : AskDialog.Ask(Host, $"{Path.GetFileName(path)}에서 고친 내용을 저장할까요?", "저장하지 않으면 고친 내용이 사라져요.", "저장", "저장 안 함");
 
     private IEnumerable<Control> DraftMenuItems()
     {

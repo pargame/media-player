@@ -98,7 +98,7 @@ internal static class AutomationTools
 
     // 채팅이 저장 단추를 대신 눌러 저장하지 못하게 한다. "다른 형식으로 저장"처럼 새 파일을 만드는 일은 막지 않는다.
     private static bool SavesForUser(string? label) => label is not null
-        && (label == "저장" || label.StartsWith("저장 (", StringComparison.Ordinal) || label is "다른 이름으로 저장" or "원본에 저장" or "새 파일로 저장" or "버리기" or "편집본 버리기");
+        && (label == "저장" || label.StartsWith("저장 (", StringComparison.Ordinal) || label is "저장하고 계속" or "저장 안 함" or "저장 안 하고 계속" or "그대로 저장" or "덮어쓰기" or "원본에 덮어쓰기" or "다른 이름으로 저장" or "원본에 저장" or "새 파일로 저장" or "버리기" or "편집본 버리기");
 
     private const string UserSaves = "저장하거나 편집본을 버리는 것은 사용자가 직접 해요. 아래쪽 단추로 할 수 있다고 알려 주세요";
 
@@ -162,6 +162,8 @@ internal static class AutomationTools
     {
         // 앞서 시킨 일(인쇄 준비처럼 오래 걸리는 것)을 아직 하는 중이면, 이번 일과 상관없는 그 일까지 기다리지 않는다.
         var alreadyWorking = Asked(() => Windows().Any(w => w.ActivePane.IsWorking));
+        // 이미 떠 있던 창의 단추를 누르는 일이면, 그 창이 닫히기 전이라고 또 떴다고 알리지 않는다.
+        var asking = AskDialog.Open;
         Exception? failure = null;
         var operation = UI.BeginInvoke(() =>
         {
@@ -179,7 +181,7 @@ internal static class AutomationTools
             }
             else if (alreadyWorking || Quiet()) return AutomationResult.Ok(done);
             if (Closing) return AutomationResult.Ok($"{done}. {Closed}");
-            if (DialogNotice() is { } notice) return AutomationResult.Ok($"{done}. {notice}");
+            if (DialogNotice(asking) is { } notice) return AutomationResult.Ok($"{done}. {notice}");
             // 인쇄 미리보기처럼 대화 상자가 아닌 창이 떠서 일이 끝나지 않는 것이면 더 기다리지 않는다.
             if (!finished && clock.Elapsed > ModalWait && BlockedByWindow() && DialogWindows().Count == 0)
                 return AutomationResult.Ok($"{done}. 창이 떠서 답을 기다리고 있어요. {AnswerDialog}");
@@ -216,8 +218,9 @@ internal static class AutomationTools
     }
 
     /// <summary>답을 기다리는 대화 상자가 떠 있으면 그것을 알리는 글. 기다리는 동안 자주 부르므로 창 제목만 읽는다.</summary>
-    private static string? DialogNotice()
+    private static string? DialogNotice(AskDialog? known = null)
     {
+        if (AskDialog.Open is { } asked && asked != known) return $"답을 기다리는 창이 떴어요: {asked.Question}. click으로 단추를 눌러 답해 주세요.";
         var dialogs = DialogWindows();
         return dialogs.Count == 0 ? null : $"답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(NativeMethods.WindowTitle))}. {AnswerDialog}";
     }
@@ -261,11 +264,12 @@ internal static class AutomationTools
         {
             if (Closing) return " " + Closed;
             var now = DialogWindows();
-            if (now.Any(hwnd => !before.Contains(hwnd))) break;
+            if (now.Any(hwnd => !before.Contains(hwnd)) || AskDialog.Open is not null) break;
             if (press.IsFaulted) throw press.Exception!.GetBaseException();
             if (!now.Contains(answered) ? Quiet() : press.IsCompleted && clock.Elapsed > DialogSettle) break;
             Thread.Sleep(Poll);
         }
+        if (AskDialog.Open is not null) return $" {DialogNotice()}";
         var after = Win32Dialogs();
         return after.Count == 0 ? "" : " 떠 있는 창: " + string.Join("; ", after.Select(d =>
             $"\"{d.Title}\" {string.Join(" ", d.Controls.Where(c => c.Type == "text").Select(c => c.Name))}".Trim()));
@@ -319,8 +323,9 @@ internal static class AutomationTools
             }
             return new JsonObject { ["version"] = AppInfo.Version.ToString(), ["background"] = LaunchedForAutomation, ["windows"] = windows };
         });
-        var dialogs = Win32Dialogs();
-        if (dialogs.Count > 0) state["dialogs"] = new JsonArray(dialogs.Select(d => (JsonNode)d.Title).ToArray());
+        var dialogs = Win32Dialogs().Select(d => d.Title).ToList();
+        if (AskDialog.Open is { } asked) dialogs.Add(asked.Question);
+        if (dialogs.Count > 0) state["dialogs"] = new JsonArray(dialogs.Select(d => (JsonNode)d).ToArray());
         return AutomationResult.Ok(state.ToJsonString(StateJson));
     }
 
@@ -377,6 +382,8 @@ internal static class AutomationTools
         foreach (var source in PresentationSource.CurrentSources.OfType<PresentationSource>())
         {
             if (source.RootVisual is not FrameworkElement root || !root.IsVisible) continue;
+            // 답을 기다리는 창이 떠 있으면 사람도 그 뒤의 창을 누르지 못한다.
+            if (AskDialog.Open is { } asked && root != asked) continue;
             Walk(root, found);
         }
         return found;
@@ -450,7 +457,8 @@ internal static class AutomationTools
             var list = CollectControls().Select(c =>
                 $"- {c.Type} id={c.Id ?? "-"} label={c.Label ?? "-"}{(c.Enabled ? "" : " (꺼짐)")}{(c.Checked is { } on ? on ? " [켜짐]" : " [꺼짐]" : "")}{(c.Value is null ? "" : $" 값={c.Value}")}")
                 .ToList();
-            if (ActiveWindow() is { } window)
+            if (AskDialog.Open is { } asked) list.Insert(0, $"답을 기다리는 창: {asked.Question}");
+            else if (ActiveWindow() is { } window)
                 foreach (var label in MenuLabels(window.BuildMenuItems(), "")) list.Add($"- menu label={MenuPrefix}{label}");
             return list;
         });

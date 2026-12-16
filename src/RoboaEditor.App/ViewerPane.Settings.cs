@@ -117,9 +117,8 @@ public partial class ViewerPane
         {
             var (_, release) = await Updater.CheckAsync();
             if (release is null) return;
-            var answer = MessageBox.Show(Host,
-                $"지금 버전({AppInfo.Version})은 이 파일을 열 수 없어요.\n새 버전({release.Version})으로 업데이트하고 다시 열어 볼까요?",
-                AppTitle, MessageBoxButton.YesNo, MessageBoxImage.Question);
+            var answer = AskDialog.Ask(Host, "업데이트하고 다시 열어 볼까요?",
+                $"지금 버전({AppInfo.Version})은 이 파일을 열 수 없는데, 새 버전({release.Version})이 나와 있어요.", "업데이트", cancel: "나중에");
             if (answer == MessageBoxResult.Yes) await InstallUpdateAsync(release, path, () => OfferUpdateFor(path));
         }
         finally

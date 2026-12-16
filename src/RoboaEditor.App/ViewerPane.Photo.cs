@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 using RoboaEditor.App.Automation;
 using RoboaEditor.App.Photo;
 
@@ -253,11 +252,10 @@ public partial class ViewerPane : IPhotoHost
     void IPhotoHost.PickPicture()
     {
         var extensions = _plugins.ImageDecoders.SelectMany(p => p.Extensions).Distinct().Select(x => "*" + x);
-        var dialog = new OpenFileDialog { Title = "얹을 그림 고르기", Filter = $"그림|{string.Join(";", extensions)}" };
-        if (dialog.ShowDialog(Host) != true) return;
+        if (FileDialogs.Open(Host, $"그림|{string.Join(";", extensions)}", "얹을 그림 고르기") is not [var picture, ..]) return;
         try
         {
-            _photoOverlay.SetPicture(LoadPicture(dialog.FileName), Path.GetFileName(dialog.FileName));
+            _photoOverlay.SetPicture(LoadPicture(picture), Path.GetFileName(picture));
             _photoPanel?.Choose(PhotoTool.Picture);
         }
         catch (EditException ex)
@@ -397,23 +395,16 @@ public partial class ViewerPane : IPhotoHost
         if (!PhotoFile.CanWrite(source) || (!keepsClear && await Task.Run(() => Pixels.From(image).HasTransparency()))) asNew = true;
         if (!asNew && !string.Equals(_overwriteAccepted, source, StringComparison.OrdinalIgnoreCase))
         {
-            var answer = MessageBox.Show(Host, $"{Path.GetFileName(source)} 원본에 덮어쓸까요?\n[아니요]를 누르면 원본은 두고 새 파일로 저장해요.", AppTitle,
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = AskDialog.Ask(Host, $"{Path.GetFileName(source)} 원본에 덮어쓸까요?", "새 파일로 저장하면 원본은 그대로 남아요.", "원본에 덮어쓰기", "새 파일로 저장");
             if (answer == MessageBoxResult.Cancel) return false;
             asNew = answer == MessageBoxResult.No;
         }
         if (!asNew) return await SavePhotoAsync(source, ImageFiles.JpegQuality);
 
         var suggested = await Task.Run(() => PhotoFile.SuggestPath(source, image));
-        var dialog = new SaveFileDialog
-        {
-            InitialDirectory = Path.GetDirectoryName(source),
-            FileName = Path.GetFileName(suggested),
-            Filter = "JPG 사진|*.jpg;*.jpeg|PNG 사진|*.png|TIFF 사진|*.tif;*.tiff|BMP 사진|*.bmp",
-            FilterIndex = Path.GetExtension(suggested).ToLowerInvariant() switch { ".png" => 2, ".tif" or ".tiff" => 3, ".bmp" => 4, _ => 1 },
-            AddExtension = true,
-        };
-        return dialog.ShowDialog(Host) == true && await SavePhotoAsync(dialog.FileName, ImageFiles.JpegQuality);
+        return FileDialogs.Save(Host, suggested, "JPG 사진|*.jpg;*.jpeg|PNG 사진|*.png|TIFF 사진|*.tif;*.tiff|BMP 사진|*.bmp",
+                Path.GetExtension(suggested).ToLowerInvariant() switch { ".png" => 2, ".tif" or ".tiff" => 3, ".bmp" => 4, _ => 1 }) is { } target
+            && await SavePhotoAsync(target, ImageFiles.JpegQuality);
     }
 
     /// <summary>고친 사진을 저장하고, 새 파일이면 그 파일을 이어서 고치게 한다. 실패하면 이유를 상태 줄에 적고 false.</summary>
@@ -446,8 +437,7 @@ public partial class ViewerPane : IPhotoHost
     private bool ConfirmLeavePhoto(Action then)
     {
         if (!PhotoUnsaved || _currentPath is null) return true;
-        var answer = MessageBox.Show(Host, $"{Path.GetFileName(_currentPath)} 사진을 고친 내용을 아직 저장하지 않았어요. 저장할까요?", AppTitle,
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var answer = AskLeave(_currentPath);
         if (answer == MessageBoxResult.No)
         {
             if (_photo is { } photo)

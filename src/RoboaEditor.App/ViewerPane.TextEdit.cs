@@ -246,7 +246,7 @@ public partial class ViewerPane
         }
         catch (Exception ex) when (IsFileError(ex))
         {
-            MessageBox.Show(Host, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+            AskDialog.Tell(Host, "저장하지 못했어요", ex.Message);
             return false;
         }
         _textDirty = false;
@@ -261,8 +261,7 @@ public partial class ViewerPane
     private bool ConfirmLeaveText()
     {
         if (!TextEditing || !_textDirty || _currentPath is null) return true;
-        var answer = MessageBox.Show(Host, LeaveQuestion(_currentPath), AppTitle,
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var answer = AskLeave(_currentPath);
         return answer switch
         {
             MessageBoxResult.Yes => SaveText(),

@@ -358,9 +358,7 @@ public partial class ViewerPane
             return AskTableSavePath(extension);
         if (table.SaveWarning is not { } warning ||
             string.Equals(_acceptedSaveWarning, path, StringComparison.OrdinalIgnoreCase)) return path;
-        var answer = MessageBox.Show(Host,
-            $"{warning}\n원본에 그대로 저장할까요? [아니요]를 누르면 다른 이름으로 저장해요.", AppTitle,
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+        var answer = AskDialog.Ask(Host, "원본에 그대로 저장할까요?", warning, "그대로 저장", "다른 이름으로 저장");
         switch (answer)
         {
             case MessageBoxResult.Yes:
@@ -395,8 +393,7 @@ public partial class ViewerPane
         if (_table is null || _currentPath is null) return true;
         CommitTableInput();
         if (_table is not { IsDirty: true } table) return true;
-        var answer = MessageBox.Show(Host, LeaveQuestion(_currentPath), AppTitle,
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var answer = AskLeave(_currentPath);
         switch (answer)
         {
             case MessageBoxResult.Yes:
@@ -411,7 +408,7 @@ public partial class ViewerPane
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(Host, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    AskDialog.Tell(Host, "저장하지 못했어요", ex.Message);
                     return false;
                 }
             case MessageBoxResult.No:

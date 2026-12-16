@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media.Imaging;
 using RoboaEditor.Core;
-using Microsoft.Win32;
 
 namespace RoboaEditor.App;
 
@@ -193,9 +192,8 @@ public partial class ViewerPane
         }
         else
         {
-            var dialog = new OpenFolderDialog { Title = "쪽 사진을 저장할 폴더", InitialDirectory = Path.GetDirectoryName(source) };
-            if (dialog.ShowDialog(Host) != true) return;
-            folder = dialog.FolderName;
+            if (FileDialogs.Folder(Host, "쪽 사진을 저장할 폴더", Path.GetDirectoryName(source)) is not { } picked) return;
+            folder = picked;
             var name = Path.GetFileNameWithoutExtension(source);
             target = page => ImageFiles.UniquePath(Path.Combine(folder, $"{name}-{page + 1:D3}{extension}"));
         }
@@ -263,15 +261,7 @@ public partial class ViewerPane
     {
         var folder = Path.GetDirectoryName(source)!;
         var suggested = ImageFiles.UniquePath(Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + suffix + extension));
-        var dialog = new SaveFileDialog
-        {
-            InitialDirectory = folder,
-            FileName = Path.GetFileName(suggested),
-            Filter = $"{description}|*{extension}",
-            DefaultExt = extension,
-            AddExtension = true,
-        };
-        return dialog.ShowDialog(Host) == true ? dialog.FileName : null;
+        return FileDialogs.Save(Host, suggested, $"{description}|*{extension}");
     }
 
     /// <summary>변환은 한 번에 하나만 돌리고, 진행률과 결과를 아래 상태 줄에 보여 준다.</summary>

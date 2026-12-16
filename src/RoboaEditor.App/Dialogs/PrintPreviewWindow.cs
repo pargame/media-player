@@ -12,7 +12,7 @@ namespace RoboaEditor.App;
 /// [인쇄]를 누르면 정한 내용을 <see cref="Request"/>에 담고 닫힌다. 실제 인쇄는 부른 쪽이 하고, Windows 인쇄 창은 띄우지 않는다.
 /// 종이에 찍는 프린터가 하나도 없으면 그렇다고 알리고, Windows 설정에서 프린터를 등록하게 이끈다.
 /// </summary>
-internal sealed class PrintPreviewWindow : Window
+internal sealed class PrintPreviewWindow : AppWindow
 {
     private enum Range { All, Current, Custom }
 
@@ -20,7 +20,7 @@ internal sealed class PrintPreviewWindow : Window
     private readonly PageHost _host = new();
     private readonly Border _sheet;
     private readonly TextBlock _pageText = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 72, TextAlignment = TextAlignment.Center, FontSize = 13 };
-    private readonly TextBlock _note = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+    private readonly TextBlock _note;
     private readonly Button _previous;
     private readonly Button _next;
     private readonly ToggleButton _portrait;
@@ -32,8 +32,8 @@ internal sealed class PrintPreviewWindow : Window
     private readonly ToggleButton _customChip;
     private readonly TextBox _copiesBox;
     private readonly TextBox _rangeBox;
-    private readonly TextBlock _rangeHint = new() { FontSize = 12, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _summary = new() { FontSize = 12, Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _rangeHint;
+    private readonly TextBlock _summary;
     private readonly Button _printerButton;
     private readonly TextBlock _printerName = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly Button _print;
@@ -48,7 +48,7 @@ internal sealed class PrintPreviewWindow : Window
     private PrintPages _pages;
     private int _version;
 
-    public PrintPreviewWindow(PrintJob job, IReadOnlyList<PrinterInfo> printers, PrinterSetup setup)
+    public PrintPreviewWindow(Window? owner, PrintJob job, IReadOnlyList<PrinterInfo> printers, PrinterSetup setup) : base(owner)
     {
         _job = job;
         _printers = printers;
@@ -62,12 +62,6 @@ internal sealed class PrintPreviewWindow : Window
         Height = 820;
         MinWidth = 860;
         MinHeight = 600;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = (FontFamily)FindResource("TextFont");
-        SetResourceReference(BackgroundProperty, "StageBrush");
-        SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
-        SourceInitialized += (_, _) => Themes.ApplyTitleBar(this);
 
         // 종이는 테마와 상관없이 흰색이다. 창 크기에 맞춰 통째로 줄여 보여 준다.
         _sheet = new Border
@@ -76,36 +70,17 @@ internal sealed class PrintPreviewWindow : Window
             Child = _host,
             Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 2, Opacity = 0.35 },
         };
-        _note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        _note = Words("", TextRole.DialogNote);
+        _note.HorizontalAlignment = HorizontalAlignment.Center;
         var stage = new Grid { Background = Brushes.Transparent, Children = { new Viewbox { Margin = new Thickness(28), Child = _sheet }, _note } };
 
         _previous = IconButton("", "이전 쪽 (←, PageUp)", () => Show(Current - 1));
         _next = IconButton("", "다음 쪽 (→, PageDown)", () => Show(Current + 1));
-        var pager = new Border
-        {
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(12, 6, 12, 6),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _previous, _pageText, _next } },
-        };
-        pager.SetResourceReference(Border.BackgroundProperty, "BarBrush");
-        pager.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+        var pager = Strip(Centered(_previous, _pageText, _next), new Thickness(0, 1, 0, 0), new Thickness(12, 6, 12, 6));
 
-        var add = new Button
-        {
-            Style = (Style)FindResource("SecondaryButton"),
-            Content = "프린터 추가",
-            ToolTip = "Windows 설정에서 프린터를 찾아 등록해요",
-            Margin = new Thickness(14, 0, 0, 0),
-        };
-        add.Click += (_, _) => AddPrinter();
-        _notice = new Border
-        {
-            Padding = new Thickness(16, 9, 12, 9),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _noticeText, add } },
-        };
-        _notice.SetResourceReference(Border.BackgroundProperty, "BarBrush");
-        _notice.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+        var add = Pill("프린터 추가", false, AddPrinter, "Windows 설정에서 프린터를 찾아 등록해요");
+        add.Margin = new Thickness(14, 0, 0, 0);
+        _notice = Strip(Centered(_noticeText, add), new Thickness(0, 0, 0, 1), new Thickness(16, 9, 12, 9));
 
         var left = new DockPanel();
         DockPanel.SetDock(pager, Dock.Bottom);
@@ -167,13 +142,14 @@ internal sealed class PrintPreviewWindow : Window
             ToolTip = "찍을 쪽을 쉼표와 줄표로 적어요. 예: 1-3, 5",
         };
         _rangeBox.TextChanged += (_, _) => UpdateSummary();
-        _rangeHint.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-        _summary.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        _rangeHint = Words("", TextRole.DialogNote);
+        _rangeHint.Margin = new Thickness(0, 6, 0, 0);
+        _summary = Words("", TextRole.DialogNote);
+        _summary.Margin = new Thickness(0, 0, 0, 10);
 
-        _print = new Button { Style = (Style)FindResource("AccentButton"), ToolTip = "정한 대로 바로 인쇄 (Enter)" };
-        _print.Click += (_, _) => Print();
-        var cancel = new Button { Style = (Style)FindResource("SecondaryButton"), Content = "닫기", Margin = new Thickness(0, 8, 0, 0) };
-        cancel.Click += (_, _) => Close();
+        _print = Pill("인쇄", true, Print, "정한 대로 바로 인쇄 (Enter)");
+        var cancel = Pill("닫기", false, Close);
+        cancel.Margin = new Thickness(0, 8, 0, 0);
 
         var options = new StackPanel
         {
@@ -191,9 +167,7 @@ internal sealed class PrintPreviewWindow : Window
         DockPanel.SetDock(actions, Dock.Bottom);
         side.Children.Add(actions);
         side.Children.Add(options);
-        var panel = new Border { BorderThickness = new Thickness(1, 0, 0, 0), Child = side };
-        panel.SetResourceReference(Border.BackgroundProperty, "BarBrush");
-        panel.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+        var panel = Strip(side, new Thickness(1, 0, 0, 0), default);
 
         var root = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = new GridLength(300) } } };
         Grid.SetColumn(panel, 1);
@@ -233,11 +207,13 @@ internal sealed class PrintPreviewWindow : Window
         _ => Enumerable.Range(0, _pages.Count).ToList(),
     };
 
-    private TextBlock Label(string text)
+    private TextBlock Label(string text) => Words(text, TextRole.DialogLabel);
+
+    private static StackPanel Centered(params UIElement[] children)
     {
-        var label = new TextBlock { Text = text, FontSize = 12, Margin = new Thickness(0, 16, 0, 7) };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-        return label;
+        var row = Row(children);
+        row.HorizontalAlignment = HorizontalAlignment.Center;
+        return row;
     }
 
     private static StackPanel Row(params UIElement[] children)
@@ -245,22 +221,6 @@ internal sealed class PrintPreviewWindow : Window
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var child in children) row.Children.Add(child);
         return row;
-    }
-
-    private TextBlock Glyph(string glyph, double size, Thickness margin) => new()
-    {
-        Text = glyph,
-        FontFamily = (FontFamily)FindResource("IconFont"),
-        FontSize = size,
-        Margin = margin,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
-
-    private Button IconButton(string glyph, string tip, Action action)
-    {
-        var button = new Button { Style = (Style)FindResource("IconButton"), Content = glyph, ToolTip = tip };
-        button.Click += (_, _) => action();
-        return button;
     }
 
     private ToggleButton Chip(string text, Action action)
@@ -476,7 +436,6 @@ internal sealed class PrintPreviewWindow : Window
         var typing = e.OriginalSource is TextBox;
         switch (e.Key)
         {
-            case Key.Escape: Close(); break;
             case Key.Enter: Print(); break;
             case Key.P when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): Print(); break;
             case Key.Left or Key.Up or Key.PageUp when !typing: Show(Current - 1); break;

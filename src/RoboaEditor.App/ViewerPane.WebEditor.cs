@@ -112,7 +112,7 @@ public partial class ViewerPane
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
                                        or TaskCanceledException)
         {
-            MessageBox.Show(Host, $"저장하지 못했어요: {ex.Message}", AppTitle, MessageBoxButton.OK, MessageBoxImage.Warning);
+            AskDialog.Tell(Host, "저장하지 못했어요", ex.Message);
             return false;
         }
         finally
@@ -128,10 +128,10 @@ public partial class ViewerPane
     private bool ConfirmLeaveWebEditor(Action retry, string? action = null)
     {
         if (!_webActive || !_webDirty || _currentPath is null) return true;
-        var question = action is null
-            ? LeaveQuestion(_currentPath)
-            : $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장한 다음 {action}할까요?\n[아니요]를 누르면 저장된 파일로 {action}해요.";
-        var answer = MessageBox.Show(Host, question, AppTitle, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var answer = action is null
+            ? AskLeave(_currentPath)
+            : AskDialog.Ask(Host, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 먼저 저장할까요?",
+                $"저장하지 않으면 마지막으로 저장한 내용으로 {action}해요.", "저장하고 계속", "저장 안 하고 계속");
         switch (answer)
         {
             case MessageBoxResult.Yes:

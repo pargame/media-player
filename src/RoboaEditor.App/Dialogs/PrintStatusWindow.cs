@@ -10,7 +10,7 @@ namespace RoboaEditor.App;
 /// 인쇄 현황 창. 프린터마다 지금 상태와 걸려 있는 인쇄(이름, 상태, 쪽 수, 보낸 시각)를 보여 주고, 고른 인쇄를 취소한다.
 /// 떠 있는 동안 잠깐씩 다시 읽어 바뀐 것이 있을 때만 다시 그린다. 앱에 하나만 뜨고, 다른 일을 하면서 띄워 둘 수 있다.
 /// </summary>
-internal sealed class PrintStatusWindow : Window
+internal sealed class PrintStatusWindow : AppWindow
 {
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(2);
     private const string PrinterGlyph = "";
@@ -19,8 +19,8 @@ internal sealed class PrintStatusWindow : Window
     private static PrintStatusWindow? _open;
 
     private readonly StackPanel _list = new() { Margin = new Thickness(20, 6, 20, 16) };
-    private readonly TextBlock _note = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
-    private readonly TextBlock _message = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(14, 0, 0, 0) };
+    private readonly TextBlock _note;
+    private readonly TextBlock _message;
     private readonly DispatcherTimer _timer = new() { Interval = RefreshEvery };
     private bool _loading;
     private string? _shown;
@@ -35,47 +35,30 @@ internal sealed class PrintStatusWindow : Window
             if (focus) open.Activate();
             return;
         }
-        _open = new PrintStatusWindow { Owner = owner, ShowActivated = focus };
+        _open = new PrintStatusWindow(owner);
         _open.Show();
     }
 
-    private PrintStatusWindow()
+    private PrintStatusWindow(Window owner) : base(owner)
     {
         Title = "인쇄 현황";
         Width = 560;
         Height = 460;
         MinWidth = 420;
         MinHeight = 300;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        FontFamily = (FontFamily)FindResource("TextFont");
-        SetResourceReference(BackgroundProperty, "StageBrush");
-        SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
-        SourceInitialized += (_, _) => Themes.ApplyTitleBar(this);
+        _note = Words("인쇄 현황을 읽는 중이에요", TextRole.DialogNote);
+        _note.HorizontalAlignment = HorizontalAlignment.Center;
+        _message = Words("", TextRole.DialogNote);
+        _message.TextWrapping = TextWrapping.NoWrap;
+        _message.TextTrimming = TextTrimming.CharacterEllipsis;
+        _message.Margin = new Thickness(14, 0, 0, 0);
 
-        _note.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-        _note.Text = "인쇄 현황을 읽는 중이에요";
-        _message.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-
-        var settings = new Button
-        {
-            Style = (Style)FindResource("SecondaryButton"),
-            Content = "프린터 설정",
-            ToolTip = "Windows의 프린터 및 스캐너 설정을 열어요",
-        };
-        settings.Click += (_, _) =>
+        var settings = Pill("프린터 설정", false, () =>
         {
             if (!Printers.OpenSettings()) _message.Text = "Windows 설정을 열지 못했어요";
-        };
+        }, "Windows의 프린터 및 스캐너 설정을 열어요");
         DockPanel.SetDock(settings, Dock.Left);
-        var footer = new Border
-        {
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(16, 10, 16, 10),
-            Child = new DockPanel { Children = { settings, _message } },
-        };
-        footer.SetResourceReference(Border.BackgroundProperty, "BarBrush");
-        footer.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+        var footer = Strip(new DockPanel { Children = { settings, _message } }, new Thickness(0, 1, 0, 0), new Thickness(16, 10, 16, 10));
         DockPanel.SetDock(footer, Dock.Bottom);
 
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list, Focusable = false };
@@ -91,12 +74,6 @@ internal sealed class PrintStatusWindow : Window
         {
             _timer.Stop();
             if (_open == this) _open = null;
-        };
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Escape) return;
-            e.Handled = true;
-            Close();
         };
     }
 
@@ -133,14 +110,7 @@ internal sealed class PrintStatusWindow : Window
 
     private UIElement Header(PrinterQueue queue)
     {
-        var icon = new TextBlock
-        {
-            Text = PrinterGlyph,
-            FontFamily = (FontFamily)FindResource("IconFont"),
-            FontSize = 15,
-            Margin = new Thickness(0, 1, 9, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        var icon = Glyph(PrinterGlyph, 15, new Thickness(0, 1, 9, 0));
         var name = new TextBlock { Text = queue.Printer.Label, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         var state = new TextBlock
         {
@@ -166,15 +136,9 @@ internal sealed class PrintStatusWindow : Window
     private UIElement Row(QueuedPrint print)
     {
         var title = print.Name.Length > 0 ? print.Name : "이름 없는 문서";
-        var cancel = new Button
-        {
-            Style = (Style)FindResource("IconButton"),
-            Content = CancelGlyph,
-            ToolTip = $"{title} 인쇄 취소",
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(8, 0, 0, 0),
-        };
-        cancel.Click += (_, _) => Cancel(print, title);
+        var cancel = IconButton(CancelGlyph, $"{title} 인쇄 취소", () => Cancel(print, title));
+        cancel.VerticalAlignment = VerticalAlignment.Center;
+        cancel.Margin = new Thickness(8, 0, 0, 0);
         // 자리는 그대로 두어 줄 높이와 글 너비가 바뀌지 않게 한다.
         if (print.Cancelling) cancel.Visibility = Visibility.Hidden;
         DockPanel.SetDock(cancel, Dock.Right);
@@ -210,8 +174,7 @@ internal sealed class PrintStatusWindow : Window
 
     private async void Cancel(QueuedPrint print, string title)
     {
-        if (MessageBox.Show(this, $"\"{title}\" 인쇄를 취소할까요?", FileAssociations.DisplayName,
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (AskDialog.Ask(this, "인쇄를 취소할까요?", title, "인쇄 취소", cancel: "계속 인쇄") != MessageBoxResult.Yes) return;
         var cancelled = await Task.Run(() => PrintQueues.Cancel(print.Printer, print.Id));
         _message.Text = cancelled ? $"{title} 인쇄를 취소했어요" : "취소하지 못했어요. 이미 끝났거나 취소할 권한이 없어요";
         Refresh();

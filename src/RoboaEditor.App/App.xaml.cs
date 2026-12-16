@@ -227,7 +227,7 @@ public partial class App : Application
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        MessageBox.Show(e.Exception.Message, "오류가 났어요", MessageBoxButton.OK, MessageBoxImage.Error);
+        AskDialog.TellCrash(e.Exception);
         e.Handled = true;
     }
 }

@@ -7,7 +7,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using RoboaEditor.Core;
-using Microsoft.Win32;
 
 namespace RoboaEditor.App;
 
@@ -18,7 +17,6 @@ public partial class ViewerPane : UserControl
 {
     private enum MediaKind { None, Video, Image, Document, Table }
 
-    private static readonly string AppTitle = FileAssociations.DisplayName;
     private const string PlayGlyph = "";
     private const string PauseGlyph = "";
     private const string MuteGlyph = "";
@@ -650,9 +648,8 @@ public partial class ViewerPane : UserControl
         if (table.Count > 0) filters.Add($"표|{Pattern(table)}");
         filters.Add("모든 파일|*.*");
 
-        var dialog = new OpenFileDialog { Filter = string.Join("|", filters), Multiselect = true };
-        if (_currentPath is not null) dialog.InitialDirectory = Path.GetDirectoryName(_currentPath);
-        if (dialog.ShowDialog(Host) == true) OpenFromUser(dialog.FileNames);
+        var picked = FileDialogs.Open(Host, string.Join("|", filters), folder: Path.GetDirectoryName(_currentPath), many: true);
+        if (picked.Length > 0) OpenFromUser(picked);
     }
 
     /// <summary>

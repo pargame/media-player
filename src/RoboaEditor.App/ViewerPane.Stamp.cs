@@ -6,7 +6,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Rectangle = System.Windows.Shapes.Rectangle;
 using RoboaEditor.Core;
-using Microsoft.Win32;
 
 namespace RoboaEditor.App;
 
@@ -121,15 +120,8 @@ public partial class ViewerPane
     private void OnStampAddClick(object sender, RoutedEventArgs e)
     {
         var extensions = _plugins.ImageDecoders.SelectMany(p => p.Extensions).Distinct().Select(x => "*" + x);
-        var dialog = new OpenFileDialog
-        {
-            Title = "도장·서명·로고 그림 고르기",
-            Filter = $"그림|{string.Join(";", extensions)}",
-            Multiselect = true,
-        };
-        if (dialog.ShowDialog(Host) != true) return;
         string? first = null;
-        foreach (var file in dialog.FileNames)
+        foreach (var file in FileDialogs.Open(Host, $"그림|{string.Join(";", extensions)}", "도장·서명·로고 그림 고르기", many: true))
         {
             try
             {
@@ -481,8 +473,7 @@ public partial class ViewerPane
     private bool ConfirmLeaveStamps(Action then)
     {
         if (!_stampsDirty || _stamps.Count == 0) return true;
-        var answer = MessageBox.Show(Host, "도장을 넣은 내용을 아직 저장하지 않았어요. 저장할까요?", AppTitle,
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var answer = AskDialog.Ask(Host, "도장을 넣은 내용을 저장할까요?", "저장하지 않으면 넣은 도장이 사라져요.", "저장", "저장 안 함");
         if (answer == MessageBoxResult.No)
         {
             _stampsDirty = false;
@@ -552,15 +543,8 @@ public partial class ViewerPane
         if (_kind == MediaKind.Image && ImageView.Source is BitmapSource picture)
         {
             var folder = Path.GetDirectoryName(source)!;
-            var dialog = new SaveFileDialog
-            {
-                InitialDirectory = folder,
-                FileName = Path.GetFileName(ImageFiles.UniquePath(Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + "-도장.png"))),
-                Filter = "PNG 사진|*.png|JPG 사진|*.jpg|PDF 문서|*.pdf",
-                AddExtension = true,
-            };
-            if (dialog.ShowDialog(Host) != true) return;
-            var output = dialog.FileName;
+            var suggested = ImageFiles.UniquePath(Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + "-도장.png"));
+            if (FileDialogs.Save(Host, suggested, "PNG 사진|*.png|JPG 사진|*.jpg|PDF 문서|*.pdf") is not { } output) return;
             _ = RunConversionAsync("도장 찍은 그림을 저장하는 중", "저장하지 못했어요", async (_, token) =>
             {
                 var composed = StampImaging.Compose(picture, stamps);
