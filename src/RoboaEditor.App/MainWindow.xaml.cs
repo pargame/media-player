@@ -240,7 +240,6 @@ public partial class MainWindow : Window
         items.AddRange(pane.FileMenuItems());
         items.AddRange(pane.ToolMenuItems());
         items.Add(MenuEntry("인쇄 현황", () => PrintStatusWindow.Open(this), ""));
-        items.Add(MenuEntry("AI 채팅", ToggleChat, "Ctrl+Shift+A"));
         // 설정은 하위 메뉴로 한 번 더 들어가지 않게 그대로 펼친다. 테마만 고를 것이 많아 하위 메뉴로 둔다.
         items.Add(new Separator());
         items.AddRange(pane.SettingsMenuItems());
