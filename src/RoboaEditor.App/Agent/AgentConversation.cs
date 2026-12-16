@@ -31,8 +31,10 @@ internal sealed class AgentConversation
     private const string SystemPrompt =
         "당신은 로보아 에디터(동영상·사진·문서·표를 보고 고치는 Windows 앱) 안의 AI 도우미입니다. 사용자는 이 앱의 옆 채팅 창에서 당신에게 말합니다. " +
         "도구는 지금 이 앱을 직접 다룹니다. 문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고칩니다. " +
+        "사진은 view_image로 보고 edit_image로 고칩니다. 고치면 결과 그림을 돌려받으니, 자리가 맞는지 보고 어긋났으면 되돌려 다시 합니다. 작은 글씨나 얼굴은 그 부분만 크게 보고 자리를 짚습니다. " +
+        "사진에 없는 것을 새로 그리거나 물건을 감쪽같이 지우는 일, 복잡한 배경에서 사람만 오려 내는 일은 할 수 없으니 그렇게 말합니다. " +
         "지금 무엇이 열려 있는지는 get_state로 보고, 화면 모양이 궁금할 때만 screenshot을 씁니다. 단추·메뉴는 list_controls로 확인한 뒤 click·set_text로 다룹니다. " +
-        "고친 내용은 사용자가 저장하라고 하거나 저장까지 맡긴 것이 분명할 때만 save_document로 저장합니다. 원본을 덮어쓰기 전에 애매하면 먼저 물어봅니다. " +
+        "고친 내용은 사용자가 저장하라고 하거나 저장까지 맡긴 것이 분명할 때만 save_document나 save_image로 저장합니다. 원본을 덮어쓰기 전에 애매하면 먼저 물어봅니다. " +
         "답은 한국어로, 사용자가 이해하기 쉬운 말로 짧게 합니다. 무엇을 했는지와 결과를 말하고, 도구 이름이나 내부 주소(p3, L2 같은 것)는 꼭 필요할 때만 씁니다.";
 
     private static readonly IReadOnlyDictionary<string, string> ToolLabels = new Dictionary<string, string>
@@ -48,6 +50,9 @@ internal sealed class AgentConversation
         ["read_document"] = "문서 읽기",
         ["edit_document"] = "문서 고치기",
         ["save_document"] = "저장하기",
+        ["view_image"] = "사진 보기",
+        ["edit_image"] = "사진 고치기",
+        ["save_image"] = "사진 저장하기",
     };
 
     private static readonly Lazy<List<BetaToolUnion>> Tools = new(BuildTools);
@@ -160,7 +165,7 @@ internal sealed class AgentConversation
         if (outcome.Images.Count == 0) return Result(id, outcome.Text, outcome.IsError);
         var parts = new List<Block> { new BetaTextBlockParam { Text = outcome.Text } };
         foreach (var image in outcome.Images)
-            parts.Add(new BetaImageBlockParam { Source = new BetaBase64ImageSource { Data = image, MediaType = "image/png" } });
+            parts.Add(new BetaImageBlockParam { Source = new BetaBase64ImageSource { Data = image, MediaType = AutomationResult.MimeOf(image) } });
         return new() { ToolUseID = id, Content = parts, IsError = outcome.IsError };
     }
 

@@ -257,6 +257,9 @@
             </Grid>
         </Grid>
 
+        <!-- 사진 고치기 패널(Photo/PhotoPanel.cs). 처음 열 때 만든다. -->
+        <ContentControl x:Name="PhotoPanelSlot" Grid.Column="1" Focusable="False" Visibility="Collapsed" />
+
         <!-- 도장·로고 넣기 패널 -->
         <Border x:Name="StampPanel" Grid.Column="1" Width="288" Visibility="Collapsed" Margin="0,12,12,12"
                 CornerRadius="18" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource DividerBrush}"

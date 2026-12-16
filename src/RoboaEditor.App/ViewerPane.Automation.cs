@@ -32,6 +32,10 @@ public partial class ViewerPane
                 state["webEditor"] = _webActive ? _web?.Editor.Name : null;
                 state["textEditing"] = TextEditing;
                 break;
+            case MediaKind.Image when ImageView.Source is System.Windows.Media.Imaging.BitmapSource photo:
+                state["size"] = $"{photo.PixelWidth}x{photo.PixelHeight}";
+                state["photoEditing"] = PhotoMode;
+                break;
             case MediaKind.Video when _video is not null:
                 state["position"] = Math.Round(_video.Position, 2);
                 state["duration"] = Math.Round(_video.Duration, 2);

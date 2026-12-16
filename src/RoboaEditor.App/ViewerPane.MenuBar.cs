@@ -23,11 +23,13 @@ public partial class ViewerPane
     /// <summary>창 메뉴를 띄울 자리(이 탭의 메뉴 단추).</summary>
     internal FrameworkElement MenuAnchor => MenuButton;
 
-    /// <summary>창 메뉴의 도구 항목: 글 고치기, 도장·서명·로고 넣기, 구간 잘라 저장. 지금 탭에서 할 수 있는 것만 담는다.</summary>
+    /// <summary>창 메뉴의 도구 항목: 글 고치기, 사진 고치기, 도장·서명·로고 넣기, 구간 잘라 저장. 지금 탭에서 할 수 있는 것만 담는다.</summary>
     public IEnumerable<Control> ToolMenuItems()
     {
         if (_kind == MediaKind.Document && CanEditText)
             yield return Item(MenuHeader("글 고치기", TextEditing), () => _ = SetTextEditingAsync(!TextEditing));
+        if (CanEditPhoto)
+            yield return Item(MenuHeader("사진 고치기", PhotoMode), () => ShowPhotoPanel(!PhotoMode));
         if (CanStamp && !TextEditing)
             yield return Item(MenuHeader("도장·서명·로고 넣기", StampMode), () => ShowStampPanel(!StampMode));
         if (CanClip)

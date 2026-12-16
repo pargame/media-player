@@ -21,7 +21,8 @@ internal static class McpServer
         "사용자가 앱을 켜 두었으면 그 앱을 다루고, 꺼져 있으면 사용자에게 보이지 않는 백그라운드에서 따로 켜서 다룹니다(get_state의 background로 구분합니다). " +
         "먼저 get_state와 screenshot으로 지금 화면을 보고, list_controls로 누를 수 있는 것을 확인한 뒤 click·set_text·press_key로 조작합니다. " +
         "저장할지 묻는 창이나 파일 저장 창이 뜨면 list_controls에 대화 상자로 나오니 set_text와 click으로 답합니다. " +
-        "문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고친 뒤 save_document로 저장합니다.";
+        "문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고친 뒤 save_document로 저장합니다. " +
+        "사진은 view_image로 보고 edit_image로 고친 뒤(고친 모습을 돌려주니 보고 다듬습니다) save_image로 저장합니다.";
 
     private static StreamReader? _appReader;
     private static StreamWriter? _appWriter;
@@ -92,7 +93,7 @@ internal static class McpServer
         }
         var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = reply["text"]?.GetValue<string>() ?? "" });
         foreach (var image in reply["images"]?.AsArray() ?? [])
-            content.Add(new JsonObject { ["type"] = "image", ["data"] = image!.GetValue<string>(), ["mimeType"] = "image/png" });
+            content.Add(new JsonObject { ["type"] = "image", ["data"] = image!.GetValue<string>(), ["mimeType"] = AutomationResult.MimeOf(image.GetValue<string>()) });
         return new JsonObject { ["content"] = content, ["isError"] = reply["isError"]?.GetValue<bool>() ?? false };
     }
 

@@ -72,7 +72,7 @@ public partial class ViewerPane : UserControl
     public bool IsEmpty => FilePath is null;
 
     /// <summary>닫으면 사라질, 저장하지 않은 내용이 있는지.</summary>
-    public bool HasUnsavedChanges => _table is { IsDirty: true } || _textDirty || _webDirty || (_stampsDirty && _stamps.Count > 0);
+    public bool HasUnsavedChanges => _table is { IsDirty: true } || _textDirty || _webDirty || (_stampsDirty && _stamps.Count > 0) || PhotoUnsaved;
 
     private MainWindow? Shell => Window.GetWindow(this) as MainWindow;
     private Window Host => Window.GetWindow(this) ?? Application.Current.MainWindow!;
@@ -83,6 +83,7 @@ public partial class ViewerPane : UserControl
         Themes.EnsureApplied();
         InitializeComponent();
         SetUpMenuBar();
+        SetUpPhoto();
         _plugins = plugins;
 
         foreach (var backend in plugins.VideoBackends)
@@ -165,7 +166,7 @@ public partial class ViewerPane : UserControl
         // 명령줄로 받은 경로는 상대 경로이거나 /로 적혀 있을 수 있다. 같은 폴더의 파일 목록과 견줄 수 있게 맞춰 둔다.
         path = Path.GetFullPath(path);
         if (!ConfirmLeaveTable() || !ConfirmLeaveText() || !ConfirmLeaveWebEditor(() => OpenFile(path))
-            || !ConfirmLeaveStamps(() => OpenFile(path))) return;
+            || !ConfirmLeaveStamps(() => OpenFile(path)) || !ConfirmLeavePhoto(() => OpenFile(path))) return;
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
             OpenVideo(video, path);
@@ -275,6 +276,8 @@ public partial class ViewerPane : UserControl
             SetKind(MediaKind.Image);
             if (frames is not null && !StampMode) StartAnimation(frames);
             else if (frames is not null) _frames = frames;
+            ContinuePhotoMode();
+            RefreshPins();
             var size = image is BitmapSource bitmap ? $"{bitmap.PixelWidth} × {bitmap.PixelHeight}" : null;
             SetDefaultStatus(DescribeFile(path, size, frames is null ? null : $"{frames.Count}장면"));
             if (wasEmpty) Motion.FadeIn(PageHost);
@@ -309,6 +312,7 @@ public partial class ViewerPane : UserControl
         _document?.Dispose();
         _document = null;
         _renderVersion++;
+        ClearPhoto();
         ImageView.Source = null;
         ImageView.Width = ImageView.Height = double.NaN;
         ClearTable();
@@ -406,6 +410,7 @@ public partial class ViewerPane : UserControl
         _kind = kind;
         // 구간은 그 파일에 대한 것이므로 다른 파일을 띄우면 닫는다.
         if (ClipMode) ShowClipPanel(false);
+        if (kind != MediaKind.Image) ShowPhotoPanel(false);
         RefreshPins();
         if (kind != MediaKind.Document && _webActive) ClearWebEditor();
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
@@ -676,11 +681,12 @@ public partial class ViewerPane : UserControl
         }
         // 구간 시간 칸에 쓰는 동안에는 글자·방향키를 그 칸에 맡긴다.
         if (ClipMode && Keyboard.FocusedElement is TextBox && !_automationKey) return;
-        if (HandleStampKey(e))
+        if (HandlePhotoKey(e) || HandleStampKey(e))
         {
             e.Handled = true;
             return;
         }
+        if (TypingInPhotoPanel) return;
         var video = _kind == MediaKind.Video;
         var document = _kind == MediaKind.Document;
         switch (e.Key)
@@ -713,7 +719,8 @@ public partial class ViewerPane : UserControl
 
     private void OnStageWheel(object sender, MouseWheelEventArgs e)
     {
-        if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
+        if (PhotoMode) ZoomPhoto(e);
+        else if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
         else if (_kind == MediaKind.Document && !TextEditing) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
     }
 
@@ -757,7 +764,7 @@ public partial class ViewerPane : UserControl
     /// 탭이나 창을 닫기 전에 저장하지 않은 내용을 묻는다. 닫아도 되면 true.
     /// 도장을 저장하기로 했으면 false를 돌려주고, 저장이 끝난 뒤 retry를 부른다.
     /// </summary>
-    public bool ConfirmClose(Action retry) => ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveWebEditor(retry) && ConfirmLeaveStamps(retry);
+    public bool ConfirmClose(Action retry) => ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveWebEditor(retry) && ConfirmLeaveStamps(retry) && ConfirmLeavePhoto(retry);
 
     /// <summary>탭을 닫을 때 한 번 부른다. 하던 일을 멈추고 쥐고 있던 파일과 동영상 엔진을 놓는다.</summary>
     public void Release()

@@ -38,7 +38,8 @@ public partial class ViewerPane
 
     private void ShowStampPanel(bool show)
     {
-        if (show && !CanStamp) return;
+        if (show && (!CanStamp || !PhotoSettled(() => ShowStampPanel(true)))) return;
+        if (show) ShowPhotoPanel(false);
         StampPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         RefreshPins();
         // 편집기로 보던 문서는 도장을 넣는 동안 쪽 보기로 바꾼다.

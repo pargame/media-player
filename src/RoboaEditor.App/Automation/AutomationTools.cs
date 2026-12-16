@@ -15,6 +15,9 @@ namespace RoboaEditor.App.Automation;
 /// <summary>AI 연동 도구 하나를 실행한 결과. 그림은 PNG를 base64로 담는다.</summary>
 internal sealed record AutomationResult(string Text, IReadOnlyList<string> Images, bool IsError = false)
 {
+    /// <summary>그림(base64)의 형식. 화면은 PNG, 사진은 JPEG로 담는다.</summary>
+    public static string MimeOf(string image) => image.StartsWith("/9j/", StringComparison.Ordinal) ? "image/jpeg" : "image/png";
+
     public static AutomationResult Ok(string text) => new(text, []);
     public static AutomationResult Fail(string text) => new(text, [], true);
 }
@@ -80,6 +83,7 @@ internal static class AutomationTools
                 ["index"] = new JsonObject { ["type"] = "integer" },
             }, "action"),
         .. DocumentTools.Definitions(),
+        .. PhotoTools.Definitions(),
     ];
 
     internal static JsonObject Tool(string name, string description, JsonObject properties, params string[] required)
@@ -106,6 +110,9 @@ internal static class AutomationTools
                 "press_key" => PressKey(String(args, "key")),
                 _ when DocumentTools.Handles(tool) => AwaitOnUI(
                     () => ActiveWindow() is { } window ? DocumentTools.RunAsync(window.ActivePane, tool, args) : throw new EditException("열린 창이 없어요"),
+                    DocumentWait),
+                _ when PhotoTools.Handles(tool) => AwaitOnUI(
+                    () => ActiveWindow() is { } window ? PhotoTools.RunAsync(window.ActivePane, tool, args) : throw new EditException("열린 창이 없어요"),
                     DocumentWait),
                 "tab" => Tab(String(args, "action"), args.TryGetProperty("index", out var i) && i.TryGetInt32(out var n) ? n : null),
                 _ => AutomationResult.Fail($"모르는 도구예요: {tool}"),
@@ -209,7 +216,10 @@ internal static class AutomationTools
     /// UI 스레드에서 도는 비동기 일(문서 읽기·고치기·저장)을 끝까지 기다려 그 결과 글을 돌려준다.
     /// 저장할지 묻는 창처럼 사람의 답을 기다리는 창이 떠서 멈췄으면 그 창을 알려 준다.
     /// </summary>
-    private static AutomationResult AwaitOnUI(Func<Task<string>> work, TimeSpan timeout)
+    private static AutomationResult AwaitOnUI(Func<Task<string>> work, TimeSpan timeout) =>
+        AwaitOnUI(async () => AutomationResult.Ok(await work()), timeout);
+
+    private static AutomationResult AwaitOnUI(Func<Task<AutomationResult>> work, TimeSpan timeout)
     {
         var task = UI.InvokeAsync(work, DispatcherPriority.Normal).Task.Unwrap();
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -220,7 +230,7 @@ internal static class AutomationTools
                 if (DialogNotice() is { } notice) return AutomationResult.Ok(notice);
                 if (clock.Elapsed > timeout) return AutomationResult.Fail("시간이 너무 오래 걸려서 기다리기를 그만뒀어요. 조금 뒤 get_state로 확인해 주세요");
             }
-            return AutomationResult.Ok(task.Result);
+            return task.Result;
         }
         catch (AggregateException ex)
         {

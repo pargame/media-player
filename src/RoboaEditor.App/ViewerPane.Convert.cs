@@ -15,7 +15,7 @@ public partial class ViewerPane
     {
         if (_kind == MediaKind.None || _currentPath is null || _converting) return;
         // 다른 형식으로 저장은 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
-        if (!ConfirmLeaveWebEditor(ShowSaveMenu, "다른 형식으로 저장")) return;
+        if (!ConfirmLeaveWebEditor(ShowSaveMenu, "다른 형식으로 저장") || !PhotoSettled(ShowSaveMenu)) return;
         Shell?.ShowMenu(BuildSaveMenu(_currentPath).ToList());
     }
 
@@ -35,8 +35,13 @@ public partial class ViewerPane
         {
             if (editor) yield return Item("저장", () => _ = SaveWebEditorAsync(), _webDirty, "Ctrl+S");
             else if (TextEditing) yield return Item("저장", () => SaveText(), _textDirty, "Ctrl+S");
+            else if (PhotoMode || PhotoUnsaved)
+            {
+                yield return Item("저장", () => _ = SavePhotoFromUserAsync(false), PhotoUnsaved, "Ctrl+S");
+                yield return Item("다른 이름으로 저장", () => _ = SavePhotoFromUserAsync(true), gesture: "Ctrl+Shift+S");
+            }
             if (_kind != MediaKind.None && _currentPath is not null && !TextEditing)
-                yield return Item("다른 형식으로 저장", ShowSaveMenu, !_converting, editor ? null : "Ctrl+S");
+                yield return Item("다른 형식으로 저장", ShowSaveMenu, !_converting, editor || PhotoMode ? null : "Ctrl+S");
         }
         if (CanPrint && !TextEditing) yield return Item("인쇄", Print, gesture: "Ctrl+P");
     }
@@ -63,6 +68,8 @@ public partial class ViewerPane
                 {
                     if (extension is not (".jpg" or ".jpeg")) yield return Item("JPG로 저장", () => SaveImage(image, path, ".jpg"));
                     if (extension != ".png") yield return Item("PNG로 저장", () => SaveImage(image, path, ".png"));
+                    // PDF는 저장된 파일로 만들므로, 고치는 중인 사진은 저장한 뒤에 한다.
+                    if (PhotoUnsaved) break;
                     yield return new Separator();
                     yield return Item("PDF로 저장 · 이 사진", () => SaveImagesAsPdf(path, [path]));
                 }
