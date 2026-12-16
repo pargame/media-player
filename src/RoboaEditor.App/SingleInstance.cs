@@ -25,6 +25,11 @@ internal sealed class SingleInstance : IDisposable
         $"{AppInfo.Name}.{Environment.UserName}.{Process.GetCurrentProcess().SessionId}"
         + (Environment.GetEnvironmentVariable(InstanceVariable) is { Length: > 0 } instance ? $".{instance}" : "");
 
+    /// <summary>
+    /// AI 연동이 백그라운드에 켠 앱의 이름. 사람이 켠 앱과 달라야, 사람이 연 파일이 보이지 않는 앱으로 넘어가지 않는다.
+    /// </summary>
+    public static string BackgroundName { get; } = DefaultName + ".background";
+
     private SingleInstance(NamedPipeServerStream pipe) => _pipe = pipe;
 
     /// <summary>먼저 켜진 앱이 없으면 자리를 차지하고 돌려준다. 이미 있으면 null.</summary>

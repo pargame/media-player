@@ -114,7 +114,9 @@ internal sealed class WebEditorView : IDisposable
     }
 
     private static Task<CoreWebView2Environment> Environment() =>
-        _environment ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(AppInfo.DataFolder, "WebView2"));
+        _environment ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(AppInfo.DataFolder,
+            // 같은 폴더를 쓰는 앱끼리는 엔진 프로세스를 함께 쓰므로, 다른 데스크톱에서 도는 백그라운드 앱은 폴더를 따로 쓴다.
+            Automation.AutomationTools.LaunchedForAutomation ? "WebView2.Background" : "WebView2"));
 
     /// <summary>편집기를 띄우고 준비될 때까지 기다린다. 여러 번 불러도 한 번만 띄운다.</summary>
     public Task StartAsync() => _starting ??= StartCoreAsync();

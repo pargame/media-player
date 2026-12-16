@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -9,7 +8,7 @@ namespace RoboaEditor.App.Automation;
 
 /// <summary>
 /// RoboaEditor.exe --mcp로 켜는 MCP 서버. 표준 입출력으로 JSON-RPC(한 줄에 메시지 하나)를 주고받고,
-/// 도구 호출은 켜져 있는 앱의 AI 연동 파이프(AutomationServer)로 넘긴다. 앱이 꺼져 있으면 켜고 붙는다.
+/// 도구 호출은 켜져 있는 앱의 AI 연동 파이프(AutomationServer)로 넘긴다. 앱이 꺼져 있으면 백그라운드에 켜고 붙는다.
 /// 이 프로세스는 창을 띄우지 않는다.
 /// </summary>
 internal static class McpServer
@@ -19,6 +18,7 @@ internal static class McpServer
 
     private const string Instructions =
         "로보아 에디터(동영상·사진·문서·표를 보고 고치는 Windows 앱)를 다룹니다. 사용자의 마우스·키보드는 쓰지 않습니다. " +
+        "사용자가 앱을 켜 두었으면 그 앱을 다루고, 꺼져 있으면 사용자에게 보이지 않는 백그라운드에서 따로 켜서 다룹니다(get_state의 background로 구분합니다). " +
         "먼저 get_state와 screenshot으로 지금 화면을 보고, list_controls로 누를 수 있는 것을 확인한 뒤 click·set_text·press_key로 조작합니다. " +
         "저장할지 묻는 창이나 파일 저장 창이 뜨면 list_controls에 대화 상자로 나오니 set_text와 click으로 답합니다. " +
         "문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고친 뒤 save_document로 저장합니다.";
@@ -116,26 +116,28 @@ internal static class McpServer
         }
     }
 
-    /// <summary>켜져 있는 앱의 파이프에 붙는다. 앱이 없으면 켜고, 창이 떠서 파이프를 열 때까지 기다린다.</summary>
+    /// <summary>
+    /// 사람이 켜 둔 앱이 있으면 그 앱에, 없으면 백그라운드 앱에 붙는다. 둘 다 없으면 백그라운드에 켜고, 창이 떠서 파이프를 열 때까지 기다린다.
+    /// </summary>
     private static void EnsureConnected()
     {
         if (_appPipe is { IsConnected: true }) return;
         // 앱이 꺼져 있으면 없는 파이프를 기다리느라 시간을 쓰지 않고 바로 켠다.
-        if (AppIsListening() && TryConnect(TimeSpan.FromMilliseconds(500))) return;
-        // 셸로 켜서 이 프로세스의 표준 입출력을 물려주지 않는다. 물려주면 앱이 AI 도구와의 연결을 쥐고 있어서 세션이 끝나도 닫히지 않는다.
-        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--automation") { UseShellExecute = true });
+        foreach (var name in new[] { AutomationServer.UserPipe, AutomationServer.BackgroundPipe })
+            if (IsListening(name) && TryConnect(name, TimeSpan.FromMilliseconds(500))) return;
+        BackgroundDesktop.Start(Environment.ProcessPath!, "--automation");
         var deadline = DateTime.UtcNow + StartTimeout;
         while (DateTime.UtcNow < deadline)
-            if (TryConnect(TimeSpan.FromSeconds(2))) return;
+            if (TryConnect(AutomationServer.BackgroundPipe, TimeSpan.FromSeconds(2))) return;
         throw new TimeoutException("앱을 켰지만 연결을 받지 않아요");
     }
 
     // 파이프에 붙어 보지 않고 이름이 있는지만 본다. 붙어 보면 앱이 받은 연결을 하나 써 버린다.
-    private static bool AppIsListening()
+    private static bool IsListening(string name)
     {
         try
         {
-            return Directory.EnumerateFiles(@"\\.\pipe\", AutomationServer.PipeName).Any();
+            return Directory.EnumerateFiles(@"\\.\pipe\", name).Any();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -143,9 +145,9 @@ internal static class McpServer
         }
     }
 
-    private static bool TryConnect(TimeSpan timeout)
+    private static bool TryConnect(string name, TimeSpan timeout)
     {
-        var pipe = new NamedPipeClientStream(".", AutomationServer.PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+        var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
         try
         {
             pipe.Connect(timeout);

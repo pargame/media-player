@@ -37,16 +37,16 @@ internal static class AutomationTools
     private const string MenuPrefix = "menu:";
     private const int MaxTextLength = 200;
 
-    /// <summary>AI 연동 때문에 켜진 앱이면 true. 이런 앱은 사람이 켠 것이 아니므로 창을 앞으로 올리거나 포커스를 가져가지 않는다.</summary>
+    /// <summary>AI 연동이 백그라운드에 켠 앱이면 true. 사람의 화면과 분리된 데스크톱에서 돌아서 사람에게는 보이지 않는다.</summary>
     public static bool LaunchedForAutomation { get; set; }
 
     private static int _running;
 
     /// <summary>
-    /// 지금 창을 앞으로 올리거나 포커스를 가져가면 안 되는지. AI 연동으로 켜진 앱이거나 도구를 실행하는 중이면 true여서,
-    /// 사람이 다른 창에서 하던 일을 방해하지 않는다.
+    /// 지금 창을 앞으로 올리거나 포커스를 가져가면 안 되는지. 사람이 켠 앱에서 도구를 실행하는 중이면 true여서,
+    /// 사람이 다른 창에서 하던 일을 방해하지 않는다. 백그라운드 앱은 포커스가 사람의 화면과 따로 놀아서 막을 것이 없다.
     /// </summary>
-    public static bool SuppressFocus => LaunchedForAutomation || Volatile.Read(ref _running) > 0;
+    public static bool SuppressFocus => !LaunchedForAutomation && Volatile.Read(ref _running) > 0;
 
     public static JsonArray Definitions() =>
     [
@@ -294,7 +294,7 @@ internal static class AutomationTools
                     ["activeTabState"] = active >= 0 ? JsonSerializer.SerializeToNode(panes[active].AutomationState()) : null,
                 });
             }
-            return new JsonObject { ["version"] = AppInfo.Version.ToString(), ["windows"] = windows };
+            return new JsonObject { ["version"] = AppInfo.Version.ToString(), ["background"] = LaunchedForAutomation, ["windows"] = windows };
         });
         var dialogs = Win32Dialogs();
         if (dialogs.Count > 0) state["dialogs"] = new JsonArray(dialogs.Select(d => (JsonNode)d.Title).ToArray());

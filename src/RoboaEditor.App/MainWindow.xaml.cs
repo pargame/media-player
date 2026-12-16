@@ -279,8 +279,6 @@ public partial class MainWindow : Window
 
     private void ToggleMaximize()
     {
-        // 화면 밖에 둔 창을 최대화하면 모니터 위로 올라오므로 AI 연동으로 켠 앱에서는 하지 않는다.
-        if (Automation.AutomationTools.LaunchedForAutomation) return;
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     }
 
@@ -434,8 +432,6 @@ public partial class MainWindow : Window
 
     public void ToggleFullscreen()
     {
-        // 전체 화면은 모니터를 덮으므로, 사람 눈에 띄지 않게 화면 밖에 둔 AI 연동 앱에서는 하지 않는다.
-        if (Automation.AutomationTools.LaunchedForAutomation) return;
         // 앱이 그린 제목 줄은 전체 화면에서 쓰지 않으므로, 그동안은 Windows 기본 테두리로 돌려서 화면을 빈틈없이 덮게 한다.
         if (!_fullscreen)
         {
@@ -491,6 +487,9 @@ public partial class MainWindow : Window
     /// <summary>어느 창의 어느 탭에든 저장하지 않은 내용이 있는지.</summary>
     public static bool HasUnsavedChanges => All.Any(window => window._tabs.Any(tab => tab.Pane.HasUnsavedChanges));
 
+    /// <summary>어느 창의 어느 탭에서든 파일을 열거나 저장하는 등 하는 일이 있는지.</summary>
+    public static bool IsAnyWorking => All.Any(window => window._tabs.Any(tab => tab.Pane.IsWorking));
+
     /// <summary>
     /// 앱을 껐다 켤 때(업데이트) 다시 열 파일들. 열어 둔 탭을 모두 담고, 다시 켰을 때 보일 탭이 되도록 last(없으면 지금 보는 탭)를 맨 뒤에 둔다.
     /// </summary>
@@ -518,8 +517,6 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(hwnd)?.AddHook(CaptionHook);
         CenterOnLauncherMonitor(hwnd);
-        // AI 연동으로 켜진 앱은 사람 눈에 띄지 않게 화면 밖에 둔다. 창 그림은 화면 밖에서도 뜰 수 있다.
-        if (Automation.AutomationTools.LaunchedForAutomation) Automation.OffscreenWindows.MoveOffscreen(hwnd);
         MouseMove += (_, _) => SetMaxHover(false);
         Motion.FadeIn((FrameworkElement)Content, rise: 0);
     }

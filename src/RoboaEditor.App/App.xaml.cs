@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace RoboaEditor.App;
@@ -8,6 +10,7 @@ public partial class App : Application
 {
     private static readonly TimeSpan CheckNoticeDelay = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan CheckOnOpenInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan BackgroundClaimTimeout = TimeSpan.FromSeconds(5);
 
     private bool _checkingOnOpen;
     private DateTime _lastCheckedOnOpen = DateTime.UtcNow;
@@ -45,13 +48,14 @@ public partial class App : Application
         }
 
         // 넘겨받는 쪽은 현재 폴더가 다르므로 상대 경로는 여기서 풀어 둔다.
-        // AI 연동(MCP)이 켠 앱이면 포커스를 가져가지 않고 사람이 보던 창 뒤에 뜬다.
+        // AI 연동(MCP)이 켠 앱은 사람의 화면과 분리된 데스크톱에서 돌고(BackgroundDesktop), 사람이 켠 앱과 따로 하나만 켜 둔다.
         const string automationFlag = "--automation";
-        Automation.AutomationTools.LaunchedForAutomation = e.Args.Contains(automationFlag);
+        var background = e.Args.Contains(automationFlag);
+        Automation.AutomationTools.LaunchedForAutomation = background;
         var paths = e.Args.Where(a => a != automationFlag).Select(FullPath).ToList();
-        _instance = SingleInstance.Claim(SingleInstance.DefaultName);
+        _instance = background ? await ClaimBackgroundAsync() : SingleInstance.Claim(SingleInstance.DefaultName);
         // 먼저 켜진 앱이 있으면 파일을 넘기고 끝낸다. 넘기지 못했으면 따로 켠다.
-        if (_instance is null && SingleInstance.Send(SingleInstance.DefaultName, paths))
+        if (_instance is null && (background || SingleInstance.Send(SingleInstance.DefaultName, paths)))
         {
             Shutdown();
             return;
@@ -67,14 +71,14 @@ public partial class App : Application
         // 안내 창만 떠 있다가 닫혀도 앱이 끝나지 않게, 창을 띄울 때까지는 직접 끝낼 때만 끝나게 한다.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         // AI 연동으로 켠 앱은 업데이트 안내 창으로 사람을 방해하지 않도록 켤 때 확인하지 않는다.
-        var update = Settings.Current.AutoUpdate && Updater.IsSupported && !Automation.AutomationTools.LaunchedForAutomation
+        var update = Settings.Current.AutoUpdate && Updater.IsSupported && !background
             ? Updater.CheckAsync() : null;
         _plugins = LoadPlugins();
-        if (Automation.AutomationTools.LaunchedForAutomation) Automation.OffscreenWindows.Install();
+        // 보이지 않는 데스크톱에서는 그래픽 카드로 그린 화면이 창에 올라오지 않아 창 그림이 비어 나오므로, 소프트웨어로 그린다.
+        if (background) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         var window = new MainWindow(_plugins, open)
         {
             OpenedFrom = launcher,
-            ShowActivated = !Automation.AutomationTools.LaunchedForAutomation,
         };
         var opened = open.Count;
         if (update is not null && await UpdateBeforeStartAsync(update, open))
@@ -157,6 +161,18 @@ public partial class App : Application
         finally
         {
             _checkingOnOpen = false;
+        }
+    }
+
+    /// <summary>방금 끝나는 중인 백그라운드 앱이 자리를 비울 때까지 잠깐 기다려 본다. 이미 잘 돌고 있는 앱이 있으면 null.</summary>
+    private static async Task<SingleInstance?> ClaimBackgroundAsync()
+    {
+        var until = DateTime.UtcNow + BackgroundClaimTimeout;
+        while (true)
+        {
+            if (SingleInstance.Claim(SingleInstance.BackgroundName) is { } claimed) return claimed;
+            if (DateTime.UtcNow > until) return null;
+            await Task.Delay(100);
         }
     }
 
