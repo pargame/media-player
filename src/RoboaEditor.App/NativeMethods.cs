@@ -96,6 +96,13 @@ internal static class NativeMethods
         return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info) ? info.Work : null;
     }
 
+    /// <summary>창을 포커스 없이 다른 창들 맨 뒤로 보낸다.</summary>
+    public static void SendToBack(IntPtr hwnd)
+    {
+        const uint noSize = 0x0001, noMove = 0x0002, noActivate = 0x0010;
+        SetWindowPos(hwnd, new IntPtr(1), 0, 0, 0, 0, noSize | noMove | noActivate);
+    }
+
     /// <summary>크기와 겹침 순서는 그대로 두고 창 자리만 옮긴다.</summary>
     public static void MoveWindow(IntPtr hwnd, int x, int y)
     {

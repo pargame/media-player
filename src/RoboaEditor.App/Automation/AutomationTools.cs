@@ -31,6 +31,17 @@ internal static class AutomationTools
     private const string MenuPrefix = "menu:";
     private const int MaxTextLength = 200;
 
+    /// <summary>AI 연동 때문에 켜진 앱이면 true. 이런 앱은 사람이 켠 것이 아니므로 창을 앞으로 올리거나 포커스를 가져가지 않는다.</summary>
+    public static bool LaunchedForAutomation { get; set; }
+
+    private static int _running;
+
+    /// <summary>
+    /// 지금 창을 앞으로 올리거나 포커스를 가져가면 안 되는지. AI 연동으로 켜진 앱이거나 도구를 실행하는 중이면 true여서,
+    /// 사람이 다른 창에서 하던 일을 방해하지 않는다.
+    /// </summary>
+    public static bool SuppressFocus => LaunchedForAutomation || Volatile.Read(ref _running) > 0;
+
     public static JsonArray Definitions() =>
     [
         Tool("get_state", "열린 창과 탭, 보이는 탭이 무엇을 보여 주고 무엇을 하는 중인지(파일, 종류, 쪽, 재생 위치, 고치는 중인지, 저장 안 한 내용, 상태 줄 글)와 떠 있는 대화 상자를 JSON으로 알려 줍니다.",
@@ -71,6 +82,7 @@ internal static class AutomationTools
     /// <summary>도구를 실행한다. 앱의 UI 스레드가 아닌 스레드에서 부른다.</summary>
     public static AutomationResult Execute(string tool, JsonElement args)
     {
+        Interlocked.Increment(ref _running);
         try
         {
             return tool switch
@@ -90,6 +102,10 @@ internal static class AutomationTools
         {
             return AutomationResult.Fail(ex.Message);
         }
+        finally
+        {
+            Interlocked.Decrement(ref _running);
+        }
     }
 
     private static string String(JsonElement args, string name) =>
@@ -104,8 +120,14 @@ internal static class AutomationTools
     /// <summary>UI 스레드에 일을 맡기고 잠깐 기다린다. 사람의 답을 기다리는 창이 떠서 끝나지 않으면 그 창을 알려 준다.</summary>
     private static AutomationResult RunOnUI(Action work, string done)
     {
-        var operation = UI.BeginInvoke(work, DispatcherPriority.Normal);
+        Exception? failure = null;
+        var operation = UI.BeginInvoke(() =>
+        {
+            try { work(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { failure = ex; }
+        }, DispatcherPriority.Normal);
         var finished = operation.Wait(ActionWait) == DispatcherOperationStatus.Completed;
+        if (failure is not null) return AutomationResult.Fail($"{done}에 실패했어요: {failure.Message}");
         // 메뉴 항목은 메뉴를 닫고 화면을 다시 그린 뒤에야 할 일을 하므로, 끝난 것 같아도 잠깐 더 보고 뜬 창을 확인한다.
         Thread.Sleep(DialogSettle);
         var dialogs = Win32Dialogs();

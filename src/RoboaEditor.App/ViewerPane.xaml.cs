@@ -677,7 +677,7 @@ public partial class ViewerPane : UserControl
             return;
         }
         // 구간 시간 칸에 쓰는 동안에는 글자·방향키를 그 칸에 맡긴다.
-        if (ClipMode && Keyboard.FocusedElement is TextBox) return;
+        if (ClipMode && Keyboard.FocusedElement is TextBox && !_automationKey) return;
         if (HandleStampKey(e))
         {
             e.Handled = true;

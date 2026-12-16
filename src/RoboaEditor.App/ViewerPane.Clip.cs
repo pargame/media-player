@@ -103,6 +103,18 @@ public partial class ViewerPane
         if (_video is null) return;
         SetClipRange(Math.Min(_clipStart, _video.Position - MinimumClipLength), _video.Position);
         ShowStatus($"끝을 {FormatClipTime(_clipEnd)}로 잡았어요");
+        ReplayClip();
+    }
+
+    /// <summary>
+    /// 구간을 새로 정했으면 반복 재생일 때 시작으로 돌아가 바로 확인하게 한다. 재생 위치가 이미 구간 끝을 지났으면
+    /// 끝을 넘는 순간을 볼 수 없어 반복이 걸리지 않기 때문이다.
+    /// </summary>
+    private void ReplayClip()
+    {
+        if (ClipLoopCheck.IsChecked != true || _video is null) return;
+        _video.Seek(_clipStart, relative: false);
+        _clipLastPosition = _clipStart;
     }
 
     /// <summary>구간을 영상 길이 안으로 맞춰 잡는다. 끝이 시작보다 앞서면 최소 길이만큼 띄운다.</summary>
@@ -136,8 +148,11 @@ public partial class ViewerPane
             UpdateClipUi();
             return;
         }
+        var start = _clipStart;
+        var end = _clipEnd;
         if (box == ClipStartBox) SetClipRange(seconds, Math.Max(_clipEnd, seconds + MinimumClipLength));
         else SetClipRange(Math.Min(_clipStart, seconds - MinimumClipLength), seconds);
+        if (start != _clipStart || end != _clipEnd) ReplayClip();
     }
 
     /// <summary>"1:05.5", "65.5", "0:01:05" 같은 글을 초로 읽는다. 읽지 못하면 null.</summary>

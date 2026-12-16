@@ -6,6 +6,9 @@ namespace RoboaEditor.App;
 // AI 연동(Automation)이 탭 하나의 상태를 읽고 키를 넣는 곳. 실제 키보드·마우스는 쓰지 않는다.
 public partial class ViewerPane
 {
+    // AI 연동이 탭에 보낸 키를 처리하는 중인지.
+    private bool _automationKey;
+
     /// <summary>지금 탭이 무엇을 보여 주고 무엇을 하는 중인지. AI가 다음에 할 일을 고를 수 있을 만큼만 담는다.</summary>
     internal Dictionary<string, object?> AutomationState()
     {
@@ -45,7 +48,16 @@ public partial class ViewerPane
     {
         if (PresentationSource.FromVisual(this) is not { } source) return false;
         var e = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent };
-        HandleKey(e);
+        // 키는 탭에 보낸 것이므로, 앞서 글을 넣은 입력 칸에 포커스가 남아 있어도 그 칸 몫으로 보지 않는다.
+        _automationKey = true;
+        try
+        {
+            HandleKey(e);
+        }
+        finally
+        {
+            _automationKey = false;
+        }
         return e.Handled;
     }
 }

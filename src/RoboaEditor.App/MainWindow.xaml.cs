@@ -418,6 +418,7 @@ public partial class MainWindow : Window
 
     private void BringToFront()
     {
+        if (Automation.AutomationTools.SuppressFocus) return;
         var hwnd = new WindowInteropHelper(this).Handle;
         if (NativeMethods.IsIconic(hwnd)) NativeMethods.ShowWindow(hwnd, NativeMethods.ShowRestore);
         Activate();
@@ -452,6 +453,12 @@ public partial class MainWindow : Window
 
     public void TakeKeyboardFocus()
     {
+        // AI가 다루는 동안에는 창 안의 포커스만 옮기고, 창을 앞으로 올려 사람이 쓰던 창의 포커스를 뺏지 않는다.
+        if (Automation.AutomationTools.SuppressFocus)
+        {
+            Keyboard.Focus(this);
+            return;
+        }
         Activate();
         NativeMethods.SetFocus(new WindowInteropHelper(this).Handle);
         Keyboard.Focus(this);
@@ -502,6 +509,8 @@ public partial class MainWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(hwnd)?.AddHook(CaptionHook);
         CenterOnLauncherMonitor(hwnd);
+        // AI 연동으로 켜진 앱은 사람이 보던 창을 가리지 않게 맨 뒤에 둔다. 창 그림은 가려져 있어도 뜰 수 있다.
+        if (Automation.AutomationTools.LaunchedForAutomation) NativeMethods.SendToBack(hwnd);
         MouseMove += (_, _) => SetMaxHover(false);
         Motion.FadeIn((FrameworkElement)Content, rise: 0);
     }

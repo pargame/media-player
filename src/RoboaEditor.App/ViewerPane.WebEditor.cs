@@ -50,7 +50,7 @@ public partial class ViewerPane
             _webDirty = false;
             UpdateWebEditorSurface();
             UpdateTextEditUi();
-            _web.Focus();
+            if (!Automation.AutomationTools.SuppressFocus) _web.Focus();
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

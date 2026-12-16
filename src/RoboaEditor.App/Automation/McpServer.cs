@@ -121,7 +121,7 @@ internal static class McpServer
         if (_appPipe is { IsConnected: true }) return;
         if (TryConnect(TimeSpan.FromMilliseconds(500))) return;
         // 셸로 켜서 이 프로세스의 표준 입출력을 물려주지 않는다. 물려주면 앱이 AI 도구와의 연결을 쥐고 있어서 세션이 끝나도 닫히지 않는다.
-        Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--automation") { UseShellExecute = true });
         var deadline = DateTime.UtcNow + StartTimeout;
         while (DateTime.UtcNow < deadline)
             if (TryConnect(TimeSpan.FromSeconds(2))) return;
