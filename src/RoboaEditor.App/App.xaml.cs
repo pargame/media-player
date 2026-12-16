@@ -62,28 +62,32 @@ public partial class App : Application
         Themes.EnsureApplied();
         var open = _waiting!;
         open.AddRange(paths);
-        // 새 버전은 창을 열기 전에 확인한다. 확인하는 동안 플러그인을 읽어 두어 기다리는 시간을 줄인다.
-        // 안내 창만 떠 있다가 닫혀도 앱이 끝나지 않게, 창을 열 때까지는 직접 끝낼 때만 끝나게 한다.
+        // 새 버전은 창을 띄우기 전에 확인한다. 확인은 네트워크를 기다리는 일이라, 그동안 플러그인을 읽고 창까지 만들어 둔다.
+        // 업데이트하게 되면 만들어 둔 창은 띄우지 않고 끝낸다.
+        // 안내 창만 떠 있다가 닫혀도 앱이 끝나지 않게, 창을 띄울 때까지는 직접 끝낼 때만 끝나게 한다.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         // AI 연동으로 켠 앱은 업데이트 안내 창으로 사람을 방해하지 않도록 켤 때 확인하지 않는다.
         var update = Settings.Current.AutoUpdate && Updater.IsSupported && !Automation.AutomationTools.LaunchedForAutomation
             ? Updater.CheckAsync() : null;
         _plugins = LoadPlugins();
+        if (Automation.AutomationTools.LaunchedForAutomation) Automation.OffscreenWindows.Install();
+        var window = new MainWindow(_plugins, open)
+        {
+            OpenedFrom = launcher,
+            ShowActivated = !Automation.AutomationTools.LaunchedForAutomation,
+        };
+        var opened = open.Count;
         if (update is not null && await UpdateBeforeStartAsync(update, open))
         {
             Shutdown();
             return;
         }
         ShutdownMode = ShutdownMode.OnLastWindowClose;
+        // 창을 만든 뒤에 다른 프로세스가 넘긴 파일은 창을 띄우고 나서 연다.
+        var late = open.Skip(opened).ToList();
         _waiting = null;
-        // 안내 창이 먼저 떴으면 그 창이 앱의 주 창으로 잡혀 있으므로 바로잡는다.
-        if (Automation.AutomationTools.LaunchedForAutomation) Automation.OffscreenWindows.Install();
-        MainWindow = new MainWindow(_plugins, open)
-        {
-            OpenedFrom = launcher,
-            ShowActivated = !Automation.AutomationTools.LaunchedForAutomation,
-        };
-        MainWindow.Show();
+        window.Show();
+        if (late.Count > 0) window.OpenFiles(late);
         // AI 연동은 하나만 켜 둔 앱이 맡는다. 따로 켜진 앱까지 받으면 요청이 어느 앱으로 갈지 알 수 없다.
         if (_instance is not null) Automation.AutomationServer.Start();
         RegisterQuietly(_plugins);
