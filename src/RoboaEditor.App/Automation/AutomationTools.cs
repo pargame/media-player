@@ -323,12 +323,11 @@ internal static class AutomationTools
         return action switch
         {
             "new" => RunOnUI(() => ActiveWindow()?.NewTab(), "새 탭을 만들었어요"),
-            "select" when index is { } i => OnUI(() => ActiveWindow()?.SelectTabAt(i) == true)
-                ? AutomationResult.Ok($"{i}번 탭을 보여 줘요")
-                : AutomationResult.Fail($"{i}번 탭이 없어요"),
-            "close" when index is { } i => OnUI(() => ActiveWindow() is { } window && i >= 0 && i < window.TabsForAutomation().Panes.Count)
-                ? RunOnUI(() => ActiveWindow()?.CloseTabAt(i), $"{i}번 탭을 닫았어요")
-                : AutomationResult.Fail($"{i}번 탭이 없어요"),
+            "select" or "close" when index is { } i && !OnUI(() => ActiveWindow() is { } window && i >= 0 && i < window.TabsForAutomation().Panes.Count)
+                => AutomationResult.Fail($"{i}번 탭이 없어요"),
+            // 뒤에 있던 탭은 처음 보일 때 파일을 열기 시작하므로, 다 열릴 때까지 기다렸다가 돌아간다.
+            "select" when index is { } i => RunOnUI(() => ActiveWindow()?.SelectTabAt(i), $"{i}번 탭을 보여 줘요"),
+            "close" when index is { } i => RunOnUI(() => ActiveWindow()?.CloseTabAt(i), $"{i}번 탭을 닫았어요"),
             _ => AutomationResult.Fail("action은 select·new·close 가운데 하나이고, select·close에는 index가 필요해요"),
         };
     }
