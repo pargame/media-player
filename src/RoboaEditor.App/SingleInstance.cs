@@ -17,9 +17,13 @@ internal sealed class SingleInstance : IDisposable
     private readonly NamedPipeServerStream _pipe;
     private readonly CancellationTokenSource _stop = new();
 
+    // 이 환경 변수에 이름을 적어 켜면 그 이름끼리만 만난다. 깔아 둔 앱을 쓰는 중에도 개발 빌드를 따로 띄워 시험할 수 있다.
+    private const string InstanceVariable = "ROBOA_EDITOR_INSTANCE";
+
     /// <summary>같은 사용자가 같은 로그인 세션에서 켠 앱끼리만 만나도록 지은 파이프 이름.</summary>
     public static string DefaultName { get; } =
-        $"{AppInfo.Name}.{Environment.UserName}.{Process.GetCurrentProcess().SessionId}";
+        $"{AppInfo.Name}.{Environment.UserName}.{Process.GetCurrentProcess().SessionId}"
+        + (Environment.GetEnvironmentVariable(InstanceVariable) is { Length: > 0 } instance ? $".{instance}" : "");
 
     private SingleInstance(NamedPipeServerStream pipe) => _pipe = pipe;
 
