@@ -8,15 +8,20 @@ using Windows.Storage.Streams;
 
 namespace RoboaEditor.Plugin.Pdf;
 
-/// <summary>Windows에 들어 있는 PDF 엔진(Windows.Data.Pdf)으로 PDF를 쪽마다 그린다.</summary>
+/// <summary>
+/// Windows에 들어 있는 PDF 엔진(Windows.Data.Pdf)으로 PDF를 쪽마다 그린다. Illustrator 파일(.ai)도 저장할 때 "PDF 호환 파일 만들기"를
+/// 켜 두면(기본값) 안이 PDF라서 같은 엔진으로 연다.
+/// </summary>
 public sealed class PdfRenderer : IDocumentRenderer
 {
     public string Name => "Windows PDF 엔진";
 
-    public IReadOnlyCollection<string> Extensions { get; } = [".pdf"];
+    public IReadOnlyCollection<string> Extensions { get; } = [".pdf", ".ai"];
 
     public IDocument Open(string path)
     {
+        if (!Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase) && !HoldsPdf(path))
+            throw new InvalidDataException("PDF 내용 없이 저장된 Illustrator 파일이에요. Illustrator에서 \"PDF 호환 파일 만들기\"를 켜고 다시 저장하면 열 수 있어요");
         try
         {
             var file = StorageFile.GetFileFromPathAsync(Path.GetFullPath(path)).AsTask().GetAwaiter().GetResult();
@@ -26,6 +31,15 @@ public sealed class PdfRenderer : IDocumentRenderer
         {
             throw new InvalidOperationException("암호가 걸린 PDF는 열 수 없어요", ex);
         }
+    }
+
+    // PDF 표시는 맨 앞이 아니라 앞부분 어딘가에 있어도 된다.
+    private static bool HoldsPdf(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var head = new byte[1024];
+        var read = file.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        return head.AsSpan(0, read).IndexOf("%PDF-"u8) >= 0;
     }
 
     private sealed class Document(PdfDocument pdf) : IDocument
