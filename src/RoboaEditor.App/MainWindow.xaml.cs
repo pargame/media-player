@@ -63,6 +63,7 @@ public partial class MainWindow : Window
     {
         Themes.EnsureApplied();
         InitializeComponent();
+        RestoreSize();
         _plugins = plugins;
         var files = paths.Select(FullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (files.Count == 0) AddTab((string?)null);
@@ -576,10 +577,41 @@ public partial class MainWindow : Window
         NativeMethods.GetWindowThreadProcessId(OpenedFrom, out var owner);
         if (owner == Environment.ProcessId || NativeMethods.WorkAreaOf(OpenedFrom) is not { } work
             || !NativeMethods.GetWindowRect(hwnd, out var rect)) return;
-        int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
-        var x = Math.Max(work.Left, work.Left + (work.Right - work.Left - width) / 2);
-        var y = Math.Max(work.Top, work.Top + (work.Bottom - work.Top - height) / 2);
-        NativeMethods.MoveWindow(hwnd, x, y);
+        // 기억해 둔 크기가 이 모니터보다 크면(더 큰 모니터에서 쓰던 크기) 작업 영역에 맞게 줄인다.
+        int width = Math.Min(rect.Right - rect.Left, work.Right - work.Left);
+        int height = Math.Min(rect.Bottom - rect.Top, work.Bottom - work.Top);
+        var x = work.Left + (work.Right - work.Left - width) / 2;
+        var y = work.Top + (work.Bottom - work.Top - height) / 2;
+        NativeMethods.PlaceWindow(hwnd, x, y, width, height);
+    }
+
+    /// <summary>
+    /// 마지막으로 닫은 창의 크기와 최대화 여부로 연다. AI 연동으로 켠 앱은 사람이 쓰던 크기를 따르지 않고(최대화하면 화면 위로 올라온다)
+    /// 기본 크기로 연다.
+    /// </summary>
+    private void RestoreSize()
+    {
+        var settings = Settings.Current;
+        if (Automation.AutomationTools.LaunchedForAutomation) return;
+        if (settings.WindowWidth >= MinWidth && settings.WindowHeight >= MinHeight)
+        {
+            Width = settings.WindowWidth;
+            Height = settings.WindowHeight;
+        }
+        if (settings.WindowMaximized) WindowState = WindowState.Maximized;
+    }
+
+    /// <summary>닫는 창의 크기와 최대화 여부를 다음에 열 때 쓰도록 남긴다. 최대화나 전체 화면이면 그 전의 크기를 남긴다.</summary>
+    private void RememberSize()
+    {
+        if (Automation.AutomationTools.LaunchedForAutomation) return;
+        var settings = Settings.Current;
+        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+        if (bounds.IsEmpty || bounds.Width < MinWidth || bounds.Height < MinHeight) return;
+        settings.WindowWidth = Math.Round(bounds.Width);
+        settings.WindowHeight = Math.Round(bounds.Height);
+        settings.WindowMaximized = _fullscreen ? _restoreState == WindowState.Maximized : WindowState == WindowState.Maximized;
+        settings.Save();
     }
 
     private void OnActivated(object? sender, EventArgs e) => _lastActive = this;
@@ -640,6 +672,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             return;
         }
+        RememberSize();
         foreach (var tab in _tabs) tab.Pane.Release();
         if (_lastActive == this) _lastActive = null;
     }

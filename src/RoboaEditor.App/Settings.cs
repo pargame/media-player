@@ -20,6 +20,11 @@ internal sealed class Settings
     /// <summary>파일을 열 때 이미 떠 있는 창의 새 탭이 아니라 새 창에 열지.</summary>
     public bool OpenInNewWindow { get; set; }
 
+    /// <summary>마지막으로 닫은 창의 크기(WPF 단위, 최대화 전 크기)와 최대화 여부. 크기가 0이면 기억한 것이 없어 창의 기본 크기를 쓴다.</summary>
+    public double WindowWidth { get; set; }
+    public double WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
+
     /// <summary>구간 잘라 저장에서 마지막으로 고른 형식("gif" 또는 "mp4"), GIF의 초당 프레임과 가로 크기(0이면 원본).</summary>
     public string ClipFormat { get; set; } = "gif";
     public int ClipFps { get; set; } = 15;

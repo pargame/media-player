@@ -96,6 +96,13 @@ internal static class NativeMethods
         return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info) ? info.Work : null;
     }
 
+    /// <summary>겹침 순서는 그대로 두고 창 자리와 크기를 정한다.</summary>
+    public static void PlaceWindow(IntPtr hwnd, int x, int y, int width, int height)
+    {
+        const uint noZOrder = 0x0004, noActivate = 0x0010;
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, width, height, noZOrder | noActivate);
+    }
+
     /// <summary>크기와 겹침 순서는 그대로 두고 창 자리만 옮긴다.</summary>
     public static void MoveWindow(IntPtr hwnd, int x, int y)
     {
