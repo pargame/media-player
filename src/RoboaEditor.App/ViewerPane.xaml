@@ -509,8 +509,6 @@
                                       ToolTip="도장·서명·로고 넣기" Click="OnStampButtonClick" />
                         <ToggleButton x:Name="ClipButton" Style="{StaticResource IconToggle}" Content="&#xE8C6;"
                                       ToolTip="구간 잘라 GIF·MP4로 저장" Click="OnClipButtonClick" />
-                        <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Content="&#xE740;"
-                                ToolTip="전체 화면 (F · 나갈 때는 Esc)" Click="OnFullscreenClick" />
                     </StackPanel>
                 </Grid>
             </StackPanel>

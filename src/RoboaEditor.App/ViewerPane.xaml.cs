@@ -23,8 +23,6 @@ public partial class ViewerPane : UserControl
     private const string PauseGlyph = "";
     private const string MuteGlyph = "";
     private static readonly string[] VolumeGlyphs = ["", "", "", ""];
-    private const string FullscreenGlyph = "";
-    private const string ExitFullscreenGlyph = "";
     private static readonly double[] SpeedPresets = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     private const double DocumentMargin = 16;
     // PDF 쪽을 사진으로 저장할 때의 배율(1/96인치 기준이라 2배면 192dpi).
@@ -587,7 +585,6 @@ public partial class ViewerPane : UserControl
     {
         _fullscreen = fullscreen;
         ControlBar.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
-        FullscreenButton.Content = fullscreen ? ExitFullscreenGlyph : FullscreenGlyph;
     }
 
     // 영상 위를 클릭하면 키보드 포커스가 mpv 창으로 넘어가므로 다시 가져온다.
@@ -752,7 +749,6 @@ public partial class ViewerPane : UserControl
     private void OnStopClick(object sender, RoutedEventArgs e) => StopToStart();
     private void OnSpeedClick(object sender, RoutedEventArgs e) => CycleSpeed();
     private void OnMuteClick(object sender, RoutedEventArgs e) => ToggleMute();
-    private void OnFullscreenClick(object sender, RoutedEventArgs e) => RequestFullscreen();
     private void OnPrevPageClick(object sender, RoutedEventArgs e) => GoToPage(_page - 1);
     private void OnNextPageClick(object sender, RoutedEventArgs e) => GoToPage(_page + 1);
 
