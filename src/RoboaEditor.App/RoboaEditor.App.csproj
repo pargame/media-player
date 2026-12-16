@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\RoboaEditor.Core\RoboaEditor.Core.csproj" />
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
+    <AssemblyMetadata Include="AgentService" Value="$(AgentService)" />
   </ItemGroup>
 
   <!-- plugins 아래 프로젝트는 참조하지 않고 빌드 순서만 맞춘 뒤, 결과물을 앱의 plugins\<이름>\ 으로 복사한다. -->

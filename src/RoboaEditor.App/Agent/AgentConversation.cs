@@ -23,6 +23,7 @@ internal interface IAgentView
 /// </summary>
 internal sealed class AgentConversation
 {
+    // 실제로 쓰는 모델과 안전 분류기가 거절했을 때 이어받을 모델은 회사 서버가 정한다.
     private const string Model = "claude-opus-5-5";
     private const int MaxTokens = 16000;
     // 한 번 물을 때 Claude와 주고받는 횟수의 한도. 도구를 끝없이 부르는 일을 막는다.
@@ -62,7 +63,7 @@ internal sealed class AgentConversation
     /// <summary>사용자의 말 하나를 보내고 Claude가 답을 마칠 때까지 돈다. 멈추면 OperationCanceledException.</summary>
     public async Task SendAsync(string text, IAgentView view, CancellationToken token)
     {
-        var client = AgentKey.CreateClient();
+        var client = AgentAccount.CreateClient();
         _messages.Add(new BetaUserMessageParam { Content = text });
         for (var step = 0; step < MaxSteps; step++)
         {
@@ -74,9 +75,6 @@ internal sealed class AgentConversation
                 Tools = Tools.Value,
                 Messages = _messages,
                 OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
-                // 안전 분류기가 거절하면 그 분류에 맞는 다른 모델이 같은 요청을 이어서 받는다.
-                Betas = ["server-side-fallback-2026-07-01"],
-                Fallbacks = new Default(),
                 CacheControl = new BetaCacheControlEphemeral(),
             }, token);
 
@@ -131,14 +129,13 @@ internal sealed class AgentConversation
     /// <summary>Claude에게 보낼 수 없을 때 사람이 알아들을 말. 모르는 오류면 null.</summary>
     public static string? Explain(Exception error) => error switch
     {
-        AnthropicUnauthorizedException => "API 키가 맞지 않아요. 키를 다시 넣어 주세요.",
+        AnthropicUnauthorizedException => "로그인이 끝났어요. 다시 로그인해 주세요.",
         AnthropicRateLimitException => "요청이 너무 많아서 잠시 막혔어요. 조금 뒤 다시 해 주세요.",
         AnthropicOverloadedException => "Claude 쪽이 지금 바빠요. 조금 뒤 다시 해 주세요.",
-        AnthropicBadRequestException bad when bad.Message.Contains("credit balance", StringComparison.OrdinalIgnoreCase)
-            => "API 크레딧이 모자라요. Claude Console의 Billing에서 충전해 주세요.",
-        AnthropicIOException or HttpRequestException => "Claude에 닿지 못했어요. 인터넷 연결을 확인해 주세요.",
+        AnthropicIOException or HttpRequestException => "회사 서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요.",
+        // 하루 한도를 다 쓴 것처럼 회사 서버가 막은 까닭은 서버가 우리말로 적어 보낸다.
+        AnthropicServiceException { ApiMessage: { Length: > 0 } said } => said,
         AnthropicApiException api => $"Claude가 요청을 받지 않았어요: {api.Message}",
-        AnthropicException => "API 키가 없어요. 키를 넣어 주세요.",
         _ => null,
     };
 

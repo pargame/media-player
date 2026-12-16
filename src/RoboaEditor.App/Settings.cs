@@ -33,8 +33,9 @@ internal sealed class Settings
     /// <summary>메뉴에서 꺼내 조작 막대에 단추로 둔 항목의 이름(왼쪽부터).</summary>
     public List<string> PinnedMenu { get; set; } = [];
 
-    /// <summary>AI 채팅이 쓰는 Claude API 키. 이 Windows 사용자만 풀 수 있게 암호화한 값(AgentKey)이고, 없으면 null.</summary>
-    public string? AgentKey { get; set; }
+    /// <summary>AI 채팅의 회사 로그인 출입증과 계정. 출입증은 이 Windows 사용자만 풀 수 있게 암호화한 값(AgentAccount)이고, 로그인하지 않았으면 null.</summary>
+    public string? AgentToken { get; set; }
+    public string? AgentEmail { get; set; }
 
     private static Settings Load()
     {

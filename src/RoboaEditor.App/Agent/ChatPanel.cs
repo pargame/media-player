@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,11 +8,10 @@ namespace RoboaEditor.App.Agent;
 
 /// <summary>
 /// 창 오른쪽에 여는 AI 채팅. 사용자가 말하면 Claude가 이 앱의 도구로 지금 창의 파일을 읽고 고친다.
-/// 대화는 창마다 따로 두고, 창을 닫거나 [새 대화]를 누를 때까지 이어진다. 처음에 키가 없으면 키부터 받는다.
+/// 대화는 창마다 따로 두고, 창을 닫거나 [새 대화]를 누를 때까지 이어진다. 로그인하지 않았으면 회사 구글 로그인부터 받는다.
 /// </summary>
 internal sealed class ChatPanel : Border, IAgentView
 {
-    private const string KeyPage = "https://platform.claude.com/settings/keys";
     private const string SendGlyph = "";
     private const string StopGlyph = "";
 
@@ -21,13 +19,16 @@ internal sealed class ChatPanel : Border, IAgentView
     private readonly ScrollViewer _scroll;
     private readonly TextBox _input;
     private readonly Button _send;
-    private readonly Border _keyPrompt;
+    private readonly Border _accountPage;
     private readonly DockPanel _chat;
-    private readonly PasswordBox _keyBox = new() { FontSize = 13, Padding = new Thickness(6, 5, 6, 5) };
-    private readonly TextBlock _keyNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _accountIntro = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) };
+    private readonly Button _accountAction = new() { Padding = new Thickness(18, 8, 18, 8) };
+    private readonly Button _accountBack = new() { Content = "대화로 돌아가기", Margin = new Thickness(8, 0, 0, 0) };
+    private readonly TextBlock _accountNote = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _thinking = new() { Text = "생각하는 중…", FontSize = 12, Margin = new Thickness(2, 6, 0, 6) };
     private AgentConversation _conversation = new();
     private CancellationTokenSource? _running;
+    private CancellationTokenSource? _signingIn;
 
     public event Action? CloseRequested;
 
@@ -38,15 +39,17 @@ internal sealed class ChatPanel : Border, IAgentView
         SetResourceReference(BackgroundProperty, "BarBrush");
         SetResourceReference(BorderBrushProperty, "DividerBrush");
         _thinking.SetResourceReference(TextBlock.ForegroundProperty, "TextFaintBrush");
-        _keyNote.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+        _accountAction.Style = (Style)FindResource("AccentButton");
+        _accountBack.Style = (Style)FindResource("TextButton");
+        _accountNote.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
 
         var header = new DockPanel { Margin = new Thickness(14, 8, 6, 8) };
         var close = IconButton("", "AI 채팅 닫기", () => CloseRequested?.Invoke());
         var fresh = IconButton("", "새 대화", NewConversation);
-        var key = IconButton("", "API 키 바꾸기", () => ShowKeyPrompt(true));
-        foreach (var button in new[] { close, key, fresh }) DockPanel.SetDock(button, Dock.Right);
+        var account = IconButton("", "계정", () => ShowAccount(!AccountOpen));
+        foreach (var button in new[] { close, account, fresh }) DockPanel.SetDock(button, Dock.Right);
         header.Children.Add(close);
-        header.Children.Add(key);
+        header.Children.Add(account);
         header.Children.Add(fresh);
         header.Children.Add(new TextBlock { Text = "AI 채팅", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         DockPanel.SetDock(header, Dock.Top);
@@ -81,9 +84,10 @@ internal sealed class ChatPanel : Border, IAgentView
         DockPanel.SetDock(inputFrame, Dock.Bottom);
         _chat = new DockPanel { Children = { inputFrame, _scroll } };
 
-        _keyPrompt = BuildKeyPrompt();
-        Child = new DockPanel { Children = { header, new Grid { Children = { _chat, _keyPrompt } } } };
-        ShowKeyPrompt(!AgentKey.IsConfigured);
+        _accountPage = BuildAccountPage();
+        Child = new DockPanel { Children = { header, new Grid { Children = { _chat, _accountPage } } } };
+        ShowAccount(false);
+        AgentAccount.Changed += OnAccountChanged;
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible) Dispatcher.BeginInvoke(FocusInput);
@@ -96,101 +100,97 @@ internal sealed class ChatPanel : Border, IAgentView
     public void FocusInput()
     {
         if (Automation.AutomationTools.SuppressFocus) return;
-        if (_keyPrompt.Visibility == Visibility.Visible) _keyBox.Focus();
-        else _input.Focus();
+        if (!AccountOpen) _input.Focus();
     }
 
-    /// <summary>대화가 도는 중이면 멈춘다(창을 닫을 때).</summary>
-    public void Stop() => _running?.Cancel();
-
-    private Border BuildKeyPrompt()
+    /// <summary>창을 닫을 때 부른다. 대화나 로그인이 도는 중이면 멈춘다.</summary>
+    public void Stop()
     {
-        var intro = new TextBlock
-        {
-            Text = "Claude API 키를 넣으면 이 창에서 AI에게 문서를 읽고 고치는 일을 맡길 수 있어요. 키는 이 PC의 이 Windows 사용자만 풀 수 있게 암호화해서 저장해요.",
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 13,
-            Margin = new Thickness(0, 0, 0, 12),
-        };
-        var connect = new Button { Style = (Style)FindResource("AccentButton"), Content = "연결", Padding = new Thickness(22, 8, 22, 8), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        connect.Click += async (_, _) => await ConnectAsync(connect);
-        _keyBox.ToolTip = "Claude API 키";
-        _keyBox.SetResourceReference(Control.BackgroundProperty, "ChipBrush");
-        _keyBox.SetResourceReference(Control.ForegroundProperty, "TextPrimaryBrush");
-        _keyBox.SetResourceReference(Control.BorderBrushProperty, "ChipBorderBrush");
-        _keyBox.SetResourceReference(PasswordBox.CaretBrushProperty, "TextPrimaryBrush");
-        _keyBox.KeyDown += async (_, e) =>
-        {
-            if (e.Key != Key.Enter) return;
-            e.Handled = true;
-            await ConnectAsync(connect);
-        };
-        var link = new TextBlock { FontSize = 12, Margin = new Thickness(0, 14, 0, 0), Cursor = Cursors.Hand, TextDecorations = TextDecorations.Underline, Text = "키 만들기 (Claude Console)" };
-        link.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
-        link.MouseLeftButtonUp += (_, _) => Process.Start(new ProcessStartInfo(KeyPage) { UseShellExecute = true });
-        var forget = new Button { Style = (Style)FindResource("TextButton"), Content = "저장한 키 지우기", Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Height = 30 };
-        forget.Click += (_, _) =>
-        {
-            AgentKey.Forget();
-            _keyNote.Text = AgentKey.FromEnvironment ? "저장한 키를 지웠어요. 환경 변수 ANTHROPIC_API_KEY의 키는 계속 쓰여요." : "저장한 키를 지웠어요.";
-        };
-        var cancel = new Button { Style = (Style)FindResource("TextButton"), Content = "닫기", Margin = new Thickness(8, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Height = 30 };
-        cancel.Click += (_, _) =>
-        {
-            if (AgentKey.IsConfigured) ShowKeyPrompt(false);
-        };
+        // 정적 이벤트가 닫은 창을 붙들지 않게 한다.
+        AgentAccount.Changed -= OnAccountChanged;
+        _running?.Cancel();
+        _signingIn?.Cancel();
+    }
+
+    private bool AccountOpen => _accountPage.Visibility == Visibility.Visible;
+
+    private Border BuildAccountPage()
+    {
+        _accountAction.Click += async (_, _) => await OnAccountActionAsync();
+        _accountBack.Click += (_, _) => ShowAccount(false);
         var panel = new Border
         {
             Padding = new Thickness(18, 10, 18, 18),
-            Child = new StackPanel
-            {
-                Children = { intro, _keyBox, connect, _keyNote, link, new StackPanel { Orientation = Orientation.Horizontal, Children = { forget, cancel } } },
-            },
+            Child = new StackPanel { Children = { _accountIntro, new StackPanel { Orientation = Orientation.Horizontal, Children = { _accountAction, _accountBack } }, _accountNote } },
         };
         panel.SetResourceReference(Border.BackgroundProperty, "BarBrush");
         return panel;
     }
 
-    private void ShowKeyPrompt(bool show)
+    /// <summary>계정 화면(로그인·로그아웃)과 대화 화면을 바꾼다. 로그인하지 않았으면 늘 계정 화면이다.</summary>
+    private void ShowAccount(bool show, string note = "")
     {
-        _keyPrompt.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        var signedIn = AgentAccount.IsSignedIn;
+        show |= !signedIn;
+        _accountPage.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         _chat.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        _keyBox.Clear();
-        _keyNote.Text = show && AgentKey.Stored is not null ? "지금 저장된 키가 있어요. 새 키를 넣으면 바꿔요." : "";
+        _accountIntro.Text = signedIn
+            ? $"{AgentAccount.Email} 계정으로 로그인되어 있어요."
+            : "회사 구글 계정으로 로그인하면 이 창에서 AI에게 문서와 사진을 읽고 고치는 일을 맡길 수 있어요.";
+        _accountAction.Content = _signingIn is not null ? "취소" : signedIn ? "로그아웃" : "회사 구글 계정으로 로그인";
+        _accountBack.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+        _accountNote.Text = note;
+        if (show && signedIn) _ = ShowUsageAsync();
         FocusInput();
     }
 
-    private async Task ConnectAsync(Button connect)
+    private async Task ShowUsageAsync()
     {
-        var key = _keyBox.Password.Trim();
-        if (key.Length == 0)
+        if (await AgentAccount.ReadUsageAsync() is { } usage && AgentAccount.IsSignedIn && _accountNote.Text.Length == 0)
+            _accountNote.Text = $"오늘 {usage.Questions}번 물었어요. 하루에 {usage.Limit}번까지 물을 수 있어요.";
+    }
+
+    private async Task OnAccountActionAsync()
+    {
+        if (_signingIn is not null)
         {
-            _keyNote.Text = "키를 넣어 주세요.";
+            _signingIn.Cancel();
             return;
         }
-        connect.IsEnabled = false;
-        _keyNote.Text = "키를 확인하는 중이에요…";
+        if (AgentAccount.IsSignedIn)
+        {
+            _running?.Cancel();
+            await AgentAccount.SignOutAsync();
+            return;
+        }
+        using var signingIn = _signingIn = new CancellationTokenSource();
+        ShowAccount(true, "브라우저에서 회사 구글 계정으로 로그인해 주세요. 끝나면 여기가 저절로 바뀌어요.");
+        var note = "";
         try
         {
-            // 모델 목록 읽기는 토큰을 쓰지 않으므로 키가 맞는지만 본다.
-            await AgentKey.CreateClient(key).Models.List();
-            if (!AgentKey.Save(key))
-            {
-                _keyNote.Text = "키는 맞지만 저장하지 못했어요. 설정 폴더에 쓸 수 있는지 확인해 주세요.";
-                return;
-            }
-            ShowKeyPrompt(false);
-            AddNotice("연결했어요. 무엇을 할지 말해 주세요.", false);
+            await AgentAccount.SignInAsync(signingIn.Token);
         }
-        catch (Exception ex) when (AgentConversation.Explain(ex) is { } reason)
+        catch (OperationCanceledException)
         {
-            _keyNote.Text = reason;
+            // 사용자가 그만뒀다.
         }
-        finally
+        catch (SignInException ex)
         {
-            connect.IsEnabled = true;
+            note = ex.Message;
         }
+        _signingIn = null;
+        ShowAccount(false, note);
+        if (!AgentAccount.IsSignedIn) return;
+        AddNotice(note.Length > 0 ? note : "로그인했어요. 무엇을 할지 말해 주세요.", note.Length > 0);
+        // 브라우저에 가 있던 사용자를 이 창으로 데려온다.
+        if (!AutomationTools.SuppressFocus) Window.GetWindow(this)?.Activate();
     }
+
+    // 이어서 안내 글을 넣는 쪽이 있으므로 미루지 않고 바로 바꾼다.
+    private void OnAccountChanged() => Dispatcher.Invoke(() =>
+    {
+        if (_signingIn is null) ShowAccount(false);
+    });
 
     private void NewConversation()
     {
@@ -236,8 +236,8 @@ internal sealed class ChatPanel : Border, IAgentView
             AddNotice(reason, true);
             if (ex is Anthropic.Exceptions.AnthropicUnauthorizedException)
             {
-                ShowKeyPrompt(true);
-                _keyNote.Text = reason;
+                AgentAccount.Forget();
+                ShowAccount(true, reason);
             }
         }
         finally

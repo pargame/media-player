@@ -185,9 +185,9 @@ GIF는 장면 전체에서 고른 256색 팔레트로 만듭니다. 초당 프�
 
 조작 막대 오른쪽 끝의 말풍선 단추나 메뉴의 "AI 채팅"(Ctrl+Shift+A)을 누르면 창 오른쪽에 채팅이 열립니다. 이때 창이 미닫이문처럼 오른쪽으로 늘어나 보던 내용의 너비는 그대로이고, 늘어나다 모니터 끝에 닿으면 모자란 만큼만 안쪽으로 열립니다. 최대화나 전체 화면에서는 늘어날 곳이 없어 모두 안쪽으로 열립니다. 닫으면 늘어난 만큼 창이 되돌아가고, 이 너비는 기억하는 창 크기에 넣지 않습니다(`MainWindow.Chat.cs`). Windows에서 애니메이션 효과를 껐으면 움직임 없이 바로 열립니다. 여기서 "표의 합계 줄을 고쳐 줘"처럼 말하면 Claude가 지금 창에 열린 파일을 읽고 고칩니다. Claude가 쓰는 도구는 아래 AI 연동(MCP)의 도구와 같고, 앱 안에서 바로 실행되므로 다른 프로그램이 필요 없습니다. 도구를 부를 때마다 채팅에 "· 문서 읽기"처럼 한 줄씩 남고, 고친 내용은 사용자가 저장하라고 하거나 저장까지 맡긴 것이 분명할 때만 저장합니다. 대화는 창마다 따로이고, 채팅을 닫았다 열어도 이어지며 [새 대화]를 누르면 처음부터 합니다. 답을 기다리는 동안 보내기 단추가 멈춤 단추로 바뀝니다.
 
-처음 열면 Claude API 키를 묻습니다. 키는 Claude Console에서 만들고, 넣으면 모델 목록을 한 번 읽어 맞는지 확인한 뒤 설정 파일에 저장합니다. 이때 키는 Windows DPAPI로 이 Windows 사용자만 풀 수 있게 암호화합니다(`Agent/AgentKey.cs`). 앱에 넣은 키가 없으면 `ANTHROPIC_API_KEY` 환경 변수를 씁니다. 요금은 Claude API를 쓴 만큼 그 키의 조직에 붙습니다.
+처음 열면 회사 구글 계정으로 로그인하게 합니다. 단추를 누르면 기본 브라우저에서 회사 서버의 로그인 화면이 열리고, 로그인을 마치면 브라우저가 이 PC의 앱(`127.0.0.1`의 임시 포트)으로 한 번 쓰는 코드를 돌려줍니다. 앱은 PKCE로 그 코드를 출입증으로 바꿔, Windows DPAPI로 이 Windows 사용자만 풀 수 있게 암호화해 설정 파일에 둡니다(`Agent/AgentAccount.cs`). Claude API 키는 회사 서버에만 있고 앱에는 없습니다. 직원인지와 하루에 물을 수 있는 횟수는 서버가 확인하고, 채팅 위쪽의 계정 단추에서 오늘 물은 횟수를 보거나 로그아웃할 수 있습니다. 서버 주소는 `Directory.Build.props`의 `AgentService`이고, 시험할 때는 `-p:AgentService=주소`로 바꿔 빌드합니다.
 
-대화는 Anthropic 공식 C# SDK(NuGet `Anthropic`)로 Messages API를 부르고, 앱이 직접 돕니다(`Agent/AgentConversation.cs`). 모델은 `claude-opus-5-5`이고, 안전 분류기가 거절한 요청은 서버 쪽 대체 모델이 이어서 받도록 `server-side-fallback-2026-07-01` 베타로 `fallbacks: "default"`를 보냅니다. 도구 정의는 `AutomationTools.Definitions()`를 그대로 옮기고, 도구 요청이 오면 화면 스레드가 아닌 스레드에서 `AutomationTools.Execute`로 실행해 결과(화면 캡처는 그림)를 돌려주기를 Claude가 끝낼 때까지 되풀이합니다. 받은 응답 블록은 고치지 않고 그대로 대화에 덧붙여, 앞 턴의 생각 블록이 계속 유효하게 합니다. 채팅 창 자신은 채팅이 부른 `list_controls`·`click`에 나오지 않고, 채팅 창에 치는 글자는 탭의 단축키로 넘기지 않습니다(`Agent/ChatPanel.cs`).
+대화는 Anthropic 공식 C# SDK(NuGet `Anthropic`)로 Messages API를 부르고, 앱이 직접 돕니다(`Agent/AgentConversation.cs`). 요청은 회사 서버의 `/v1/messages`로 보내고, 모델과 안전 분류기가 거절했을 때 이어받을 모델은 서버가 정합니다. 도구 정의는 `AutomationTools.Definitions()`를 그대로 옮기고, 도구 요청이 오면 화면 스레드가 아닌 스레드에서 `AutomationTools.Execute`로 실행해 결과(화면 캡처는 그림)를 돌려주기를 Claude가 끝낼 때까지 되풀이합니다. 받은 응답 블록은 고치지 않고 그대로 대화에 덧붙여, 앞 턴의 생각 블록이 계속 유효하게 합니다. 채팅 창 자신은 채팅이 부른 `list_controls`·`click`에 나오지 않고, 채팅 창에 치는 글자는 탭의 단축키로 넘기지 않습니다(`Agent/ChatPanel.cs`).
 
 ## AI 연동(MCP)
 

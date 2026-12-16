@@ -1,4 +1,9 @@
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Web;
 using RoboaEditor.App.Agent;
 using RoboaEditor.App.Automation;
 
@@ -26,5 +31,50 @@ public static class AgentTests
             var actual = schema.TryGetProperty("properties", out var properties) ? properties.EnumerateObject().Select(p => p.Name).Order().ToList() : [];
             Check.Equal(string.Join(",", expected), string.Join(",", actual), $"{tool.Name}의 속성");
         }
+    }
+
+    public static void 로그인은_우리가_시작한_것만_받는다()
+    {
+        Check.Equal("abc", AgentAccount.ReadCode("GET /?code=abc&state=s1 HTTP/1.1", "s1"));
+        foreach (var line in new[] { null, "", "GET /favicon.ico HTTP/1.1", "GET /?code=abc&state=other HTTP/1.1", "GET /?state=s1 HTTP/1.1", "POST /?code=abc&state=s1 HTTP/1.1" })
+            Check.True(AgentAccount.ReadCode(line, "s1") is null, $"받지 않아야 함: {line}");
+    }
+
+    // 회사 서버와 브라우저를 흉내 내어, 브라우저를 열고 코드를 받아 출입증으로 바꾸는 데까지 본다.
+    public static void 브라우저_로그인을_마치면_출입증을_받는다()
+    {
+        using var server = new HttpListener();
+        var port = Random.Shared.Next(20000, 40000);
+        server.Prefixes.Add($"http://localhost:{port}/");
+        server.Start();
+        var challenge = "";
+        var answered = Task.Run(async () =>
+        {
+            var context = await server.GetContextAsync();
+            using var body = await JsonDocument.ParseAsync(context.Request.InputStream);
+            var verifier = body.RootElement.GetProperty("verifier").GetString()!;
+            var proof = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var ok = proof == challenge && body.RootElement.GetProperty("code").GetString() == "one-time";
+            context.Response.StatusCode = ok ? 200 : 400;
+            await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(ok ? """{"token":"pass","email":"kim@test.example"}""" : "{}"));
+            context.Response.Close();
+        });
+        var page = "";
+        void Browser(string url) => Task.Run(async () =>
+        {
+            var query = HttpUtility.ParseQueryString(new Uri(url).Query);
+            challenge = query["challenge"]!;
+            var back = $"http://127.0.0.1:{query["port"]}/";
+            using var http = new HttpClient();
+            using (var icon = await http.GetAsync(back + "favicon.ico")) Check.Equal(HttpStatusCode.NotFound, icon.StatusCode);
+            page = await http.GetStringAsync($"{back}?code=one-time&state={query["state"]}");
+        });
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var session = AgentAccount.RequestSessionAsync($"http://localhost:{port}", Browser, limit.Token).GetAwaiter().GetResult();
+        answered.Wait(limit.Token);
+        Check.Equal("pass", session.Token);
+        Check.Equal("kim@test.example", session.Email);
+        SpinWait.SpinUntil(() => page.Length > 0, 5000);
+        Check.True(page.Contains("로그인했어요"), "브라우저에 끝났다고 알림");
     }
 }
