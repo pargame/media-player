@@ -7,6 +7,7 @@ import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import '@docx-editor.dev/core/styles/editor.css';
 import './chrome.css';
+import { fitChromePill } from './chrome.js';
 import { createDocumentAccess } from './document.js';
 
 const host = window.chrome.webview;
@@ -51,7 +52,6 @@ function App() {
   const [doc, setDoc] = useState(null);
   // Calibri·Cambria 같은 글꼴은 같은 너비의 공개 글꼴로 그리고, 맑은 고딕처럼 그 밖의 글꼴은 이 PC에 깔린 글꼴을 읽어 쓴다.
   const fonts = useFonts(packagedFonts());
-  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
 
   useEffect(() => {
     bridge.open = (next) => setDoc(next);
@@ -69,7 +69,7 @@ function App() {
       fonts={fonts}
       localFonts="read"
       mode="edit"
-      colorMode={dark ? 'dark' : 'light'}
+      colorMode="system"
       onSave={saveKey}
       onReady={() => {
         bridge.pendingLoad?.resolve({ pageCount: 0 });
@@ -119,3 +119,4 @@ host.addEventListener('message', async (event) => {
 
 window.addEventListener('error', (e) => send({ kind: 'failed', message: String(e.message) }));
 createRoot(document.getElementById('root')).render(<App />);
+fitChromePill();

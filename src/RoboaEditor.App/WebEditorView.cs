@@ -165,10 +165,33 @@ internal sealed class WebEditorView : IDisposable
         var finished = await Task.WhenAny(_ready.Task, Task.Delay(StartTimeout));
         if (finished != _ready.Task) throw new TimeoutException("편집기가 준비되지 않았어요");
         await _ready.Task;
+        SendThemeColors();
+    }
+
+    /// <summary>앱 테마의 색을 편집기 페이지에 --app-* 변수로 넘긴다. 편집기 위쪽을 앱과 같은 색으로 그리는 데 쓰고, 쓰지 않는 편집기는 그냥 둔다.</summary>
+    private void SendThemeColors()
+    {
+        if (_view.CoreWebView2 is not { } core || !_ready.Task.IsCompletedSuccessfully) return;
+        var theme = Themes.Current;
+        var colors = new Dictionary<string, string>
+        {
+            ["--app-stage"] = theme.Stage,
+            ["--app-chip"] = theme.Chip,
+            ["--app-chip-border"] = theme.ChipBorder,
+            ["--app-menu"] = theme.Menu,
+            ["--app-text"] = theme.Text,
+            ["--app-text-secondary"] = theme.TextSecondary,
+            ["--app-accent"] = theme.Accent,
+        };
+        _ = core.ExecuteScriptAsync($$"""
+            for (const [name, value] of Object.entries({{JsonSerializer.Serialize(colors)}})) document.documentElement.style.setProperty(name, value);
+            document.documentElement.dataset.appTheme = '';
+            """);
     }
 
     private void ApplyTheme()
     {
+        SendThemeColors();
         if (_view.CoreWebView2 is not { } core) return;
         core.Profile.PreferredColorScheme = Themes.Current.Dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
         if (Application.Current.TryFindResource("StageBrush") is SolidColorBrush stage)
