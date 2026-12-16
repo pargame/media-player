@@ -166,7 +166,94 @@ public static class PrintingTests
         }
         finally
         {
-            Directory.Delete(folder, true);
+            DeleteFolder(folder);
+        }
+    }
+
+    public static void 인쇄_현황은_상태를_풀어_말하고_걸려_있는_인쇄를_보여_주고_취소한다()
+    {
+        Check.Equal(("대기 중", false), PrintQueues.Describe(System.Printing.PrintJobStatus.None));
+        Check.Equal(("인쇄 중", false), PrintQueues.Describe(System.Printing.PrintJobStatus.Printing | System.Printing.PrintJobStatus.Spooling));
+        // 사람이 손써야 하는 상태가 겹치면 그것을 먼저 알린다.
+        Check.Equal(("프린터가 꺼져 있거나 연결이 끊겼어요", true), PrintQueues.Describe(System.Printing.PrintJobStatus.Printing | System.Printing.PrintJobStatus.Offline));
+        Check.Equal(("취소하는 중", false), PrintQueues.Describe(System.Printing.PrintJobStatus.Deleting | System.Printing.PrintJobStatus.Error));
+        Check.Equal(((string?)null, false), PrintQueues.Describe(System.Printing.PrintQueueStatus.None));
+        Check.Equal(((string?)"꺼져 있거나 연결이 끊겼어요", true), PrintQueues.Describe(System.Printing.PrintQueueStatus.Offline | System.Printing.PrintQueueStatus.Printing));
+        Check.Equal(((string?)"인쇄 중", false), PrintQueues.Describe(System.Printing.PrintQueueStatus.Printing));
+
+        var today = DateTime.Today.AddHours(9).AddMinutes(5);
+        var mine = new QueuedPrint("프린터", 7, "보고서.hwp", "인쇄 중", false, 5, 2, today, Environment.UserName);
+        Check.Equal($"  ·  2 / 5쪽  ·  {today:t}", PrintStatusWindow.Detail(mine));
+        Check.Equal($"  ·  {today:t}  ·  다른 사람", PrintStatusWindow.Detail(mine with { Pages = 0, Printed = 0, Owner = "다른 사람" }));
+
+        // 종이에 찍는 프린터는 걸린 인쇄가 없어도 나오고, 파일로 저장하는 프린터는 걸린 인쇄가 있을 때만 나온다.
+        var idle = Task.Run(PrintQueues.Load).GetAwaiter().GetResult();
+        foreach (var queue in idle) Console.WriteLine($"      {queue.Printer.Label} · {queue.State ?? "준비됨"} · 걸린 인쇄 {queue.Prints.Count}개");
+        Check.True(idle.All(q => !q.Printer.IsVirtual || q.Prints.Count > 0));
+
+        var printer = Task.Run(Printers.Load).GetAwaiter().GetResult().FirstOrDefault(p => p.SavesPdf);
+        if (printer is null)
+        {
+            Console.WriteLine("      PDF로 저장하는 프린터가 없어서 걸려 있는 인쇄는 건너뛰어요");
+            return;
+        }
+        // 쪽을 그리는 동안에는 인쇄가 프린터에 걸려 있다. 그때 현황에 보이는지 보고 취소한다.
+        var folder = Directory.CreateTempSubdirectory("print-test-").FullName;
+        try
+        {
+            var name = $"현황 점검 {Guid.NewGuid():N}";
+            QueuedPrint? seen = null;
+            QueuedPrint? after = null;
+            var cancelled = false;
+            OnStaThread(async () =>
+            {
+                var request = new PrintRequest(printer.FullName, A4, 1, true, [0, 1]);
+                try
+                {
+                    await Printing.PrintAsync(request, name, async index =>
+                    {
+                        if (index == 0)
+                        {
+                            seen = Find(await Task.Run(PrintQueues.Load));
+                            if (seen is not null) cancelled = await Task.Run(() => PrintQueues.Cancel(seen.Printer, seen.Id));
+                            after = Find(await Task.Run(PrintQueues.Load));
+                        }
+                        return new DrawingVisual();
+                    }, null, CancellationToken.None, Path.Combine(folder, "out.pdf"));
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // 취소한 인쇄에 남은 쪽을 보내다가 나는 오류.
+                }
+            });
+            Console.WriteLine($"      걸려 있을 때: {seen?.State ?? "안 보임"} · 취소한 뒤: {after?.State ?? "사라짐"}");
+            Check.True(seen is { Printer: var on } && on == printer.FullName);
+            Check.True(cancelled);
+            Check.True(after is null or { Cancelling: true, State: "취소하는 중" });
+            Check.True(Find(Task.Run(PrintQueues.Load).GetAwaiter().GetResult()) is null or { Cancelling: true });
+
+            QueuedPrint? Find(IReadOnlyList<PrinterQueue> queues) => queues.SelectMany(q => q.Prints).FirstOrDefault(p => p.Name == name);
+        }
+        finally
+        {
+            DeleteFolder(folder);
+        }
+    }
+
+    // 인쇄를 멈추거나 취소한 직후에는 Windows 스풀러가 나오던 파일을 잠깐 더 쥐고 있다.
+    private static void DeleteFolder(string folder)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(folder, true);
+                return;
+            }
+            catch (IOException) when (attempt < 20)
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 

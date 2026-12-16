@@ -232,6 +232,7 @@ public partial class MainWindow : Window
             MenuEntry("열기", pane.ShowOpenDialog, "Ctrl+O"),
         };
         items.AddRange(pane.FileMenuItems());
+        items.Add(MenuEntry("인쇄 현황", () => PrintStatusWindow.Open(this), ""));
         // 설정은 하위 메뉴로 한 번 더 들어가지 않게 그대로 펼친다. 테마만 고를 것이 많아 하위 메뉴로 둔다.
         items.Add(new Separator());
         items.AddRange(pane.SettingsMenuItems());
