@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -46,20 +47,35 @@ internal static class Updater
         !string.IsNullOrWhiteSpace(Repository) && Environment.ProcessPath is { } exe
         && !SamePath(Path.GetDirectoryName(exe)!, AppContext.BaseDirectory);
 
-    /// <summary>같은 앱의 다른 프로세스가 끝나기를 길어야 timeout만큼 기다린다.</summary>
-    public static async Task WaitForOtherProcessesAsync(TimeSpan timeout)
+    /// <summary>
+    /// 같은 실행 파일로 켜져 사람의 화면에 창을 띄운 다른 앱이 있는지. 창이 없는 프로세스(AI 도구가 켠 MCP 서버, 파일만 넘기고 끝나는 프로세스)와
+    /// 분리된 데스크톱의 백그라운드 앱은 사람이 쓰는 창이 아니므로 세지 않는다. 이들이 실행 파일을 쥐고 있어도 바꿔 끼우는 데는 지장이 없다.
+    /// </summary>
+    private static bool OtherWindowOpen()
     {
-        var name = Path.GetFileNameWithoutExtension(Environment.ProcessPath!);
-        var until = DateTime.UtcNow + timeout;
-        while (Process.GetProcessesByName(name).Length > 1 && DateTime.UtcNow < until) await Task.Delay(100);
+        var found = false;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath!)))
+        {
+            using (process)
+            {
+                try
+                {
+                    found |= process.Id != Environment.ProcessId && process.MainWindowHandle != IntPtr.Zero;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                {
+                    // 그 사이에 끝났거나 들여다볼 수 없는 프로세스다.
+                }
+            }
+        }
+        return found;
     }
 
     /// <summary>최신 릴리스를 확인한다. 새 버전이 있을 때만 Release를 함께 돌려준다.</summary>
     public static async Task<(Check Result, Release? Release)> CheckAsync()
     {
         if (!IsSupported) return (Check.Unsupported, null);
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Environment.ProcessPath!)).Length > 1)
-            return (Check.OtherWindowOpen, null);
+        if (OtherWindowOpen()) return (Check.OtherWindowOpen, null);
         try
         {
             Cleanup();
@@ -230,6 +246,18 @@ internal static class Updater
         }
     }
 
+    /// <summary>바꿔 끼울 때 비켜 둔 예전 실행 파일을 지운다. 아직 쓰고 있는 프로세스가 있으면 남겨 두고 다음에 다시 지워 본다.</summary>
+    public static void RemoveReplacedExecutables()
+    {
+        if (!IsSupported) return;
+        var exe = Environment.ProcessPath!;
+        foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(exe)!, Path.GetFileName(exe) + ".*.old"))
+        {
+            try { File.Delete(old); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     /// <summary>이미 적용했거나 받다 만 업데이트 폴더를 지운다.</summary>
     private static void Cleanup()
     {
@@ -266,7 +294,9 @@ internal static class Updater
         try {
             try { Wait-Process -Id $ProcessId -Timeout 120 } catch { }
             for ($i = 0; $i -lt 20; $i++) {
-                try { Move-Item -LiteralPath $Payload -Destination $Exe -Force; break } catch { Start-Sleep -Milliseconds 500 }
+                try { Move-Item -LiteralPath $Payload -Destination $Exe -Force; break } catch { }
+                # 다른 프로세스(AI 도구가 켠 MCP 서버 등)가 쓰고 있는 실행 파일은 덮어쓸 수 없지만 이름은 바꿀 수 있다. 비켜 둔 파일은 새 버전이 지운다.
+                try { Move-Item -LiteralPath $Exe -Destination ($Exe + '.' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.old') } catch { Start-Sleep -Milliseconds 500 }
             }
         }
         catch { }

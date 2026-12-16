@@ -97,6 +97,7 @@ public partial class App : Application
         RegisterQuietly(_plugins);
         WebEditorView.Prewarm();
         _ = Task.Run(Updater.RemoveOldExtractions);
+        _ = Task.Run(Updater.RemoveReplacedExecutables);
     }
 
     /// <summary>
@@ -141,8 +142,6 @@ public partial class App : Application
         _checkingOnOpen = true;
         try
         {
-            // 파일을 넘겨준 프로세스가 아직 끝나지 않았으면 다른 창이 켜져 있다고 보고 확인하지 않으므로 잠깐 기다린다.
-            await Updater.WaitForOtherProcessesAsync(TimeSpan.FromSeconds(2));
             var (_, release) = await Updater.CheckAsync();
             _lastCheckedOnOpen = DateTime.UtcNow;
             if (release is null || RoboaEditor.App.MainWindow.HasUnsavedChanges) return false;
