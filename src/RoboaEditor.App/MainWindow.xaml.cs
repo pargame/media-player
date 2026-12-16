@@ -26,7 +26,6 @@ public partial class MainWindow : Window
     private static readonly string WindowTitle = $"{FileAssociations.DisplayName} {AppInfo.Version}";
     // 가장 최근에 쓴 창. 밖에서 파일을 열라고 하면 여기에 연다.
     private static MainWindow? _lastActive;
-    private Agent.ChatPanel? _chat;
 
     private sealed record Tab(ViewerPane Pane, Border Header, TextBlock Name);
 
@@ -301,6 +300,7 @@ public partial class MainWindow : Window
         Root.Margin = maximized && !_fullscreen ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
         MaxButton.Content = maximized ? RestoreGlyph : MaximizeGlyph;
         MaxButton.ToolTip = maximized ? "이전 크기로" : "최대화";
+        SettleChatWidth();
     }
 
     /// <summary>빈 탭을 새로 만들어 보여 준다.</summary>
@@ -352,7 +352,7 @@ public partial class MainWindow : Window
             WindowStartupLocation = WindowStartupLocation.Manual,
             Left = Left + 32,
             Top = Top + 32,
-            Width = ActualWidth,
+            Width = WidthWithoutChat(ActualWidth),
             Height = ActualHeight,
         }.Show();
     }
@@ -602,7 +602,7 @@ public partial class MainWindow : Window
         var settings = Settings.Current;
         var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
         if (bounds.IsEmpty || bounds.Width < MinWidth || bounds.Height < MinHeight) return;
-        settings.WindowWidth = Math.Round(bounds.Width);
+        settings.WindowWidth = Math.Round(WidthWithoutChat(bounds.Width));
         settings.WindowHeight = Math.Round(bounds.Height);
         settings.WindowMaximized = _fullscreen ? _restoreState == WindowState.Maximized : WindowState == WindowState.Maximized;
         settings.Save();
@@ -615,21 +615,6 @@ public partial class MainWindow : Window
         if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
         // 채팅 창에 치는 글자·방향키는 탭의 단축키(쪽 넘기기, F 전체 화면 등)로 쓰지 않는다.
         else if (_chat?.Contains(e.OriginalSource) != true) _active?.Pane.HandleKey(e);
-    }
-
-    /// <summary>오른쪽 AI 채팅을 열거나 닫는다. 대화는 닫아도 남아 있다가 다시 열면 이어진다.</summary>
-    public void ToggleChat()
-    {
-        if (_chat is null)
-        {
-            _chat = new Agent.ChatPanel();
-            _chat.CloseRequested += ToggleChat;
-            ChatHost.Content = _chat;
-        }
-        var open = ChatHost.Visibility != Visibility.Visible;
-        ChatHost.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        if (open) _chat.FocusInput();
-        else TakeKeyboardFocus();
     }
 
     /// <summary>창이 맡는 단축키(탭 넘기기·새 탭·탭 닫기). 처리했으면 true. 웹 편집기 안에서 누른 키도 탭이 여기로 넘긴다.</summary>

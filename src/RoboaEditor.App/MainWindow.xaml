@@ -37,14 +37,14 @@
                         WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="새 탭 (Ctrl+T)" Click="OnNewTabClick" />
             </DockPanel>
         </Border>
-        <!-- 탭 내용 옆에 AI 채팅을 열 수 있다. 채팅은 처음 열 때 만든다. -->
-        <Grid Grid.Row="1">
+        <!-- 탭 내용 옆에 AI 채팅을 열 수 있다. 채팅은 처음 열 때 만들고, 여닫는 동안 너비가 바뀐다(MainWindow.Chat.cs). -->
+        <Grid x:Name="Body" Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition />
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="PaneColumn" />
+                <ColumnDefinition x:Name="ChatColumn" Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid x:Name="Panes" />
-            <ContentControl x:Name="ChatHost" Grid.Column="1" Focusable="False" Visibility="Collapsed" />
+            <ContentControl x:Name="ChatHost" Grid.Column="1" Focusable="False" ClipToBounds="True" Visibility="Collapsed" />
         </Grid>
     </Grid>
 </Window>

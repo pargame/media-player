@@ -10,6 +10,13 @@ internal static class Motion
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(220);
     private static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut };
 
+    private static readonly TimeSpan Slide = TimeSpan.FromMilliseconds(280);
+    private static readonly IEasingFunction InOut = new CubicEase { EasingMode = EasingMode.EaseInOut };
+
+    /// <summary>창 크기처럼 애니메이션으로 걸 수 없는 것을 미닫이문처럼 움직일 때, 시작하고 elapsed만큼 지난 자리(0~1). Windows에서 움직임 효과를 껐으면 바로 1이다.</summary>
+    public static double SlideProgress(TimeSpan elapsed) =>
+        !SystemParameters.ClientAreaAnimation || elapsed >= Slide ? 1 : InOut.Ease(elapsed / Slide);
+
     /// <summary>서서히 나타나게 한다. rise만큼 아래에서 살짝 올라온다(0이면 제자리).</summary>
     public static void FadeIn(FrameworkElement element, double rise = 12)
     {
