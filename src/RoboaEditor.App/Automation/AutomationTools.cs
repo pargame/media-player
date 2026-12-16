@@ -25,9 +25,14 @@ internal sealed record AutomationResult(string Text, IReadOnlyList<string> Image
 /// </summary>
 internal static class AutomationTools
 {
-    // 단추를 누른 뒤 이만큼 기다려도 끝나지 않으면, 저장할지 묻는 창처럼 사람의 답을 기다리는 창이 뜬 것으로 본다.
+    // 단추를 누른 뒤 앱이 할 일을 마칠 때까지 기다려 주는 가장 긴 시간. 넘으면 아직 하는 중이라고 알리고 돌아간다.
     private static readonly TimeSpan ActionWait = TimeSpan.FromSeconds(2.5);
+    // 대화 상자의 단추를 눌렀는데 창이 닫히지도 새 창이 뜨지도 않을 때 기다려 보는 시간.
     private static readonly TimeSpan DialogSettle = TimeSpan.FromMilliseconds(400);
+    // 한 일이 끝났는지, 대화 상자가 떴는지 살피는 간격.
+    private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(15);
+    // 대화 상자가 아닌 창(인쇄 미리보기 등)이 떠서 일이 끝나지 않는 것으로 보기까지 기다리는 시간.
+    private static readonly TimeSpan ModalWait = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan DocumentWait = TimeSpan.FromSeconds(90);
     private const string MenuPrefix = "menu:";
     private const int MaxTextLength = 200;
@@ -118,27 +123,83 @@ internal static class AutomationTools
             ? value.GetString()!
             : throw new ArgumentException($"{name} 값이 필요해요");
 
-    private static Dispatcher UI => Application.Current.Dispatcher;
+    private const string Closed = "창이 모두 닫혀서 앱을 끝냈어요.";
+
+    // 마지막 창이 닫히면 앱이 끝나는데, 그 사이에도 도구 호출이 들어올 수 있다.
+    private static bool Closing => Application.Current is not { } app || app.Dispatcher.HasShutdownStarted;
+
+    private static Dispatcher UI => Application.Current?.Dispatcher ?? throw new InvalidOperationException("앱이 꺼지는 중이에요. 다시 불러 주세요");
 
     private static T OnUI<T>(Func<T> work) => UI.Invoke(work, DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromSeconds(10));
 
-    /// <summary>UI 스레드에 일을 맡기고 잠깐 기다린다. 사람의 답을 기다리는 창이 떠서 끝나지 않으면 그 창을 알려 준다.</summary>
+    private const string AnswerDialog = "list_controls로 단추와 입력 칸을 보고 click·set_text로 답해 주세요.";
+
+    /// <summary>
+    /// UI 스레드에 일을 맡기고, 그 일로 앱이 하게 된 것(파일 열기 등)까지 끝나기를 기다린다.
+    /// 사람의 답을 기다리는 창이 뜨면 바로 그 창을 알려 준다.
+    /// </summary>
     private static AutomationResult RunOnUI(Action work, string done)
     {
+        // 앞서 시킨 일(인쇄 준비처럼 오래 걸리는 것)을 아직 하는 중이면, 이번 일과 상관없는 그 일까지 기다리지 않는다.
+        var alreadyWorking = Asked(() => Windows().Any(w => w.ActivePane.IsWorking));
         Exception? failure = null;
         var operation = UI.BeginInvoke(() =>
         {
             try { work(); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { failure = ex; }
         }, DispatcherPriority.Normal);
-        var finished = operation.Wait(ActionWait) == DispatcherOperationStatus.Completed;
-        if (failure is not null) return AutomationResult.Fail($"{done}에 실패했어요: {failure.Message}");
-        // 메뉴 항목은 메뉴를 닫고 화면을 다시 그린 뒤에야 할 일을 하므로, 끝난 것 같아도 잠깐 더 보고 뜬 창을 확인한다.
-        Thread.Sleep(DialogSettle);
-        var dialogs = Win32Dialogs();
-        if (dialogs.Count > 0)
-            return AutomationResult.Ok($"{done}. 답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(d => d.Title))}. list_controls로 단추와 입력 칸을 보고 click·set_text로 답해 주세요.");
-        return AutomationResult.Ok(finished ? done : $"{done}. 아직 끝나지 않았어요. 조금 뒤 get_state로 확인해 주세요.");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var finished = false;
+        while (clock.Elapsed < ActionWait)
+        {
+            if (!finished)
+            {
+                finished = operation.Wait(Poll) == DispatcherOperationStatus.Completed;
+                if (failure is not null) return AutomationResult.Fail($"{done}에 실패했어요: {failure.Message}");
+            }
+            else if (alreadyWorking || Quiet()) return AutomationResult.Ok(done);
+            if (Closing) return AutomationResult.Ok($"{done}. {Closed}");
+            if (DialogNotice() is { } notice) return AutomationResult.Ok($"{done}. {notice}");
+            // 인쇄 미리보기처럼 대화 상자가 아닌 창이 떠서 일이 끝나지 않는 것이면 더 기다리지 않는다.
+            if (!finished && clock.Elapsed > ModalWait && BlockedByWindow() && DialogWindows().Count == 0)
+                return AutomationResult.Ok($"{done}. 창이 떠서 답을 기다리고 있어요. {AnswerDialog}");
+        }
+        return AutomationResult.Ok(finished ? $"{done}. 아직 하는 중이에요. 조금 뒤 get_state로 확인해 주세요." : $"{done}. 아직 끝나지 않았어요. 조금 뒤 get_state로 확인해 주세요.");
+    }
+
+    /// <summary>
+    /// 앱이 할 일을 다 마쳤는지. 메뉴 항목은 메뉴를 닫고 화면을 다시 그린 뒤에야 할 일을 하므로, 그렇게 미뤄 둔 일이
+    /// 다 돈 뒤(Background 차례)에 보이는 탭이 파일을 열거나 저장하는 중인지 본다. 잠깐 안에 알 수 없으면 false.
+    /// </summary>
+    private static bool Quiet()
+    {
+        var check = UI.InvokeAsync(() => !Windows().Any(w => w.ActivePane.IsWorking), DispatcherPriority.Background);
+        if (check.Wait(Poll) != DispatcherOperationStatus.Completed)
+        {
+            check.Abort();
+            return false;
+        }
+        if (!check.Result) Thread.Sleep(Poll);
+        return check.Result;
+    }
+
+    /// <summary>앱이 띄운 창이 닫히기를 기다리느라 하던 일이 멈춰 있는지. UI 스레드가 바빠서 잠깐 안에 알 수 없으면 false.</summary>
+    private static bool BlockedByWindow() => Asked(() => System.Windows.Interop.ComponentDispatcher.IsThreadModal);
+
+    /// <summary>UI 스레드에 바로 물어본다. UI 스레드가 바빠서 잠깐 안에 답하지 못하면 false.</summary>
+    private static bool Asked(Func<bool> question)
+    {
+        var check = UI.InvokeAsync(question, DispatcherPriority.Send);
+        if (check.Wait(Poll) == DispatcherOperationStatus.Completed) return check.Result;
+        check.Abort();
+        return false;
+    }
+
+    /// <summary>답을 기다리는 대화 상자가 떠 있으면 그것을 알리는 글. 기다리는 동안 자주 부르므로 창 제목만 읽는다.</summary>
+    private static string? DialogNotice()
+    {
+        var dialogs = DialogWindows();
+        return dialogs.Count == 0 ? null : $"답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(NativeMethods.WindowTitle))}. {AnswerDialog}";
     }
 
     /// <summary>
@@ -148,16 +209,13 @@ internal static class AutomationTools
     private static AutomationResult AwaitOnUI(Func<Task<string>> work, TimeSpan timeout)
     {
         var task = UI.InvokeAsync(work, DispatcherPriority.Normal).Task.Unwrap();
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            // 거의 모든 일은 금방 끝난다. 대화 상자를 찾는 일은 느리므로 한참 안 끝날 때만 한다.
-            while (!task.Wait(started.Elapsed < ActionWait ? ActionWait : DialogSettle))
+            while (!task.Wait(Poll))
             {
-                var dialogs = Win32Dialogs();
-                if (dialogs.Count > 0)
-                    return AutomationResult.Ok($"답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(d => d.Title))}. list_controls로 단추와 입력 칸을 보고 click·set_text로 답해 주세요.");
-                if (started.Elapsed > timeout) return AutomationResult.Fail("시간이 너무 오래 걸려서 기다리기를 그만뒀어요. 조금 뒤 get_state로 확인해 주세요");
+                if (DialogNotice() is { } notice) return AutomationResult.Ok(notice);
+                if (clock.Elapsed > timeout) return AutomationResult.Fail("시간이 너무 오래 걸려서 기다리기를 그만뒀어요. 조금 뒤 get_state로 확인해 주세요");
             }
             return AutomationResult.Ok(task.Result);
         }
@@ -167,10 +225,54 @@ internal static class AutomationTools
         }
     }
 
+    /// <summary>
+    /// 대화 상자의 단추를 누른 뒤, 그 창이 닫히고 앱이 이어서 할 일을 마치거나 다른 창이 뜰 때까지 기다린다.
+    /// 누른 결과로 알림 창(이름이 올바르지 않음, 덮어쓸지 등)이 이어서 뜨면 그 글까지 알려 준다.
+    /// </summary>
+    private static string AfterDialogAnswer(Func<Task> answer, IntPtr answered)
+    {
+        var before = DialogWindows();
+        var press = answer();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed < ActionWait)
+        {
+            if (Closing) return " " + Closed;
+            var now = DialogWindows();
+            if (now.Any(hwnd => !before.Contains(hwnd))) break;
+            if (press.IsFaulted) throw press.Exception!.GetBaseException();
+            if (!now.Contains(answered) ? Quiet() : press.IsCompleted && clock.Elapsed > DialogSettle) break;
+            Thread.Sleep(Poll);
+        }
+        var after = Win32Dialogs();
+        return after.Count == 0 ? "" : " 떠 있는 창: " + string.Join("; ", after.Select(d =>
+            $"\"{d.Title}\" {string.Join(" ", d.Controls.Where(c => c.Type == "text").Select(c => c.Name))}".Trim()));
+    }
+
+    /// <summary>
+    /// 대화 상자의 단추를 누른다. AI 연동으로 켠 앱의 창은 활성 창이 아니라서 UI 자동화의 누르기가 듣지 않으므로,
+    /// 창이 있는 단추는 눌렸다는 알림을 대화 상자에 직접 보낸다. 그렇지 않은 단추는 UI 자동화로 누르는데, 단추가 덮어쓸지
+    /// 묻는 창 같은 것을 또 띄우면 그 창이 닫힐 때까지 돌아오지 않으므로 따로 돌린다.
+    /// </summary>
+    private static Task Press(AutomationElement button)
+    {
+        var hwnd = new IntPtr(button.Current.NativeWindowHandle);
+        var parent = hwnd == IntPtr.Zero ? IntPtr.Zero : NativeMethods.GetParent(hwnd);
+        var id = parent == IntPtr.Zero ? 0 : NativeMethods.GetDlgCtrlID(hwnd);
+        return id != 0 ? Command(parent, id, hwnd) : Task.Run(() => ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke());
+    }
+
+    private static Task Command(IntPtr dialog, int id, IntPtr button) =>
+        NativeMethods.PostMessage(dialog, NativeMethods.WmCommand, id, button)
+            ? Task.CompletedTask
+            : Task.FromException(new InvalidOperationException("대화 상자가 단추 누르기를 받지 않았어요"));
+
     private static IEnumerable<MainWindow> Windows() => Application.Current.Windows.OfType<MainWindow>();
 
     private static MainWindow? ActiveWindow() =>
         Windows().FirstOrDefault(w => w.IsActive) ?? Windows().FirstOrDefault();
+
+    // 읽는 쪽이 AI라서 들여쓰지 않고 한글도 그대로 적는다.
+    private static readonly JsonSerializerOptions StateJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static AutomationResult GetState()
     {
@@ -196,7 +298,7 @@ internal static class AutomationTools
         });
         var dialogs = Win32Dialogs();
         if (dialogs.Count > 0) state["dialogs"] = new JsonArray(dialogs.Select(d => (JsonNode)d.Title).ToArray());
-        return AutomationResult.Ok(state.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        return AutomationResult.Ok(state.ToJsonString(StateJson));
     }
 
     private static AutomationResult Screenshot()
@@ -224,7 +326,9 @@ internal static class AutomationTools
             "select" when index is { } i => OnUI(() => ActiveWindow()?.SelectTabAt(i) == true)
                 ? AutomationResult.Ok($"{i}번 탭을 보여 줘요")
                 : AutomationResult.Fail($"{i}번 탭이 없어요"),
-            "close" when index is { } i => RunOnUI(() => ActiveWindow()?.CloseTabAt(i), $"{i}번 탭을 닫았어요"),
+            "close" when index is { } i => OnUI(() => ActiveWindow() is { } window && i >= 0 && i < window.TabsForAutomation().Panes.Count)
+                ? RunOnUI(() => ActiveWindow()?.CloseTabAt(i), $"{i}번 탭을 닫았어요")
+                : AutomationResult.Fail($"{i}번 탭이 없어요"),
             _ => AutomationResult.Fail("action은 select·new·close 가운데 하나이고, select·close에는 index가 필요해요"),
         };
     }
@@ -233,8 +337,10 @@ internal static class AutomationTools
     {
         if (!Enum.TryParse<Key>(name, ignoreCase: true, out var key)) return AutomationResult.Fail($"모르는 키예요: {name}");
         var handled = false;
-        var result = RunOnUI(() => handled = ActiveWindow()?.ActivePane.PressKey(key) == true, $"{key} 키를 눌렀어요");
-        return handled || result.Text.Contains("창이 떴") ? result : AutomationResult.Ok($"{key} 키를 눌렀지만 지금은 하는 일이 없었어요");
+        var done = $"{key} 키를 눌렀어요";
+        var result = RunOnUI(() => handled = ActiveWindow()?.ActivePane.PressKey(key) == true, done);
+        // 창이 떴다거나 아직 하는 중이라는 말이 붙었으면 키가 한 일이 있는 것이다.
+        return handled || result.Text != done ? result : AutomationResult.Ok($"{key} 키를 눌렀지만 지금은 하는 일이 없었어요");
     }
 
     // ---- 단추·입력 칸 찾기
@@ -379,13 +485,7 @@ internal static class AutomationTools
         foreach (var dialog in Win32Dialogs())
         {
             if (dialog.FindButton(target) is not { } button) continue;
-            ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-            Thread.Sleep(DialogSettle);
-            // 누른 결과로 알림 창(이름이 올바르지 않음, 덮어쓸지 등)이 이어서 뜨면 그 글까지 알려 준다.
-            var after = Win32Dialogs();
-            var note = after.Count == 0 ? "" : " 떠 있는 창: " + string.Join("; ", after.Select(d =>
-                $"\"{d.Title}\" {string.Join(" ", d.Controls.Where(c => c.Type == "text").Select(c => c.Name))}".Trim()));
-            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에서 \"{target}\"를 눌렀어요.{note}");
+            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에서 \"{target}\"를 눌렀어요.{AfterDialogAnswer(() => Press(button), dialog.Window)}");
         }
         return AutomationResult.Fail($"\"{target}\"를 찾지 못했어요. list_controls로 id나 label을 확인해 주세요");
     }
@@ -410,28 +510,29 @@ internal static class AutomationTools
             // Windows 파일 이름에는 '/'가 들어갈 수 없으므로, '/'로 쓴 경로는 '\'로 바꿔 넣는다.
             ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text.Replace('/', '\\'));
             if (!submit) return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"의 \"{target}\"에 글을 넣었어요");
-            // 확인 단추(열기·저장)는 이름이 창마다 다르고 나눔 단추일 때도 있어서, Windows 대화 상자의 확인 번호(IDOK=1)로 찾는다.
-            if (dialog.OkButton() is not { } ok) return AutomationResult.Fail($"대화 상자 \"{dialog.Title}\"의 확인 단추를 찾지 못했어요");
-            ((InvokePattern)ok.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-            Thread.Sleep(DialogSettle);
-            var after = Win32Dialogs();
-            var note = after.Count == 0 ? "" : " 떠 있는 창: " + string.Join("; ", after.Select(d =>
-                $"\"{d.Title}\" {string.Join(" ", d.Controls.Where(c => c.Type == "text").Select(c => c.Name))}".Trim()));
-            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에 글을 넣고 확인했어요.{note}");
+            // 확인 단추(열기·저장)는 이름이 창마다 다르고 나눔 단추일 때도 있어서, Windows 대화 상자의 확인 번호(IDOK)로 찾는다.
+            var ok = NativeMethods.GetDlgItem(dialog.Window, NativeMethods.IdOk);
+            if (ok == IntPtr.Zero) return AutomationResult.Fail($"대화 상자 \"{dialog.Title}\"의 확인 단추를 찾지 못했어요");
+            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에 글을 넣고 확인했어요.{AfterDialogAnswer(() => Command(dialog.Window, NativeMethods.IdOk, ok), dialog.Window)}");
         }
         return AutomationResult.Fail($"입력 칸 \"{target}\"를 찾지 못했어요");
     }
 
     // ---- Win32 대화 상자(MessageBox, 파일 열기·저장 창)
 
-    private sealed record Dialog(AutomationElement Element, string Title, IReadOnlyList<(string Type, string Name)> Controls)
+    private sealed record Dialog(IntPtr Window, AutomationElement Element, string Title, IReadOnlyList<(string Type, string Name)> Controls)
     {
-        public AutomationElement? FindButton(string name) => Find(ControlType.Button, name);
+        public AutomationElement? FindButton(string name) => Find(ControlType.Button, name)
+            ?? Element.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, ButtonClass))
+                .Cast<AutomationElement>().FirstOrDefault(e => IsButton(e) && Same(e.Current.Name, name));
+
+        // 파일 열기 창의 열기 단추는 화살표가 붙은 나눔 단추라서 UI 자동화가 단추가 아닌 칸(Pane)으로 알려 줄 때가 있다.
+        public static bool IsButton(AutomationElement element) =>
+            element.Current.ControlType is var type && (type == ControlType.Button || (type == ControlType.Pane && element.Current.ClassName == ButtonClass));
+
+        private const string ButtonClass = "Button";
 
         public AutomationElement? FindEdit(string name) => Find(ControlType.Edit, name) ?? (Controls.Count(c => c.Type == "edit") == 1 ? Find(ControlType.Edit, null) : null);
-
-        public AutomationElement? OkButton() => Element.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "1"))
-            .Cast<AutomationElement>().FirstOrDefault(e => (bool)e.GetCurrentPropertyValue(AutomationElement.IsInvokePatternAvailableProperty));
 
         private AutomationElement? Find(ControlType type, string? name)
         {
@@ -447,32 +548,55 @@ internal static class AutomationTools
         return string.Equals(Clean(actual), Clean(wanted), StringComparison.OrdinalIgnoreCase);
     }
 
+    private const string DialogClass = "#32770";
+
     /// <summary>
-    /// 이 프로세스가 띄운 Win32 대화 상자들(창 클래스 #32770). WPF 창이 아니라 UI 자동화로 읽고 누른다. UI 스레드가 아닌 곳에서 부른다.
-    /// 주인 창이 있는 대화 상자는 UI 자동화에서 그 주인 창 아래에 붙어 나오므로 앱 창의 바로 아래도 본다.
+    /// 이 프로세스가 띄워 보이는 Win32 대화 상자 창들(창 클래스 #32770), 앞에 있는 것부터. 창 목록만 훑으므로 아주 빠르다.
+    /// 대화 상자가 떴는지는 이것으로 보고, 떠 있을 때만 UI 자동화로 안을 읽는다. UI 자동화로 앱 창까지 훑으면
+    /// 웹 편집기가 든 창에서 오래 걸린다.
     /// </summary>
+    private static List<IntPtr> DialogWindows()
+    {
+        var found = new List<IntPtr>();
+        var name = new char[DialogClass.Length + 2];
+        NativeMethods.EnumWindows((hwnd, _) =>
+        {
+            NativeMethods.GetWindowThreadProcessId(hwnd, out var process);
+            if (process == Environment.ProcessId && NativeMethods.IsWindowVisible(hwnd)
+                && NativeMethods.GetClassName(hwnd, name, name.Length) == DialogClass.Length && name.AsSpan(0, DialogClass.Length).SequenceEqual(DialogClass))
+                found.Add(hwnd);
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>떠 있는 Win32 대화 상자와 그 안의 단추·입력 칸·글. WPF 창이 아니라 UI 자동화로 읽고 누른다. UI 스레드가 아닌 곳에서 부른다.</summary>
     private static List<Dialog> Win32Dialogs()
     {
-        var mine = new PropertyCondition(AutomationElement.ProcessIdProperty, Environment.ProcessId);
-        var isDialog = new PropertyCondition(AutomationElement.ClassNameProperty, "#32770");
-        var found = new List<AutomationElement>();
-        foreach (AutomationElement top in AutomationElement.RootElement.FindAll(TreeScope.Children, mine))
+        var found = new List<(IntPtr Window, AutomationElement Element)>();
+        foreach (var hwnd in DialogWindows())
         {
-            if (top.Current.ClassName == "#32770") found.Add(top);
-            found.AddRange(top.FindAll(TreeScope.Children, isDialog).Cast<AutomationElement>());
+            try
+            {
+                found.Add((hwnd, AutomationElement.FromHandle(hwnd)));
+            }
+            catch (Exception ex) when (ex is ElementNotAvailableException or ArgumentException)
+            {
+                // 읽으려는 사이에 닫힌 창.
+            }
         }
         var dialogs = new List<Dialog>();
-        foreach (var element in found)
+        foreach (var (window, element) in found)
         {
             var controls = new List<(string, string)>();
             foreach (AutomationElement child in element.FindAll(TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition))
             {
                 var type = child.Current.ControlType;
-                if (type == ControlType.Button && child.Current.Name is { Length: > 0 } name) controls.Add(("button", name));
+                if (Dialog.IsButton(child) && child.Current.Name is { Length: > 0 } name) controls.Add(("button", name));
                 else if (type == ControlType.Edit) controls.Add(("edit", child.Current.Name ?? ""));
                 else if (type == ControlType.Text && child.Current.Name is { Length: > 0 } text) controls.Add(("text", text));
             }
-            dialogs.Add(new Dialog(element, element.Current.Name, controls));
+            dialogs.Add(new Dialog(window, element, element.Current.Name, controls));
         }
         return dialogs;
     }

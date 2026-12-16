@@ -120,13 +120,27 @@ internal static class McpServer
     private static void EnsureConnected()
     {
         if (_appPipe is { IsConnected: true }) return;
-        if (TryConnect(TimeSpan.FromMilliseconds(500))) return;
+        // 앱이 꺼져 있으면 없는 파이프를 기다리느라 시간을 쓰지 않고 바로 켠다.
+        if (AppIsListening() && TryConnect(TimeSpan.FromMilliseconds(500))) return;
         // 셸로 켜서 이 프로세스의 표준 입출력을 물려주지 않는다. 물려주면 앱이 AI 도구와의 연결을 쥐고 있어서 세션이 끝나도 닫히지 않는다.
         Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--automation") { UseShellExecute = true });
         var deadline = DateTime.UtcNow + StartTimeout;
         while (DateTime.UtcNow < deadline)
             if (TryConnect(TimeSpan.FromSeconds(2))) return;
         throw new TimeoutException("앱을 켰지만 연결을 받지 않아요");
+    }
+
+    // 파이프에 붙어 보지 않고 이름이 있는지만 본다. 붙어 보면 앱이 받은 연결을 하나 써 버린다.
+    private static bool AppIsListening()
+    {
+        try
+        {
+            return Directory.EnumerateFiles(@"\\.\pipe\", AutomationServer.PipeName).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
+        }
     }
 
     private static bool TryConnect(TimeSpan timeout)
