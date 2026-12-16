@@ -20,8 +20,7 @@ internal static class Updater
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
 
     private static string AppName => AppInfo.Name;
-    private static string? Repository { get; } = Assembly.GetEntryAssembly()?
-        .GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "UpdateRepository")?.Value;
+    private static string? Repository { get; } = AppInfo.Metadata("UpdateRepository");
 
     private static string Root { get; } = Path.Combine(AppInfo.DataFolder, "Updates");
 
@@ -40,12 +39,11 @@ internal static class Updater
 
     public sealed record Release(Version Version, string Url, string Sha256);
 
-    /// <summary>
-    /// 업데이트할 수 있는 앱인지. 실행 파일 하나로 묶인 앱은 처음 실행할 때 임시 폴더에 풀려서, 그 폴더가 실행 파일이 있는 폴더와 다르다.
-    /// </summary>
-    public static bool IsSupported =>
-        !string.IsNullOrWhiteSpace(Repository) && Environment.ProcessPath is { } exe
-        && !SamePath(Path.GetDirectoryName(exe)!, AppContext.BaseDirectory);
+    /// <summary>실행 파일 하나로 묶인 앱인지. 처음 실행할 때 임시 폴더에 풀려서, 그 폴더가 실행 파일이 있는 폴더와 다르다.</summary>
+    public static bool IsBundled => Environment.ProcessPath is { } exe && !SamePath(Path.GetDirectoryName(exe)!, AppContext.BaseDirectory);
+
+    /// <summary>업데이트할 수 있는 앱인지. 알파 판은 업데이트할 저장소를 정해 두지 않아서 아니다.</summary>
+    public static bool IsSupported => Repository is not null && IsBundled;
 
     /// <summary>
     /// 같은 실행 파일로 켜져 사람의 화면에 창을 띄운 다른 앱이 있는지. 창이 없는 프로세스(AI 도구가 켠 MCP 서버, 파일만 넘기고 끝나는 프로세스)와
@@ -227,7 +225,7 @@ internal static class Updater
     /// </summary>
     public static void RemoveOldExtractions()
     {
-        if (!IsSupported) return;
+        if (!IsBundled) return;
         var current = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd('\\'));
         // 풀리는 자리를 따로 정했으면(DOTNET_BUNDLE_EXTRACT_BASE_DIR) 다른 것이 섞여 있을 수 있으므로 기본 자리일 때만 정리한다.
         if (current.Parent is not { } parent || !string.Equals(parent.Parent?.Name, ".net", StringComparison.OrdinalIgnoreCase)) return;
@@ -250,7 +248,7 @@ internal static class Updater
     /// <summary>바꿔 끼울 때 비켜 둔 예전 실행 파일을 지운다. 아직 쓰고 있는 프로세스가 있으면 남겨 두고 다음에 다시 지워 본다.</summary>
     public static void RemoveReplacedExecutables()
     {
-        if (!IsSupported) return;
+        if (!IsBundled) return;
         var exe = Environment.ProcessPath!;
         foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(exe)!, Path.GetFileName(exe) + ".*.old"))
         {

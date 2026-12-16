@@ -10,6 +10,13 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!-- 릴리스하기 전에 써 보는 알파 판(scripts\alpha.ps1). 이름이 달라서 릴리스한 앱과 함께 켜 두어도 창과 설정이 섞이지 않는다. -->
+  <PropertyGroup Condition="'$(Channel)' == 'alpha'">
+    <AssemblyName>RoboaEditorAlpha</AssemblyName>
+    <AssemblyTitle>로보아 에디터 알파</AssemblyTitle>
+    <ApplicationIcon>app-alpha.ico</ApplicationIcon>
+  </PropertyGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="RoboaEditor.Tests" />
   </ItemGroup>
@@ -24,6 +31,8 @@
     <ProjectReference Include="..\RoboaEditor.Core\RoboaEditor.Core.csproj" />
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
     <AssemblyMetadata Include="AgentService" Value="$(AgentService)" />
+    <AssemblyMetadata Include="Channel" Value="$(Channel)" />
+    <AssemblyMetadata Include="BuildStamp" Value="$(BuildStamp)" />
   </ItemGroup>
 
   <!-- plugins 아래 프로젝트는 참조하지 않고 빌드 순서만 맞춘 뒤, 결과물을 앱의 plugins\<이름>\ 으로 복사한다. -->

@@ -70,6 +70,7 @@ public partial class App : Application
         }
         _instance?.Listen(received => Dispatcher.BeginInvoke(() => OpenFromOtherProcess(received)));
 
+        AppInfo.CopyReleaseData();
         AppInfo.MoveLegacyData();
         Themes.EnsureApplied();
         var open = _waiting!;
@@ -209,7 +210,7 @@ public partial class App : Application
     /// </summary>
     private static void RegisterQuietly(PluginHost plugins)
     {
-        if (!Updater.IsSupported) return;
+        if (!Updater.IsBundled || AppInfo.IsAlpha) return;
         _ = Task.Run(() =>
         {
             try

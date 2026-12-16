@@ -42,7 +42,7 @@ public partial class ViewerPane
                 : "이제부터 여는 파일은 이 창의 새 탭에 열려요");
         }));
         // 이미 다른 앱이 기본으로 잡힌 파일 종류는 Windows가 프로그램이 바꾸지 못하게 하므로, 고르는 화면까지만 데려간다.
-        menu.Add(Item(MenuHeader("기본 앱으로 설정", false), () => ShowStatus(
+        if (!AppInfo.IsAlpha) menu.Add(Item(MenuHeader("기본 앱으로 설정", false), () => ShowStatus(
             FileAssociations.OpenDefaultAppsSettings(_plugins)
                 ? "Windows 설정에서 로보아 에디터로 열 파일 종류를 골라 주세요"
                 : "Windows 설정을 열지 못했어요. 설정의 [앱 > 기본 앱]에서 골라 주세요")));
@@ -92,7 +92,7 @@ public partial class ViewerPane
                 {
                     Updater.Check.UpToDate => $"최신 버전을 쓰고 있어요 ({AppInfo.Version})",
                     Updater.Check.OtherWindowOpen => "로보아 에디터 창이 또 열려 있어요. 다른 창을 닫고 다시 해 주세요",
-                    Updater.Check.Unsupported => "개발용으로 빌드한 앱은 업데이트하지 않아요",
+                    Updater.Check.Unsupported => "알파와 개발용으로 빌드한 앱은 업데이트하지 않아요",
                     _ => "새 버전을 확인하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요",
                 });
                 return;

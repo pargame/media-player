@@ -4,7 +4,6 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -25,7 +24,7 @@ internal static class AgentAccount
     private static readonly TimeSpan SignInTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
     // 다른 프로그램이 같은 사용자로 DPAPI를 풀어도 이 앱이 넣은 값인지 가리게 섞는 값.
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes(AppInfo.Name + ".AgentToken");
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("RoboaEditor.AgentToken");
     private static readonly HttpClient Http = new() { Timeout = RequestTimeout };
 
     internal sealed record Session([property: JsonPropertyName("token")] string Token, [property: JsonPropertyName("email")] string Email);
@@ -33,8 +32,7 @@ internal static class AgentAccount
     public sealed record Usage([property: JsonPropertyName("questions")] int Questions, [property: JsonPropertyName("limit")] int Limit);
 
     /// <summary>회사 서버의 주소(Directory.Build.props의 AgentService).</summary>
-    private static string Service { get; } = typeof(AgentAccount).Assembly
-        .GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "AgentService").Value!.TrimEnd('/');
+    private static string Service { get; } = AppInfo.Metadata("AgentService")!.TrimEnd('/');
 
     /// <summary>로그인하거나 로그아웃했을 때. 열려 있는 채팅 창들이 함께 바뀐다.</summary>
     public static event Action? Changed;
