@@ -21,6 +21,12 @@ internal static class CellText
         [48] = "##0.0E+0",
     };
 
+    private static readonly Dictionary<int, string> BuiltInDateFormats = new()
+    {
+        [14] = "yyyy-mm-dd", [15] = "d-mmm-yy", [16] = "d-mmm", [17] = "mmm-yy", [18] = "h:mm AM/PM", [19] = "h:mm:ss AM/PM",
+        [20] = "h:mm", [21] = "h:mm:ss", [22] = "yyyy-mm-dd h:mm", [45] = "mm:ss", [46] = "[h]:mm:ss", [47] = "mm:ss.0", [49] = "@",
+    };
+
     private static readonly ConcurrentDictionary<string, NumberFormat> NumberFormats = new();
 
     private static readonly string[] TimeFormats = [@"h\:mm", @"h\:mm\:ss"];
@@ -68,6 +74,11 @@ internal static class CellText
             return format.Format(AwayFromTie(value.GetNumber()), culture);
         return cell.GetFormattedString(culture);
     }
+
+    /// <summary>표시 형식을 글자로 돌려준다. 일반이면 빈 글자다.</summary>
+    public static string FormatOf(IXLNumberFormat style) => !string.IsNullOrEmpty(style.Format) ? style.Format
+        : BuiltInNumberFormats.TryGetValue(style.NumberFormatId, out var builtIn) ? builtIn
+        : BuiltInDateFormats.GetValueOrDefault(style.NumberFormatId, "");
 
     private static NumberFormat? NumberFormatOf(IXLNumberFormat style)
     {
@@ -157,7 +168,7 @@ internal static class CellText
         return true;
     }
 
-    /// <summary>다른 칸의 내용을 복사한다. 수식은 상대 참조를 옮긴 만큼 고치고, 값은 종류 그대로 넣는다.</summary>
+    /// <summary>다른 칸의 내용과 서식을 복사한다. 수식은 상대 참조를 옮긴 만큼 고치고, 값은 종류 그대로 넣는다.</summary>
     public static void Copy(IXLCell source, IXLCell target)
     {
         if (source.Address.Equals(target.Address) && source.Worksheet == target.Worksheet) return;
@@ -165,14 +176,8 @@ internal static class CellText
         else if (source.CachedValue.IsBlank) target.Clear(XLClearOptions.Contents);
         else target.Value = source.CachedValue;
 
-        // 같은 값이 같은 모양으로 보이도록 표시 형식도 옮긴다. 글꼴·색 같은 나머지 서식은 받는 칸의 것을 둔다.
-        var (from, to) = (source.Style.NumberFormat, target.Style.NumberFormat);
-        if (!string.IsNullOrEmpty(from.Format))
-        {
-            if (to.Format != from.Format) to.Format = from.Format;
-        }
-        else if (to.NumberFormatId != from.NumberFormatId || !string.IsNullOrEmpty(to.Format))
-            to.NumberFormatId = from.NumberFormatId;
+        // 엑셀에서 붙여 넣을 때처럼 서식도 함께 옮긴다.
+        target.Style = source.Style;
     }
 
     /// <summary>

@@ -103,6 +103,13 @@ public static class DocumentToolsTests
         Check.Rows([["a", "b"]], table.Snapshot().Sheets[0].Rows);
     }
 
+    public static void 서식을_담지_못하는_표에서는_서식_고치기를_거절한다()
+    {
+        var table = Table(["a", "b"]);
+        Check.True(Refused(() => TableDocument.Edit(table, table.Sheets[0], Json("""[{"op":"format","range":"A1","bold":true}]"""))).Contains("CSV", StringComparison.Ordinal));
+        Check.True(!table.CanUndo);
+    }
+
     public static void 묶어서_고치다_실패하면_그때까지_고친_것을_되돌린다()
     {
         var table = Table(["a", "b"]);

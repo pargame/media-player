@@ -32,11 +32,14 @@
             <Grid x:Name="TableHost" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Border Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource DividerBrush}"
-                        BorderThickness="0,0,0,1" Padding="8,6">
+                <!-- 도구 막대(Table/ViewerPane.TableCommands.cs). 표를 열 때 그 형식에서 할 수 있는 일로 만든다. -->
+                <ContentControl x:Name="TableBarHost" Focusable="False" />
+                <Border Grid.Row="1" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0,0,0,1" Padding="8,4">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="64" />
@@ -68,16 +71,29 @@
                         </Grid>
                     </Grid>
                 </Border>
-                <DataGrid x:Name="TableView" Grid.Row="1" Style="{StaticResource TableGrid}"
+                <DataGrid x:Name="TableView" Grid.Row="2" Style="{StaticResource TableGrid}"
                           CellEditEnding="OnTableCellEditEnding" PreviewMouseRightButtonDown="OnTableRightClick"
                           ContextMenuOpening="OnTableMenuOpening" CurrentCellChanged="OnTableCurrentCellChanged"
                           SelectedCellsChanged="OnTableSelectedCellsChanged">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Setter Property="Height" Value="{Binding Height}" />
+                        </Style>
+                    </DataGrid.RowStyle>
                     <DataGrid.ContextMenu>
                         <ContextMenu />
                     </DataGrid.ContextMenu>
                 </DataGrid>
-                <ListBox x:Name="SheetTabs" Grid.Row="2" Style="{StaticResource SheetTabs}" Visibility="Collapsed"
-                         SelectionChanged="OnSheetTabChanged" PreviewMouseWheel="OnSheetTabsWheel" />
+                <Border x:Name="SheetBar" Grid.Row="3" Visibility="Collapsed" Background="{DynamicResource BarBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+                    <DockPanel>
+                        <Button x:Name="AddSheetButton" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Content="&#xE710;" FontSize="11"
+                                Margin="4,0,8,0" ToolTip="시트 추가" Click="OnAddSheetClick" />
+                        <ListBox x:Name="SheetTabs" BorderThickness="0" Style="{StaticResource SheetTabs}" SelectionChanged="OnSheetTabChanged"
+                                 PreviewMouseWheel="OnSheetTabsWheel" PreviewMouseRightButtonDown="OnSheetTabsRightClick"
+                                 MouseDoubleClick="OnSheetTabsDoubleClick" />
+                    </DockPanel>
+                </Border>
             </Grid>
 
             <!-- 텍스트·마크다운 고치기 화면. 쪽으로 그린 문서를 덮는다. 마크다운은 오른쪽에 미리보기가 붙는다. -->
@@ -481,14 +497,6 @@
                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                         <Button x:Name="NextPageButton" Style="{StaticResource IconButton}" Content="&#xE76C;"
                                 ToolTip="다음 쪽 (→, 휠)" Click="OnNextPageClick" />
-                        <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Content="&#xE7A7;"
-                                ToolTip="실행 취소 (Ctrl+Z)" Click="OnUndoClick" />
-                        <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Content="&#xE7A6;"
-                                ToolTip="다시 실행 (Ctrl+Y)" Click="OnRedoClick" />
-                        <Button x:Name="AddRowButton" Style="{StaticResource TextButton}" Content="+ 행"
-                                ToolTip="아래에 행 추가 (Ctrl++) · 오른쪽 클릭하면 더 많은 메뉴" Click="OnAddRowClick" />
-                        <Button x:Name="AddColumnButton" Style="{StaticResource TextButton}" Content="+ 열"
-                                ToolTip="오른쪽에 열 추가 · 오른쪽 클릭하면 더 많은 메뉴" Click="OnAddColumnClick" />
                         <Button x:Name="SaveButton" Style="{StaticResource IconButton}" Content="&#xE74E;"
                                 ToolTip="저장 (Ctrl+S)" Click="OnSaveClick" />
                         <!-- AI가 고친 편집본을 어떻게 할지 고르는 단추(ViewerPane.Draft.cs) -->

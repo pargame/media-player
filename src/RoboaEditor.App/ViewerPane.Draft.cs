@@ -55,7 +55,6 @@ public partial class ViewerPane
     {
         DraftActions.Visibility = _draft ? Visibility.Visible : Visibility.Collapsed;
         PrevFileButton.Visibility = NextFileButton.Visibility = _draft ? Visibility.Collapsed : Visibility.Visible;
-        AddRowButton.Visibility = AddColumnButton.Visibility = _kind == MediaKind.Table && !_draft ? Visibility.Visible : Visibility.Collapsed;
         ShowTextPreview(_textDocument is not null && _previewFormat is not null);
         UpdateTextEditUi();
         UpdateSaveUi();

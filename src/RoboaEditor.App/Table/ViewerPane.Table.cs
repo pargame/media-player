@@ -9,7 +9,7 @@ using RoboaEditor.Core;
 
 namespace RoboaEditor.App;
 
-/// <summary>CSV·엑셀 표 파일을 엑셀처럼 고치는 화면. 여기는 열기·시트·다시 계산·저장을 다루고, 칸을 고르고 고치는 일은 MainWindow.TableEdit.cs에 있다.</summary>
+/// <summary>CSV·엑셀 표 파일을 엑셀처럼 고치는 화면. 여기는 열기·시트·다시 계산·저장을 다루고, 칸을 고르고 고치는 일은 ViewerPane.TableEdit.cs에 있다.</summary>
 public partial class ViewerPane
 {
     // 칸을 고친 뒤 이만큼 더 고치지 않으면 수식을 다시 계산한다.
@@ -44,16 +44,26 @@ public partial class ViewerPane
             var editor = new TableEditor(file);
             _table = editor;
             _tableFormat = format;
-            foreach (var sheet in editor.Sheets) sheet.ColumnsChanged += (s, _) => { if (s == _sheet) BuildTableColumns(); };
+            void Watch(TableSheetEditor sheet) => sheet.ColumnsChanged += (s, _) => { if (s == _sheet) BuildTableColumns(); };
+            foreach (var sheet in editor.Sheets) Watch(sheet);
+            // 지웠다가 되살린 시트는 이미 듣고 있으므로 처음 보는 것만 듣는다.
+            var watched = editor.Sheets.ToHashSet();
+            editor.Sheets.CollectionChanged += (_, e) =>
+            {
+                foreach (var sheet in e.NewItems?.OfType<TableSheetEditor>().Where(watched.Add) ?? []) Watch(sheet);
+            };
             editor.StateChanged += (_, _) =>
             {
                 UpdateTableUi();
                 ScheduleRecalculate();
             };
-            editor.Reverted += (_, sheet) => ShowSheet(sheet);
+            // 시트를 넣은 것을 취소하면 그 시트는 이제 없으므로 다른 시트를 보여 준다.
+            editor.Reverted += (_, sheet) => ShowSheet(sheet.Index >= 0 ? sheet : _sheet is { Index: >= 0 } shown ? shown : editor.Sheets[^1]);
             SheetTabs.DisplayMemberPath = nameof(TableSheetEditor.Name);
             SheetTabs.ItemsSource = editor.Sheets;
-            SheetTabs.Visibility = editor.Sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            SheetBar.Visibility = file.Formatted || editor.Sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            AddSheetButton.Visibility = file.Formatted ? Visibility.Visible : Visibility.Collapsed;
+            BuildTableBar(editor);
             SetKind(MediaKind.Table);
             ShowSheet(editor.Sheets[0]);
             if (wasEmpty) Motion.FadeIn(TableHost);
@@ -212,7 +222,8 @@ public partial class ViewerPane
         TableView.ItemsSource = null;
         TableView.Columns.Clear();
         SheetTabs.ItemsSource = null;
-        SheetTabs.Visibility = Visibility.Collapsed;
+        SheetBar.Visibility = Visibility.Collapsed;
+        ClearTableBar();
         FormulaBox.Text = "";
         CellNameText.Text = "";
         FindBox.Text = "";
@@ -224,14 +235,12 @@ public partial class ViewerPane
         TableView.Columns.Clear();
         for (var i = 0; i < sheet.ColumnCount; i++)
         {
-            TableView.Columns.Add(new TableColumn(i)
+            TableView.Columns.Add(new TableColumn(i, sheet)
             {
                 Header = TableEditor.ColumnName(i),
-                ElementStyle = (Style)FindResource("TableCellText"),
                 EditingElementStyle = (Style)FindResource("TableCellEditor"),
-                MinWidth = 64,
-                MaxWidth = 480,
-                Width = DataGridLength.SizeToCells,
+                MinWidth = sheet.WidthOf(i) is null ? 64 : 16,
+                Width = sheet.WidthOf(i) is { } width ? new DataGridLength(width) : DataGridLength.SizeToCells,
             });
         }
         UpdateTableUi();
@@ -240,10 +249,9 @@ public partial class ViewerPane
     private void UpdateTableUi()
     {
         if (_table is not { } table || _sheet is not { } sheet || _currentPath is null) return;
-        UndoButton.IsEnabled = table.CanUndo;
-        RedoButton.IsEnabled = table.CanRedo;
+        _tableBar?.Refresh();
         UpdateSaveUi();
-        SetDefaultStatus(DescribeFile(_currentPath, table.Description, table.Sheets.Count > 1 ? sheet.Name : null,
+        SetDefaultStatus(DescribeFile(_currentPath, table.Description, table.Formatted ? $"시트 {table.Sheets.Count}개" : null, table.Sheets.Count > 1 ? sheet.Name : null,
             $"{sheet.Rows.Count}행 × {sheet.ColumnCount}열", _selectionSummary, table.IsDirty ? "저장 안 함" : null, _tableNotice));
         UpdateFormulaBar();
     }
@@ -266,23 +274,16 @@ public partial class ViewerPane
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         var typing = IsTypingInTable;
+        if (_tableCommands.RunShortcut(e.Key, Keyboard.Modifiers, typing)) return true;
         switch (e.Key)
         {
             case Key.O when ctrl: ShowOpenDialog(); return true;
             case Key.P when ctrl: Print(); return true;
             case Key.F when ctrl: FocusFindBox(); return true;
             case Key.F3: FindInTable(forward: !shift); return true;
-            case Key.Z when ctrl && !typing: _table?.Undo(); return true;
-            case Key.Y when ctrl && !typing: _table?.Redo(); return true;
             // 고른 칸이 네모 한 덩어리가 아니면 DataGrid가 하는 기본 복사에 맡긴다.
             case Key.C when ctrl && !typing: return CopySelection(cut: false);
             case Key.X when ctrl && !typing: return CopySelection(cut: true);
-            case Key.V when ctrl && !typing: PasteIntoTable(); return true;
-            case Key.D when ctrl && !typing: FillSelection(down: true); return true;
-            case Key.R when ctrl && !typing: FillSelection(down: false); return true;
-            case Key.Delete when !typing: ClearSelectedCells(); return true;
-            case Key.OemPlus or Key.Add when ctrl && !typing: InsertRowsAtSelection(below: true); return true;
-            case Key.OemMinus or Key.Subtract when ctrl && !typing: DeleteSelectedRows(); return true;
             case Key.F11: RequestFullscreen(); return true;
             case Key.Escape when _fullscreen && !typing: RequestFullscreen(); return true;
             case Key.PageUp when ctrl && shift: Navigate(-1); return true;
@@ -365,52 +366,4 @@ public partial class ViewerPane
         return AskSavePath(_currentPath, extension, extension is ".xlsx" ? "엑셀 통합 문서" : $"{extension.TrimStart('.').ToUpperInvariant()} 표");
     }
 
-    private void OnUndoClick(object sender, RoutedEventArgs e) => _table?.Undo();
-    private void OnRedoClick(object sender, RoutedEventArgs e) => _table?.Redo();
-    private void OnAddRowClick(object sender, RoutedEventArgs e) => InsertRowsAtSelection(below: true);
-    private void OnAddColumnClick(object sender, RoutedEventArgs e) => InsertColumnsAtSelection(right: true);
-}
-
-/// <summary>
-/// 표 열. 칸에는 화면 글자("[i]")를 보여 주고, 고칠 때는 편집 상자에 칸에 든 그대로의 글자("Input[i]", 수식이면 "=…")를 넣는다.
-/// 숫자로 읽히는 화면 글자는 엑셀처럼 오른쪽에 붙인다.
-/// 칸에 쓰는 것은 CellEditEnding에서 TableSheetEditor로 직접 해서 실행 취소 기록을 남긴다. 바인딩은 열이 편집 가능하도록
-/// 양방향으로 두되, 인덱서 setter가 되돌려 쓰는 값을 무시한다.
-/// </summary>
-internal sealed class TableColumn : DataGridTextColumn
-{
-    private readonly int _index;
-
-    public TableColumn(int index)
-    {
-        _index = index;
-        Binding = new Binding($"[{index}]") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.Explicit };
-    }
-
-    protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
-    {
-        var text = (TextBlock)base.GenerateElement(cell, dataItem);
-        BindingOperations.SetBinding(text, TextBlock.TextAlignmentProperty,
-            new Binding($"[{_index}]") { Mode = BindingMode.OneWay, Converter = NumberAlignment.Instance });
-        return text;
-    }
-
-    protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem)
-    {
-        var box = (TextBox)base.GenerateEditingElement(cell, dataItem);
-        BindingOperations.SetBinding(box, TextBox.TextProperty,
-            new Binding($"Input[{_index}]") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.Explicit });
-        return box;
-    }
-}
-
-internal sealed class NumberAlignment : IValueConverter
-{
-    public static NumberAlignment Instance { get; } = new();
-
-    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
-        value is string text && TableText.TryParseNumber(text, out _) ? TextAlignment.Right : TextAlignment.Left;
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
-        Binding.DoNothing;
 }

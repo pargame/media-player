@@ -74,6 +74,8 @@ public partial class ViewerPane
         Dispatcher.BeginInvoke(() =>
         {
             _summaryQueued = false;
+            SelectWholeMerge();
+            _tableBar?.Refresh();
             var summary = SelectionSummary();
             if (summary == _selectionSummary) return;
             _selectionSummary = summary;
@@ -417,31 +419,7 @@ public partial class ViewerPane
     private void OnTableMenuOpening(object sender, ContextMenuEventArgs e)
     {
         var menu = new ContextMenu();
-        void Add(string header, string gesture, Action action, bool enabled = true)
-        {
-            var item = new MenuItem { Header = header, InputGestureText = gesture, IsEnabled = enabled };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
-        }
-        var block = BlockOf(SelectedPositions()) is not null;
-        Add("잘라내기", "Ctrl+X", () => CopySelection(cut: true), block);
-        Add("복사", "Ctrl+C", () => CopySelection(cut: false), block);
-        Add("붙여넣기", "Ctrl+V", PasteIntoTable);
-        Add("내용 지우기", "Delete", ClearSelectedCells);
-        menu.Items.Add(new Separator());
-        Add("아래로 채우기", "Ctrl+D", () => FillSelection(down: true));
-        Add("오른쪽으로 채우기", "Ctrl+R", () => FillSelection(down: false));
-        menu.Items.Add(new Separator());
-        Add("위에 행 추가", "", () => InsertRowsAtSelection(below: false));
-        Add("아래에 행 추가", "Ctrl++", () => InsertRowsAtSelection(below: true));
-        Add("행 삭제", "Ctrl+-", DeleteSelectedRows);
-        menu.Items.Add(new Separator());
-        Add("왼쪽에 열 추가", "", () => InsertColumnsAtSelection(right: false));
-        Add("오른쪽에 열 추가", "", () => InsertColumnsAtSelection(right: true));
-        Add("열 삭제", "", DeleteSelectedColumns);
-        menu.Items.Add(new Separator());
-        Add("실행 취소", "Ctrl+Z", () => _table?.Undo(), _table?.CanUndo == true);
-        Add("다시 실행", "Ctrl+Y", () => _table?.Redo(), _table?.CanRedo == true);
+        menu.Fill(_tableCommands.Where(g => g.Name is ClipboardGroup or LinesGroup or DataGroup));
         TableView.ContextMenu = menu;
     }
 }

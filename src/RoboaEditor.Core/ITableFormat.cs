@@ -42,6 +42,9 @@ public sealed class TableFile
 {
     public List<TableSheet> Sheets { get; init; } = [];
 
+    /// <summary>칸 서식, 병합, 열 너비, 여러 시트를 담을 수 있는 형식인지. 아니면(CSV) 글자만 고칠 수 있다.</summary>
+    public bool Formatted { get; init; }
+
     /// <summary>형식이 읽을 때 기억해 두는 정보(인코딩, 원본 통합 문서). 앱은 내용을 보지 않고 Write에 그대로 넘긴다.</summary>
     public object? Format { get; init; }
 
@@ -74,6 +77,16 @@ public sealed class TableSheet
 
     /// <summary>화면에 보일 글자(숫자 표시 형식, 수식 결과). Rows와 같은 모양이고, null이면 Rows를 그대로 보여 준다.</summary>
     public List<List<string>>? Shown { get; init; }
+
+    /// <summary>칸 서식. Rows와 같은 모양이고, 서식이 없는 형식이면 null이다.</summary>
+    public List<List<CellStyle>>? Styles { get; init; }
+
+    /// <summary>합친 칸들. 서로 겹치지 않는다.</summary>
+    public List<CellRange> Merges { get; init; } = [];
+
+    /// <summary>열 너비(1/96인치)와 행 높이(1/96인치). 파일이 정하지 않은 것은 null이고, 화면이 내용에 맞춘다.</summary>
+    public List<double?> ColumnWidths { get; init; } = [];
+    public List<double?> RowHeights { get; init; } = [];
 }
 
 /// <summary>표에 한 변경 하나. 시트·행·열 번호는 0부터 세고, 변경하기 직전 표를 기준으로 한다.</summary>
@@ -83,7 +96,7 @@ public abstract record TableEdit(int Sheet);
 public sealed record SetCellEdit(int Sheet, int Row, int Column, string Text) : TableEdit(Sheet);
 
 /// <summary>
-/// 다른 칸의 내용을 복사해 넣는다(복사·붙여넣기, 아래로·오른쪽으로 채우기). 수식을 다루는 형식은 엑셀처럼 상대 참조를
+/// 다른 칸의 내용과 서식을 복사해 넣는다(복사·붙여넣기, 아래로·오른쪽으로 채우기). 수식을 다루는 형식은 엑셀처럼 상대 참조를
 /// 옮긴 만큼 고쳐 넣고, 값은 숫자·날짜·글자 종류 그대로 넣는다.
 /// </summary>
 public sealed record CopyCellEdit(int Sheet, int Row, int Column, int SourceSheet, int SourceRow, int SourceColumn) : TableEdit(Sheet);
@@ -99,3 +112,25 @@ public sealed record InsertColumnsEdit(int Sheet, int Index, int Count) : TableE
 
 /// <summary>열들을 지운다. Indices는 오름차순이다.</summary>
 public sealed record DeleteColumnsEdit(int Sheet, IReadOnlyList<int> Indices) : TableEdit(Sheet);
+
+/// <summary>범위의 서식을 바꾼다.</summary>
+public sealed record StyleEdit(int Sheet, CellRange Range, CellStyleChange Change) : TableEdit(Sheet);
+
+/// <summary>범위를 한 칸으로 합친다. 왼쪽 위 칸의 내용만 남는다(나머지를 비우는 것은 따로 SetCellEdit로 온다).</summary>
+public sealed record MergeEdit(int Sheet, CellRange Range) : TableEdit(Sheet);
+
+/// <summary>합친 칸을 다시 나눈다. Range는 합칠 때와 같은 범위다.</summary>
+public sealed record UnmergeEdit(int Sheet, CellRange Range) : TableEdit(Sheet);
+
+/// <summary>열 너비(1/96인치)를 정한다. null이면 기본 너비로 돌린다.</summary>
+public sealed record ColumnWidthEdit(int Sheet, int Column, double? Width) : TableEdit(Sheet);
+
+/// <summary>범위의 행 순서를 바꾼다. Order[i]는 정렬한 뒤 i번째 줄에 올, 정렬하기 전 줄의 번호(범위 안에서 0부터)다. 내용과 서식이 함께 옮겨진다.</summary>
+public sealed record ReorderRowsEdit(int Sheet, CellRange Range, IReadOnlyList<int> Order) : TableEdit(Sheet);
+
+/// <summary>Sheet 자리에 빈 시트를 넣는다.</summary>
+public sealed record AddSheetEdit(int Sheet, string Name) : TableEdit(Sheet);
+
+public sealed record DeleteSheetEdit(int Sheet) : TableEdit(Sheet);
+
+public sealed record RenameSheetEdit(int Sheet, string Name) : TableEdit(Sheet);

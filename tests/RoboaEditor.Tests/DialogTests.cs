@@ -29,35 +29,17 @@ public static class DialogTests
     }
 
     // 업데이트 안내는 새 버전을 받을 때만 떠서 평소에 볼 일이 없고, 여기서 잘못되면 업데이트가 막힌다.
-    public static void 업데이트_안내_창을_그릴_수_있다()
+    public static void 업데이트_안내_창을_그릴_수_있다() => UiThread.Run(() =>
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        foreach (var window in new[] { UpdateWindow.Checking(default), new UpdateWindow(new Version(9, 9, 9), default) })
         {
-            try
-            {
-                var app = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                var theme = $"/{typeof(AppWindow).Assembly.GetName().Name};component/Theme.xaml";
-                app.Resources = new ResourceDictionary { Source = new Uri(theme, UriKind.Relative) };
-                foreach (var window in new[] { UpdateWindow.Checking(default), new UpdateWindow(new Version(9, 9, 9), default) })
-                {
-                    var card = (FrameworkElement)window.Content;
-                    card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    card.Arrange(new Rect(card.DesiredSize));
-                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    Check.True(card.ActualWidth >= 340 && card.ActualHeight > 60, $"창 크기 {card.ActualWidth} × {card.ActualHeight}");
-                }
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
-    }
+            var card = (FrameworkElement)window.Content;
+            card.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            card.Arrange(new Rect(card.DesiredSize));
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Check.True(card.ActualWidth >= 340 && card.ActualHeight > 60, $"창 크기 {card.ActualWidth} × {card.ActualHeight}");
+        }
+    });
 
     private static string Here([CallerFilePath] string path = "") => path;
 }

@@ -38,7 +38,9 @@ internal static class DocumentTools
             "insert{ref?,where?:before|after,text} 문단 넣기(ref 없으면 맨 끝), delete{ref} 문단 지우기, " +
             "format{ref,find?,bold?,italic?,underline?,strike?,size?,color?,font?,align?} 서식 바꾸기(한글·Word만, find를 주면 문단 안 그 글자만). " +
             "표(CSV·엑셀) op는 적힌 순서대로 적용: set_cells{cell,values|value,sheet?}, replace{find,with,all?,sheet?}, " +
-            "insert_rows·delete_rows{row,count?,sheet?}, insert_columns·delete_columns{column,count?,sheet?}.",
+            "insert_rows·delete_rows{row,count?,sheet?}, insert_columns·delete_columns{column,count?,sheet?}. " +
+            "엑셀만: format{range,bold?,italic?,underline?,strike?,size?,font?,color?,fill?,align?,vertical?,wrap?,number_format? 예 #,##0,border?:all|outside|top|bottom|left|right|none,clear?,sheet?}, " +
+            "merge·unmerge{range,sheet?}, sort{range 제목 줄은 빼고,column,descending?,sheet?}, column_width{column,width 픽셀,sheet?}, add_sheet{name}, rename_sheet{sheet,name}, delete_sheet{sheet}.",
             new JsonObject
             {
                 ["edits"] = new JsonObject
@@ -53,7 +55,8 @@ internal static class DocumentTools
                             {
                                 ["type"] = "string",
                                 ["enum"] = new JsonArray("replace", "set_text", "insert", "delete", "format", "set_cells",
-                                    "insert_rows", "delete_rows", "insert_columns", "delete_columns"),
+                                    "insert_rows", "delete_rows", "insert_columns", "delete_columns",
+                                    "merge", "unmerge", "sort", "column_width", "add_sheet", "rename_sheet", "delete_sheet"),
                             },
                             ["ref"] = new JsonObject { ["type"] = "string" },
                             ["find"] = new JsonObject { ["type"] = "string" },
@@ -68,7 +71,17 @@ internal static class DocumentTools
                             ["size"] = new JsonObject { ["type"] = "number", ["description"] = "글자 크기(pt)" },
                             ["color"] = new JsonObject { ["type"] = "string", ["description"] = "글자 색(#RRGGBB)" },
                             ["font"] = new JsonObject { ["type"] = "string", ["description"] = "글꼴 이름" },
-                            ["align"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("left", "center", "right", "justify") },
+                            ["align"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("left", "center", "right", "justify", "general") },
+                            ["range"] = new JsonObject { ["type"] = "string", ["description"] = "표의 범위(예: A1:C10)" },
+                            ["fill"] = new JsonObject { ["type"] = "string", ["description"] = "칸 바탕색(#RRGGBB, 지우려면 none)" },
+                            ["vertical"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("top", "center", "bottom") },
+                            ["wrap"] = new JsonObject { ["type"] = "boolean" },
+                            ["number_format"] = new JsonObject { ["type"] = "string", ["description"] = "엑셀 표시 형식(일반은 빈 글자)" },
+                            ["border"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("all", "outside", "top", "bottom", "left", "right", "none") },
+                            ["clear"] = new JsonObject { ["type"] = "boolean", ["description"] = "있던 서식을 모두 지우고 나서 바꾸기" },
+                            ["descending"] = new JsonObject { ["type"] = "boolean" },
+                            ["width"] = new JsonObject { ["type"] = "integer" },
+                            ["name"] = new JsonObject { ["type"] = "string", ["description"] = "시트 이름" },
                             ["sheet"] = new JsonObject { ["type"] = "string" },
                             ["cell"] = new JsonObject { ["type"] = "string", ["description"] = "값을 넣기 시작할 칸(예: B2)" },
                             ["values"] = new JsonObject { ["type"] = "array", ["description"] = "행들의 배열(예: [[\"이름\",3],[\"합계\",\"=SUM(B1:B2)\"]])", ["items"] = new JsonObject { ["type"] = "array" } },

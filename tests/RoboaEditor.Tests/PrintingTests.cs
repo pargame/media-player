@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using RoboaEditor.App;
+using RoboaEditor.Core;
 
 namespace RoboaEditor.Tests;
 
@@ -28,11 +29,11 @@ public static class PrintingTests
     public static void 표는_행이_넘치면_다음_쪽으로_넘긴다()
     {
         var rows = Enumerable.Range(1, 100).Select(r => (IReadOnlyList<string>)[$"품목 {r}", $"{r * 1000:N0}", "비고"]).ToList();
-        Check.Equal(3, new TablePrint(rows, "표", A4.WithMargin(Printing.TableMargin)).PageCount);
+        Check.Equal(3, new TablePrint(new(rows), "표", A4.WithMargin(Printing.TableMargin)).PageCount);
         // 뒤쪽의 빈 행은 찍지 않는다.
         rows.AddRange(Enumerable.Repeat((IReadOnlyList<string>)["", "", ""], 200));
-        Check.Equal(3, new TablePrint(rows, "표", A4.WithMargin(Printing.TableMargin)).PageCount);
-        Check.Equal(0, new TablePrint([["", ""]], "표", A4).PageCount);
+        Check.Equal(3, new TablePrint(new(rows), "표", A4.WithMargin(Printing.TableMargin)).PageCount);
+        Check.Equal(0, new TablePrint(new([["", ""]]), "표", A4).PageCount);
     }
 
     public static void 표가_종이보다_넓으면_줄이고_그래도_넘으면_열을_나눠_찍는다()
@@ -40,11 +41,42 @@ public static class PrintingTests
         var paper = A4.WithMargin(Printing.TableMargin);
         // 조금 넘는 표는 줄여서 한 쪽에 넣는다.
         var narrow = Enumerable.Range(0, 10).Select(_ => (IReadOnlyList<string>)Enumerable.Repeat("열두 글자쯤 되는 내용", 6).ToList()).ToList();
-        Check.Equal(1, new TablePrint(narrow, "표", paper).PageCount);
+        Check.Equal(1, new TablePrint(new(narrow), "표", paper).PageCount);
         // 많이 넘는 표는 열을 묶음으로 나눈다. 가장 넓은 열(260)이 40개이고 60%까지 줄이면 한 쪽에 4열, 82행이 들어간다.
         var text = new string('가', 80);
         var wide = Enumerable.Range(0, 100).Select(_ => (IReadOnlyList<string>)Enumerable.Repeat(text, 40).ToList()).ToList();
-        Check.Equal(20, new TablePrint(wide, "표", paper).PageCount);
+        Check.Equal(20, new TablePrint(new(wide), "표", paper).PageCount);
+    }
+
+    public static void 표의_서식과_병합과_너비가_종이에도_나온다()
+    {
+        var paper = A4.WithMargin(Printing.TableMargin);
+        var plain = CellStyle.Default;
+        var red = plain with { Fill = "#FF0000" };
+        // 첫 줄의 두 칸을 합쳐 빨갛게 칠했고, 아래 줄은 비어 있지만 오른쪽 칸에 테두리가 있다.
+        var table = new TablePrint(new([["제목", ""], ["", ""]], [[red, red], [plain, plain with { Bottom = new CellEdge(CellLine.Thick) }]],
+            [new CellRange(0, 0, 1, 2)], [100, 200], [40, 30]), "표", paper);
+        Check.Equal(1, table.PageCount);
+        OnStaThread(() =>
+        {
+            var page = new FormatConvertedBitmap(Printing.Raster(table.Page(0), paper), PixelFormats.Bgra32, null, 0);
+            (byte R, byte G, byte B) At(double x, double y)
+            {
+                var pixel = new byte[4];
+                var scale = page.PixelWidth / paper.Width;
+                page.CopyPixels(new Int32Rect((int)((paper.Content.Left + x) * scale), (int)((paper.Content.Top + 22 + y) * scale), 1, 1), pixel, 4, 0);
+                // 빈 곳은 투명하고, 프린터로 넘길 때 흰 바탕에 얹는다.
+                byte OnWhite(byte channel) => (byte)(channel * pixel[3] / 255 + 255 - pixel[3]);
+                return (OnWhite(pixel[2]), OnWhite(pixel[1]), OnWhite(pixel[0]));
+            }
+            Check.Equal(((byte)255, (byte)0, (byte)0), At(8, 6));
+            // 두 칸 사이의 선은 병합해서 없어졌다.
+            Check.Equal(((byte)255, (byte)0, (byte)0), At(100, 6));
+            Check.Equal(((byte)255, (byte)0, (byte)0), At(290, 34));
+            Check.Equal(((byte)255, (byte)255, (byte)255), At(200, 55));
+            Check.True(At(200, 70) is { R: < 90 }, "굵은 아래 테두리");
+            return Task.CompletedTask;
+        });
     }
 
     public static void 쪽과_사진은_종이보다_크면_줄이고_방향이_다르면_돌린다()
@@ -120,7 +152,7 @@ public static class PrintingTests
             var path = Path.Combine(folder, "out.pdf");
             var paper = Task.Run(() => PrintPaper.Of(printer.FullName)).GetAwaiter().GetResult();
             var rows = Enumerable.Range(1, 100).Select(r => (IReadOnlyList<string>)[$"품목 {r}", $"{r * 1000:N0}", "비고"]).ToList();
-            var table = new TablePrint(rows, "매출.xlsx · 1월", paper.WithMargin(Printing.TableMargin));
+            var table = new TablePrint(new(rows), "매출.xlsx · 1월", paper.WithMargin(Printing.TableMargin));
             Check.Equal(3, table.PageCount);
             var drawn = new List<int>();
             var reported = 0;

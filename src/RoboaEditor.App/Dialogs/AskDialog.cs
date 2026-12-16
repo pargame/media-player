@@ -29,6 +29,28 @@ internal sealed class AskDialog : CardWindow
     public static void Tell(Window? owner, string title, string detail) =>
         new AskDialog(owner, title, detail, [("확인", MessageBoxResult.OK)]).Run();
 
+    /// <summary>글 한 줄을 받는다. problem이 까닭을 돌려주면 그 까닭을 보여 주고 닫지 않는다. 그만두면 null.</summary>
+    public static string? Prompt(Window? owner, string title, string initial, string yes, Func<string, string?> problem)
+    {
+        var dialog = new AskDialog(owner, title, null, [(yes, MessageBoxResult.Yes), ("취소", MessageBoxResult.Cancel)]);
+        var box = new TextBox { Style = (Style)dialog.FindResource("TableBarBox"), Text = initial, Margin = new Thickness(0, 14, 0, 0), ToolTip = title, MinHeight = 32 };
+        var note = dialog.Words("", TextRole.DialogNote);
+        note.Margin = new Thickness(0, 8, 0, 0);
+        dialog.Body.Children.Insert(1, box);
+        dialog.Body.Children.Insert(2, note);
+        box.TextChanged += (_, _) => note.Text = problem(box.Text) ?? "";
+        dialog._mayAccept = () => (note.Text = problem(box.Text) ?? "").Length == 0;
+        dialog.Loaded += (_, _) =>
+        {
+            box.Focus();
+            box.SelectAll();
+        };
+        return dialog.Run() == MessageBoxResult.Yes ? box.Text : null;
+    }
+
+    // 첫 단추를 눌러도 되는지. 글을 받을 때만 쓴다.
+    private Func<bool>? _mayAccept;
+
     /// <summary>예상하지 못한 오류를 알린다. 앱의 창을 그리지 못할 만큼 망가졌으면 Windows 창으로라도 알린다.</summary>
     public static void TellCrash(Exception error)
     {
@@ -58,6 +80,7 @@ internal sealed class AskDialog : CardWindow
             var first = buttons.Children.Count == 0;
             var button = Pill(label, first, () =>
             {
+                if (first && _mayAccept?.Invoke() == false) return;
                 _answer = answer;
                 Close();
             });

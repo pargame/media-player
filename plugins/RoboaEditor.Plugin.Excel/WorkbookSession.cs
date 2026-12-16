@@ -30,6 +30,7 @@ internal sealed class WorkbookSession
     // 다음에 읽을 때 다시 읽어야 할 칸. _rereadAll이면 전부 다시 읽는다.
     private readonly HashSet<(int Sheet, int Row, int Column)> _touched = [];
     private XLWorkbook _workbook;
+    private CellStyles _styles;
     private List<IXLWorksheet> _worksheets;
     // 엑셀이 저장해 둔 값을 그대로 보여 줄 수식 칸(시트별, 칸 → 화면 글자). ClosedXML이 계산하지 못하는 수식이다.
     private List<Dictionary<(int Row, int Column), string>> _kept;
@@ -58,12 +59,43 @@ internal sealed class WorkbookSession
     {
         lock (_gate)
         {
-            var shape = _worksheets.Select(w => (
-                w.LastRowUsed(XLCellsUsedOptions.Contents)?.RowNumber() ?? 0,
-                w.LastColumnUsed(XLCellsUsedOptions.Contents)?.ColumnNumber() ?? 0)).ToList();
-            return Refresh(shape).Select((sheet, i) => new TableSheet { Name = name(_worksheets[i]), Rows = sheet.Rows, Shown = sheet.Shown }).ToList();
+            var shape = _worksheets.Select(Shape).ToList();
+            return Refresh(shape).Select((sheet, i) =>
+            {
+                var worksheet = _worksheets[i];
+                var (rows, columns) = shape[i];
+                return new TableSheet
+                {
+                    Name = name(worksheet),
+                    Rows = sheet.Rows,
+                    Shown = sheet.Shown,
+                    Styles = Enumerable.Range(1, rows).Select(r => Enumerable.Range(1, columns).Select(c => _styles.Read(worksheet.Cell(r, c))).ToList()).ToList(),
+                    Merges = Merges(worksheet).ToList(),
+                    ColumnWidths = Enumerable.Range(1, columns).Select(c => CellStyles.Width(worksheet, c)).ToList(),
+                    RowHeights = Enumerable.Range(1, rows).Select(r => CellStyles.Height(worksheet, r)).ToList(),
+                };
+            }).ToList();
         }
     }
+
+    // 내용 바깥으로 테두리나 색만 칠해 둔 칸도 양식의 일부라 함께 읽는다. 시트 끝까지 서식을 먹인 파일이 있어서 내용에서 멀리 떨어진 것은 읽지 않는다.
+    private const int FormatMargin = 60;
+
+    private static (int Rows, int Columns) Shape(IXLWorksheet sheet)
+    {
+        var rows = sheet.LastRowUsed(XLCellsUsedOptions.Contents)?.RowNumber() ?? 0;
+        var columns = sheet.LastColumnUsed(XLCellsUsedOptions.Contents)?.ColumnNumber() ?? 0;
+        const XLCellsUsedOptions formats = XLCellsUsedOptions.NormalFormats | XLCellsUsedOptions.MergedRanges;
+        rows = Math.Max(rows, Math.Min(sheet.LastRowUsed(formats)?.RowNumber() ?? 0, rows + FormatMargin));
+        columns = Math.Max(columns, Math.Min(sheet.LastColumnUsed(formats)?.ColumnNumber() ?? 0, columns + FormatMargin));
+        return (rows, columns);
+    }
+
+    private static IEnumerable<CellRange> Merges(IXLWorksheet sheet) => sheet.MergedRanges.Select(range =>
+    {
+        var (first, last) = (range.RangeAddress.FirstAddress, range.RangeAddress.LastAddress);
+        return new CellRange(first.RowNumber - 1, first.ColumnNumber - 1, last.RowNumber - first.RowNumber + 1, last.ColumnNumber - first.ColumnNumber + 1);
+    });
 
     public TableCalculation Calculate(TableFile table)
     {
@@ -104,11 +136,12 @@ internal sealed class WorkbookSession
         }
     }
 
-    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_workbook), nameof(_worksheets), nameof(_kept))]
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_workbook), nameof(_styles), nameof(_worksheets), nameof(_kept))]
     private void Open()
     {
         _workbook?.Dispose();
         _workbook = new XLWorkbook(new MemoryStream(_bytes, writable: false));
+        _styles = new CellStyles(_workbook);
         _worksheets = _workbook.Worksheets.OrderBy(w => w.Position).ToList();
         _kept = _worksheets.Select(_ => new Dictionary<(int, int), string>()).ToList();
         _applied.Clear();
@@ -216,9 +249,43 @@ internal sealed class WorkbookSession
 
     private Applied Apply(TableEdit edit)
     {
+        if (edit is AddSheetEdit add)
+        {
+            _worksheets.Insert(add.Sheet, _workbook.AddWorksheet(add.Name, add.Sheet + 1));
+            _kept.Insert(add.Sheet, []);
+            _rereadAll = true;
+            return Applied.Done;
+        }
         var worksheet = _worksheets[edit.Sheet];
         switch (edit)
         {
+            case StyleEdit e:
+                _styles.Change(Range(worksheet, e.Range), e.Change);
+                // 표시 형식이 바뀌면 화면 글자도 바뀐다. 나머지 서식은 글자와 상관없다.
+                if (e.Change.NumberFormat is not null || e.Change.Clear) Reread(e.Sheet, e.Range);
+                return Applied.Done;
+            case MergeEdit e:
+                Range(worksheet, e.Range).Merge();
+                return Applied.Done;
+            case UnmergeEdit e:
+                Range(worksheet, e.Range).Unmerge();
+                return Applied.Done;
+            case ColumnWidthEdit e:
+                CellStyles.SetWidth(worksheet, e.Column + 1, e.Width);
+                return Applied.Done;
+            case ReorderRowsEdit e:
+                Reorder(worksheet, e);
+                break;
+            case RenameSheetEdit e:
+                worksheet.Name = e.Name;
+                _rereadAll = true;
+                return Applied.Done;
+            case DeleteSheetEdit e:
+                worksheet.Delete();
+                _worksheets.RemoveAt(e.Sheet);
+                _kept.RemoveAt(e.Sheet);
+                _rereadAll = true;
+                return Applied.Done;
             case SetCellEdit e:
             {
                 var cell = worksheet.Cell(e.Row + 1, e.Column + 1);
@@ -285,6 +352,46 @@ internal sealed class WorkbookSession
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             return false;
+        }
+    }
+
+    private static IXLRange Range(IXLWorksheet sheet, CellRange range) => sheet.Range(range.Top + 1, range.Left + 1, range.Bottom + 1, range.Right + 1);
+
+    private void Reread(int sheet, CellRange range)
+    {
+        // 칸을 하나씩 다시 읽는 것이 전부 읽는 것보다 오래 걸릴 만큼 넓으면 전부 읽는다.
+        if ((long)range.Rows * range.Columns > 5_000) _rereadAll = true;
+        else foreach (var (row, column) in range.Cells()) _touched.Add((sheet, row, column));
+    }
+
+    /// <summary>행을 새 순서로 옮겨 쓴다. 수식은 엑셀의 정렬처럼 상대 참조를 옮긴 만큼 고친다.</summary>
+    private static void Reorder(IXLWorksheet sheet, ReorderRowsEdit edit)
+    {
+        var range = edit.Range;
+        // 옮겨 쓰는 동안 앞서 쓴 칸을 다시 읽지 않도록 먼저 모두 떠 둔다.
+        using var shelf = new XLWorkbook();
+        var kept = shelf.AddWorksheet("s");
+        var contents = new (string? Formula, XLCellValue Value)[range.Rows, range.Columns];
+        foreach (var (row, column) in range.Cells())
+        {
+            var cell = sheet.Cell(row + 1, column + 1);
+            var (r, c) = (row - range.Top, column - range.Left);
+            contents[r, c] = (cell.HasFormula ? cell.FormulaR1C1 : null, cell.CachedValue);
+            kept.Cell(r + 1, c + 1).Style = cell.Style;
+        }
+        for (var r = 0; r < range.Rows; r++)
+        {
+            var from = edit.Order[r];
+            if (from == r) continue;
+            for (var c = 0; c < range.Columns; c++)
+            {
+                var cell = sheet.Cell(range.Top + r + 1, range.Left + c + 1);
+                var (formula, value) = contents[from, c];
+                if (formula is not null) cell.FormulaR1C1 = formula;
+                else if (value.IsBlank) cell.Clear(XLClearOptions.Contents);
+                else cell.Value = value;
+                cell.Style = kept.Cell(from + 1, c + 1).Style;
+            }
         }
     }
 

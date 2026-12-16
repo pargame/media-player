@@ -129,12 +129,11 @@ public partial class ViewerPane
             case MediaKind.Table when _sheet is { } sheet:
             {
                 CommitTableInput();
-                var columns = sheet.ColumnCount;
-                var rows = sheet.Rows.Select(r => (IReadOnlyList<string>)Enumerable.Range(0, columns).Select(c => r[c]).ToList()).ToList();
+                var content = TableContent.Of(sheet);
                 var title = _table is { Sheets.Count: > 1 } ? $"{name} · {sheet.Name}" : name;
                 return new PrintJob(name, paper =>
                 {
-                    var layout = new TablePrint(rows, title, paper.WithMargin(Printing.TableMargin));
+                    var layout = new TablePrint(content, title, paper.WithMargin(Printing.TableMargin));
                     return new PrintPages(layout.PageCount, index => Task.FromResult(layout.Page(index)));
                 });
             }

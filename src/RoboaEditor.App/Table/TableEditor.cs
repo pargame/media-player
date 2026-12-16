@@ -12,11 +12,14 @@ public sealed class TableRow : INotifyPropertyChanged
 {
     private int _number;
 
-    public TableRow(List<string> cells, List<string>? shown)
+    public TableRow(List<string> cells, List<string>? shown, List<CellStyle>? styles = null, double? height = null)
     {
         Cells = cells;
         Shown = shown;
+        Styles = styles ?? Enumerable.Repeat(CellStyle.Default, cells.Count).ToList();
+        Height = height ?? double.NaN;
         Input = new TableRowInput(this);
+        Look = new TableRowLook(this);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -27,7 +30,18 @@ public sealed class TableRow : INotifyPropertyChanged
     /// <summary>화면 글자(숫자 표시 형식, 수식 결과). null이면 Cells를 그대로 보여 준다.</summary>
     internal List<string>? Shown { get; }
 
+    /// <summary>칸 서식. Cells와 칸 수가 같다.</summary>
+    internal List<CellStyle> Styles { get; }
+
     public TableRowInput Input { get; }
+
+    public TableRowLook Look { get; }
+
+    /// <summary>파일이 정한 행 높이(1/96인치). 없으면 NaN이고 내용에 맞춘다.</summary>
+    public double Height { get; }
+
+    /// <summary>이 행의 무엇이든 바뀌면 하나씩 느는 번호. 옆 칸의 글자가 넘쳐 들어오는 칸까지 다시 그리는 데 쓴다.</summary>
+    public int Revision { get; private set; }
 
     /// <summary>화면 왼쪽에 보이는 1부터 시작하는 행 번호.</summary>
     public int Number
@@ -58,10 +72,11 @@ public sealed class TableRow : INotifyPropertyChanged
         Changed();
     }
 
-    internal void InsertCell(int column, string value)
+    internal void InsertCell(int column, string value, CellStyle style)
     {
         Cells.Insert(column, value);
         Shown?.Insert(column, value);
+        Styles.Insert(column, style);
         Changed();
     }
 
@@ -69,6 +84,7 @@ public sealed class TableRow : INotifyPropertyChanged
     {
         Cells.RemoveAt(column);
         Shown?.RemoveAt(column);
+        Styles.RemoveAt(column);
         Changed();
     }
 
@@ -85,7 +101,32 @@ public sealed class TableRow : INotifyPropertyChanged
         Changed();
     }
 
-    private void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+    internal void SetStyle(int column, CellStyle style)
+    {
+        Styles[column] = style;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Look)));
+        Redraw();
+    }
+
+    /// <summary>글자는 그대로이고 그리는 방법만 바뀌었을 때(병합, 옆 칸의 서식) 부른다.</summary>
+    internal void Redraw()
+    {
+        Revision++;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Revision)));
+    }
+
+    private void Changed()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Look)));
+        Redraw();
+    }
+}
+
+/// <summary>칸 서식을 "Look[3]"으로 바인딩하는 자리.</summary>
+public sealed class TableRowLook(TableRow row)
+{
+    public CellStyle this[int column] => column < row.Styles.Count ? row.Styles[column] : CellStyle.Default;
 }
 
 /// <summary>칸을 고칠 때 편집 상자에 넣을 글자. 바인딩이 편집 가능하도록 setter를 두지만 되돌려 쓰는 값은 무시한다.</summary>
@@ -117,10 +158,13 @@ public sealed class TableEditor
     {
         _source = source;
         var sheets = source.Sheets.Count > 0 ? source.Sheets : [new TableSheet()];
-        Sheets = sheets.Select((sheet, i) => new TableSheetEditor(this, i, sheet)).ToList();
+        Sheets = new ObservableCollection<TableSheetEditor>(sheets.Select(sheet => new TableSheetEditor(this, sheet)));
     }
 
-    public IReadOnlyList<TableSheetEditor> Sheets { get; }
+    public ObservableCollection<TableSheetEditor> Sheets { get; }
+
+    /// <summary>서식, 병합, 열 너비, 여러 시트를 다룰 수 있는 파일인지.</summary>
+    public bool Formatted => _source.Formatted;
 
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
@@ -140,6 +184,7 @@ public sealed class TableEditor
     public TableFile Snapshot() => new()
     {
         Sheets = Sheets.Select(s => new TableSheet { Name = s.Name, Rows = s.Rows.Select(r => new List<string>(r.Cells)).ToList() }).ToList(),
+        Formatted = _source.Formatted,
         Format = _source.Format,
         Description = _source.Description,
         SaveExtension = _source.SaveExtension,
@@ -230,6 +275,47 @@ public sealed class TableEditor
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    // 엑셀이 시트 이름에 받지 않는 글자와 길이.
+    private const string BadSheetNameCharacters = @"[]:*?/\";
+    private const int MaxSheetName = 31;
+
+    /// <summary>시트 이름으로 쓸 수 없으면 그 까닭, 쓸 수 있으면 null.</summary>
+    public string? SheetNameProblem(string name, TableSheetEditor? self = null) =>
+        name.Trim().Length == 0 ? "시트 이름을 적어 주세요"
+        : name.Length > MaxSheetName ? $"시트 이름은 {MaxSheetName}자까지 쓸 수 있어요"
+        : name.IndexOfAny(BadSheetNameCharacters.ToCharArray()) >= 0 || name.StartsWith('\'') || name.EndsWith('\'') ? $"시트 이름에는 {BadSheetNameCharacters} 를 쓸 수 없어요"
+        : Sheets.Any(s => s != self && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ? "같은 이름의 시트가 있어요"
+        : null;
+
+    /// <summary>index 자리에 빈 시트를 넣는다. 이름을 주지 않으면 "Sheet1"처럼 겹치지 않는 이름을 짓는다.</summary>
+    public TableSheetEditor AddSheet(int index, string? name = null)
+    {
+        for (var i = Sheets.Count + 1; name is null || SheetNameProblem(name) is not null; i++) name = $"Sheet{i}";
+        var blank = Enumerable.Range(0, BlankRows).Select(_ => Enumerable.Repeat("", BlankColumns).ToList()).ToList();
+        var sheet = new TableSheetEditor(this, new TableSheet { Name = name, Rows = blank, Shown = blank });
+        Apply(new Edit(sheet, [new AddSheetEdit(index, name)], () => Sheets.Insert(index, sheet), () => Sheets.Remove(sheet)));
+        return sheet;
+    }
+
+    // 새 시트에 처음 보일 칸 수.
+    private const int BlankRows = 30, BlankColumns = 10;
+
+    /// <summary>시트를 지운다. 마지막 하나는 지우지 않고 false.</summary>
+    public bool DeleteSheet(TableSheetEditor sheet)
+    {
+        var index = Sheets.IndexOf(sheet);
+        if (index < 0 || Sheets.Count == 1) return false;
+        Apply(new Edit(sheet, [new DeleteSheetEdit(index)], () => Sheets.Remove(sheet), () => Sheets.Insert(index, sheet)));
+        return true;
+    }
+
+    public void RenameSheet(TableSheetEditor sheet, string name)
+    {
+        var old = sheet.Name;
+        if (old == name) return;
+        Apply(new Edit(sheet, [new RenameSheetEdit(Sheets.IndexOf(sheet), name)], () => sheet.Name = name, () => sheet.Name = old));
+    }
+
     /// <summary>A, B, …, Z, AA, AB … 엑셀과 같은 열 이름.</summary>
     public static string ColumnName(int index)
     {
@@ -240,16 +326,16 @@ public sealed class TableEditor
 }
 
 /// <summary>표의 시트 하나. 바꾸는 일은 모두 TableEditor의 되돌리기 기록을 거친다.</summary>
-public sealed class TableSheetEditor
+public sealed partial class TableSheetEditor : INotifyPropertyChanged
 {
     private readonly TableEditor _owner;
     private readonly bool _calculated;
 
-    internal TableSheetEditor(TableEditor owner, int index, TableSheet sheet)
+    internal TableSheetEditor(TableEditor owner, TableSheet sheet)
     {
         _owner = owner;
-        Index = index;
-        Name = sheet.Name;
+        _name = sheet.Name;
+        _merges = sheet.Merges;
         _calculated = sheet.Shown is not null;
         ColumnCount = Math.Max(1, sheet.Rows.Count == 0 ? 1 : sheet.Rows.Max(r => r.Count));
         // 행마다 칸 수가 달라도 화면에서는 가장 긴 행에 맞춰 빈칸을 채운다.
@@ -257,15 +343,31 @@ public sealed class TableSheetEditor
         {
             var cells = Pad(new List<string>(sheet.Rows[r]));
             var shown = sheet.Shown is { } s && r < s.Count ? Pad(new List<string>(s[r])) : null;
-            Rows.Add(new TableRow(cells, shown ?? (_calculated ? new List<string>(cells) : null)));
+            var styles = sheet.Styles is { } all && r < all.Count ? new List<CellStyle>(all[r]) : [];
+            while (styles.Count < ColumnCount) styles.Add(CellStyle.Default);
+            Rows.Add(new TableRow(cells, shown ?? (_calculated ? new List<string>(cells) : null), styles, sheet.RowHeights.ElementAtOrDefault(r)));
         }
+        _widths = Enumerable.Range(0, ColumnCount).Select(c => sheet.ColumnWidths.ElementAtOrDefault(c)).ToList();
         if (Rows.Count == 0) Rows.Add(EmptyRow());
         Renumber(0);
     }
 
-    public int Index { get; }
+    public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string Name { get; }
+    /// <summary>지금 몇 번째 시트인지(0부터).</summary>
+    public int Index => _owner.Sheets.IndexOf(this);
+
+    private string _name;
+
+    public string Name
+    {
+        get => _name;
+        internal set
+        {
+            _name = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+        }
+    }
 
     public ObservableCollection<TableRow> Rows { get; } = [];
 
@@ -292,7 +394,7 @@ public sealed class TableSheetEditor
     }
 
     /// <summary>
-    /// 다른 칸의 내용을 복사해 넣는다(복사해 붙여넣기, 채우기). 수식을 다루는 형식에서는 다시 계산이 끝나면
+    /// 다른 칸의 내용과 서식을 복사해 넣는다(복사해 붙여넣기, 채우기). 수식을 다루는 형식에서는 다시 계산이 끝나면
     /// 옮긴 만큼 참조를 고친 수식으로 칸 글자가 바뀐다.
     /// </summary>
     public void CopyCell(int row, int column, TableSheetEditor source, int sourceRow, int sourceColumn)
@@ -301,15 +403,23 @@ public sealed class TableSheetEditor
         if (sourceRow >= source.Rows.Count || sourceColumn >= source.ColumnCount) return;
         if (source == this && row == sourceRow && column == sourceColumn) return;
         var from = source.Rows[sourceRow];
-        var (value, shown) = (from.Cells[sourceColumn], from[sourceColumn]);
+        var (value, shown, style) = (from.Cells[sourceColumn], from[sourceColumn], from.Styles[sourceColumn]);
         _owner.Batch(() =>
         {
             Grow(row, column);
             var target = Rows[row];
-            var (old, oldShown) = (target.Cells[column], target[column]);
+            var (old, oldShown, oldStyle) = (target.Cells[column], target[column], target.Styles[column]);
             Apply([new CopyCellEdit(Index, row, column, source.Index, sourceRow, sourceColumn)],
-                () => target.Set(column, value, shown),
-                () => target.Set(column, old, oldShown));
+                () =>
+                {
+                    target.Set(column, value, shown);
+                    if (style != oldStyle) target.SetStyle(column, style);
+                },
+                () =>
+                {
+                    target.Set(column, old, oldShown);
+                    if (style != oldStyle) target.SetStyle(column, oldStyle);
+                });
         });
     }
 
@@ -323,17 +433,21 @@ public sealed class TableSheetEditor
     public void InsertRows(int index, int count)
     {
         index = Math.Clamp(index, 0, Rows.Count);
-        var added = Enumerable.Range(0, count).Select(_ => EmptyRow()).ToList();
+        // 새 줄은 엑셀처럼 바로 윗줄의 서식을 따른다.
+        var added = Enumerable.Range(0, count).Select(_ => EmptyRow(index > 0 ? Rows[index - 1].Styles : null)).ToList();
+        var (before, after) = (_merges, Shifted(_merges, index, count, rows: true));
         Apply([new InsertRowsEdit(Index, index, count)],
             () =>
             {
                 for (var i = 0; i < added.Count; i++) Rows.Insert(index + i, added[i]);
                 Renumber(index);
+                UseMerges(after);
             },
             () =>
             {
                 for (var i = 0; i < added.Count; i++) Rows.RemoveAt(index);
                 Renumber(index);
+                UseMerges(before);
             });
     }
 
@@ -344,6 +458,7 @@ public sealed class TableSheetEditor
         // 표에는 최소 한 줄을 남긴다.
         var removed = sorted.Select(i => (Index: i, Row: Rows[i])).ToList();
         var keepOne = removed.Count == Rows.Count;
+        var (before, after) = (_merges, Without(_merges, sorted, rows: true));
         _owner.Batch(() =>
         {
             Apply([new DeleteRowsEdit(Index, sorted)],
@@ -351,11 +466,13 @@ public sealed class TableSheetEditor
                 {
                     for (var i = removed.Count - 1; i >= 0; i--) Rows.RemoveAt(removed[i].Index);
                     Renumber(removed[0].Index);
+                    UseMerges(after);
                 },
                 () =>
                 {
                     foreach (var (index, row) in removed) Rows.Insert(index, row);
                     Renumber(removed[0].Index);
+                    UseMerges(before);
                 });
             if (keepOne) InsertRows(0, 1);
         });
@@ -364,11 +481,17 @@ public sealed class TableSheetEditor
     public void InsertColumns(int index, int count)
     {
         index = Math.Clamp(index, 0, ColumnCount);
+        var (before, after) = (_merges, Shifted(_merges, index, count, rows: false));
         Apply([new InsertColumnsEdit(Index, index, count)],
             () =>
             {
                 foreach (var row in Rows)
-                    for (var i = 0; i < count; i++) row.InsertCell(index, "");
+                {
+                    var style = index > 0 ? row.Styles[index - 1] : CellStyle.Default;
+                    for (var i = 0; i < count; i++) row.InsertCell(index, "", style);
+                }
+                _widths.InsertRange(index, Enumerable.Repeat(index > 0 ? _widths[index - 1] : null, count));
+                _merges = after;
                 ColumnCount += count;
                 ColumnsChanged?.Invoke(this, EventArgs.Empty);
             },
@@ -376,6 +499,8 @@ public sealed class TableSheetEditor
             {
                 foreach (var row in Rows)
                     for (var i = 0; i < count; i++) row.RemoveCell(index);
+                _widths.RemoveRange(index, count);
+                _merges = before;
                 ColumnCount -= count;
                 ColumnsChanged?.Invoke(this, EventArgs.Empty);
             });
@@ -387,7 +512,10 @@ public sealed class TableSheetEditor
         if (sorted.Count == 0) return;
         var keepOne = sorted.Count == ColumnCount;
         // 지운 칸 내용을 행마다 기억해 두었다가 실행 취소 때 되살린다.
-        var saved = Rows.Select(r => (Row: r, Cells: sorted.Select(c => r.Cells[c]).ToList(), Shown: sorted.Select(c => r[c]).ToList())).ToList();
+        var saved = Rows.Select(r => (Row: r, Cells: sorted.Select(c => r.Cells[c]).ToList(), Shown: sorted.Select(c => r[c]).ToList(),
+            Styles: sorted.Select(c => r.Styles[c]).ToList())).ToList();
+        var widths = sorted.Select(c => _widths[c]).ToList();
+        var (before, after) = (_merges, Without(_merges, sorted, rows: false));
         _owner.Batch(() =>
         {
             Apply([new DeleteColumnsEdit(Index, sorted)],
@@ -395,17 +523,21 @@ public sealed class TableSheetEditor
                 {
                     foreach (var row in Rows)
                         for (var i = sorted.Count - 1; i >= 0; i--) row.RemoveCell(sorted[i]);
+                    for (var i = sorted.Count - 1; i >= 0; i--) _widths.RemoveAt(sorted[i]);
+                    _merges = after;
                     ColumnCount -= sorted.Count;
                     ColumnsChanged?.Invoke(this, EventArgs.Empty);
                 },
                 () =>
                 {
-                    foreach (var (row, cells, shown) in saved)
+                    foreach (var (row, cells, shown, styles) in saved)
                         for (var i = 0; i < sorted.Count; i++)
                         {
-                            row.InsertCell(sorted[i], cells[i]);
+                            row.InsertCell(sorted[i], cells[i], styles[i]);
                             row.Set(sorted[i], cells[i], shown[i]);
                         }
+                    for (var i = 0; i < sorted.Count; i++) _widths.Insert(sorted[i], widths[i]);
+                    _merges = before;
                     ColumnCount += sorted.Count;
                     ColumnsChanged?.Invoke(this, EventArgs.Empty);
                 });
@@ -421,10 +553,10 @@ public sealed class TableSheetEditor
         return cells;
     }
 
-    private TableRow EmptyRow()
+    private TableRow EmptyRow(List<CellStyle>? styles = null)
     {
         var cells = Enumerable.Repeat("", ColumnCount).ToList();
-        return new TableRow(cells, _calculated ? new List<string>(cells) : null);
+        return new TableRow(cells, _calculated ? new List<string>(cells) : null, styles is null ? null : [.. styles]);
     }
 
     private void Renumber(int from)

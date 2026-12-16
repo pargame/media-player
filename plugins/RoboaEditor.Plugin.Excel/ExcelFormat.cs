@@ -39,8 +39,9 @@ public sealed class ExcelFormat : ITableCalculator
         return new TableFile
         {
             Sheets = sheets,
+            Formatted = true,
             Format = session,
-            Description = legacy ? "엑셀 97-2003에서 변환" : $"엑셀 · 시트 {sheets.Count}개",
+            Description = legacy ? "엑셀 97-2003에서 변환" : "엑셀",
             SaveExtension = legacy ? ".xlsx" : null,
             SaveWarning = dropped.Count == 0
                 ? null

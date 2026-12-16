@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using RoboaEditor.Core;
 
 namespace RoboaEditor.App.Automation;
 
@@ -90,14 +91,17 @@ internal static partial class TableDocument
     public static (IReadOnlyList<string> Notes, TableSheetEditor? Touched) Edit(TableEditor table, TableSheetEditor? shown, JsonElement edits)
     {
         // 먼저 모두 읽어서 틀린 것이 있으면 아무것도 고치지 않는다.
-        var steps = new List<(TableSheetEditor Sheet, Func<TableSheetEditor, string> Run)>();
+        // 앞의 고치기가 넣은 시트를 뒤의 고치기가 쓸 수 있도록, 시트는 차례가 왔을 때 찾는다.
+        TableSheetEditor? touched = null;
+        var steps = new List<(Func<TableSheetEditor> Sheet, Func<TableSheetEditor, string> Run)>();
         var order = 0;
         foreach (var edit in DocumentTools.Edits(edits))
         {
             order++;
             var op = DocumentTools.Text(edit, "op") ?? "";
             var where = $"{order}번째 고치기({op})";
-            var sheet = Sheet(table, shown, edit, where);
+            var sheet = () => Sheet(table, shown, edit, where);
+            if (!table.Formatted && NeedsFormat.Contains(op)) throw new EditException($"{where}: 이 파일(CSV)에는 서식·병합·시트를 담을 수 없어요. 엑셀 파일에서만 돼요");
             int Count() => DocumentTools.Number(edit, "count") is { } n ? n is >= 1 and <= MaxLines ? n : throw new EditException($"{where}: count는 1~{MaxLines}이어야 해요") : 1;
             switch (op)
             {
@@ -170,23 +174,155 @@ internal static partial class TableDocument
                     }));
                     break;
                 }
+                case "format":
+                {
+                    var range = Block(edit, where);
+                    var change = Style(edit, where);
+                    var border = DocumentTools.Text(edit, "border") is { } place ? Place(place, where) : (BorderPlace?)null;
+                    if (change == new CellStyleChange() && border is null) throw new EditException($"{where}: 바꿀 서식(bold, fill, border 등)을 하나 이상 적어 주세요");
+                    steps.Add((sheet, s =>
+                    {
+                        Grow(s, range);
+                        s.SetStyle(range, change);
+                        if (border is { } at) s.SetBorder(range, at, new CellEdge(CellLine.Thin));
+                        return $"{Name(range)}의 서식을 바꿨어요";
+                    }));
+                    break;
+                }
+                case "merge" or "unmerge":
+                {
+                    var range = Block(edit, where);
+                    steps.Add((sheet, s =>
+                    {
+                        Grow(s, range);
+                        if (op == "merge") s.Merge(range);
+                        else s.Unmerge(range);
+                        return op == "merge" ? $"{Name(range)}를 합쳤어요" : $"{Name(range)}의 병합을 풀었어요";
+                    }));
+                    break;
+                }
+                case "sort":
+                {
+                    var range = Block(edit, where);
+                    var by = Column(edit, where);
+                    if (by < range.Left || by > range.Right) throw new EditException($"{where}: column은 정렬할 범위 안의 열이어야 해요");
+                    steps.Add((sheet, s => s.Sort(range, by, DocumentTools.Flag(edit, "descending"))
+                        ? $"{Name(range)}를 {TableEditor.ColumnName(by)}열로 정렬했어요"
+                        : throw new EditException($"{where}: 합친 칸이 걸쳐 있어서 정렬할 수 없어요. unmerge를 먼저 해 주세요")));
+                    break;
+                }
+                case "column_width":
+                {
+                    var column = Column(edit, where);
+                    var width = DocumentTools.Number(edit, "width") is { } w and >= 10 and <= 1000 ? w : throw new EditException($"{where}: width(픽셀, 10~1000)가 필요해요");
+                    steps.Add((sheet, s =>
+                    {
+                        if (column >= s.ColumnCount) throw new EditException($"{where}: {TableEditor.ColumnName(column)}열이 없어요");
+                        s.SetColumnWidth(column, width);
+                        return $"{TableEditor.ColumnName(column)}열 너비를 {width}픽셀로 정했어요";
+                    }));
+                    break;
+                }
+                case "add_sheet" or "rename_sheet":
+                {
+                    var name = DocumentTools.Text(edit, "name") ?? throw new EditException($"{where}: name 값이 필요해요");
+                    steps.Add((op == "add_sheet" ? () => table.Sheets[^1] : sheet, s =>
+                    {
+                        if (table.SheetNameProblem(name, op == "add_sheet" ? null : s) is { } problem) throw new EditException($"{where}: {problem}");
+                        if (op == "add_sheet") touched = table.AddSheet(table.Sheets.Count, name);
+                        else table.RenameSheet(s, name);
+                        return op == "add_sheet" ? $"\"{name}\" 시트를 넣었어요" : $"시트 이름을 \"{name}\"로 바꿨어요";
+                    }));
+                    break;
+                }
+                case "delete_sheet":
+                    steps.Add((sheet, s => table.DeleteSheet(s) ? $"\"{s.Name}\" 시트를 지웠어요" : throw new EditException($"{where}: 마지막 시트는 지울 수 없어요")));
+                    break;
                 default:
-                    throw new EditException($"{where}: 표에서 쓸 수 있는 op는 set_cells, replace, insert_rows, delete_rows, insert_columns, delete_columns예요");
+                    throw new EditException($"{where}: 표에서 쓸 수 있는 op는 set_cells, replace, insert_rows, delete_rows, insert_columns, delete_columns, {string.Join(", ", NeedsFormat)}예요");
             }
         }
 
         var notes = new List<string>();
-        TableSheetEditor? touched = null;
         table.Batch(() =>
         {
-            foreach (var (sheet, run) in steps)
+            foreach (var (find, run) in steps)
             {
-                notes.Add(run(sheet));
+                var sheet = find();
                 touched = sheet;
+                notes.Add(run(sheet));
             }
         });
-        return (notes, touched);
+        return (notes, touched is { Index: >= 0 } ? touched : null);
     }
+
+    // 엑셀처럼 서식과 시트를 담는 파일에서만 되는 고치기.
+    private static readonly string[] NeedsFormat = ["format", "merge", "unmerge", "sort", "column_width", "add_sheet", "rename_sheet", "delete_sheet"];
+
+    private static CellRange Block(JsonElement edit, string where)
+    {
+        var (top, left, bottom, right) = Range(DocumentTools.Text(edit, "range") ?? throw new EditException($"{where}: range 값이 필요해요(예: A1:C10)"), where);
+        if ((long)(bottom - top + 1) * (right - left + 1) > MaxCells) throw new EditException($"{where}: 한 번에 {MaxCells}칸까지만 고칠 수 있어요");
+        return new(top, left, bottom - top + 1, right - left + 1);
+    }
+
+    private static string Name(CellRange range) => $"{TableEditor.ColumnName(range.Left)}{range.Top + 1}:{TableEditor.ColumnName(range.Right)}{range.Bottom + 1}";
+
+    // 표 밖까지 서식을 주면 거기까지 빈칸을 늘린다.
+    private static void Grow(TableSheetEditor sheet, CellRange range)
+    {
+        if (range.Bottom >= sheet.Rows.Count) sheet.InsertRows(sheet.Rows.Count, range.Bottom - sheet.Rows.Count + 1);
+        if (range.Right >= sheet.ColumnCount) sheet.InsertColumns(sheet.ColumnCount, range.Right - sheet.ColumnCount + 1);
+    }
+
+    private static CellStyleChange Style(JsonElement edit, string where)
+    {
+        bool? Flag(string name) => edit.TryGetProperty(name, out var value) ? value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => throw new EditException($"{where}: {name}은(는) true나 false여야 해요"),
+        } : null;
+        string? Color(string name) => DocumentTools.Text(edit, name) switch
+        {
+            null => null,
+            "" or "none" or "auto" => "",
+            var text => ColorPalette.Normalize(text) ?? throw new EditException($"{where}: {name}은(는) #RRGGBB로 적어 주세요(지우려면 none)"),
+        };
+        T? One<T>(string name, params (string Word, T Value)[] words) where T : struct => DocumentTools.Text(edit, name) is not { } text ? null
+            : words.FirstOrDefault(w => w.Word == text) is { Word: not null } found ? found.Value
+            : throw new EditException($"{where}: {name}은(는) {string.Join(", ", words.Select(w => w.Word))} 가운데 하나여야 해요");
+        double? size = null;
+        if (edit.TryGetProperty("size", out var number)) size = number.ValueKind == JsonValueKind.Number && number.GetDouble() is >= 1 and <= 400 and var s ? s : throw new EditException($"{where}: size는 1~400(pt)이어야 해요");
+        return new()
+        {
+            Clear = DocumentTools.Flag(edit, "clear"),
+            Font = DocumentTools.Text(edit, "font"),
+            Size = size,
+            Bold = Flag("bold"),
+            Italic = Flag("italic"),
+            Underline = Flag("underline"),
+            Strike = Flag("strike"),
+            Color = Color("color"),
+            Fill = Color("fill"),
+            Wrap = Flag("wrap"),
+            Align = One("align", ("left", CellAlign.Left), ("center", CellAlign.Center), ("right", CellAlign.Right), ("general", CellAlign.General)),
+            Vertical = One("vertical", ("top", CellVertical.Top), ("center", CellVertical.Center), ("bottom", CellVertical.Bottom)),
+            NumberFormat = DocumentTools.Text(edit, "number_format"),
+        };
+    }
+
+    private static BorderPlace Place(string text, string where) => text switch
+    {
+        "all" => BorderPlace.All,
+        "outside" => BorderPlace.Outside,
+        "top" => BorderPlace.Top,
+        "bottom" => BorderPlace.Bottom,
+        "left" => BorderPlace.Left,
+        "right" => BorderPlace.Right,
+        "none" => BorderPlace.None,
+        _ => throw new EditException($"{where}: border는 all, outside, top, bottom, left, right, none 가운데 하나여야 해요"),
+    };
 
     private static TableSheetEditor Sheet(TableEditor table, TableSheetEditor? shown, JsonElement args, string where)
     {

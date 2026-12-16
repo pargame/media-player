@@ -81,6 +81,7 @@ public partial class ViewerPane : UserControl
         InitializeComponent();
         SetUpMenuBar();
         SetUpPhoto();
+        SetUpTableView();
         _plugins = plugins;
 
         foreach (var backend in plugins.VideoBackends)
@@ -442,9 +443,6 @@ public partial class ViewerPane : UserControl
             element.Visibility = documentOnly;
         if (!CanStamp && StampMode) ShowStampPanel(false);
         RefreshPins();
-        var tableOnly = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
-        foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton })
-            element.Visibility = tableOnly;
         UpdateTextEditUi();
 
         UpdateNavigationButtons();
