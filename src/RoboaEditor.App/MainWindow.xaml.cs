@@ -55,7 +55,8 @@ public partial class MainWindow : Window
     /// 앱을 켤 때 앞에 있던 창(파일을 연 탐색기 등). 정해 두면 마우스가 있는 모니터 대신 그 창이 있는 모니터 가운데에 뜬다.
     /// 이 앱의 창이면(업데이트 안내 창 등) 쓰지 않는다.
     /// </summary>
-    public IntPtr OpenedFrom { get; init; }
+    /// <summary>이 창을 띄울 모니터를 가리키는 점. 없으면 Windows가 정한 자리(주 모니터 가운데)에 뜬다.</summary>
+    internal NativeMethods.ScreenPoint? OpenedAt { get; init; }
     public IEnumerable<ViewerPane> PanesInOrder => _tabs.Select(t => t.Pane);
 
     /// <param name="plugins">앱이 불러 둔 플러그인. 탭마다 Fork해서 쓴다.</param>
@@ -375,7 +376,8 @@ public partial class MainWindow : Window
             }
             else if (Settings.Current.OpenInNewWindow)
             {
-                shown = new MainWindow(_plugins, [path]);
+                // 탐색기에서 열었으면 그 탐색기가, 앱 안에서 열었으면 이 창이 있는 모니터에 띄운다.
+                shown = new MainWindow(_plugins, [path]) { OpenedAt = NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow()) };
                 shown.Show();
             }
             else
@@ -518,7 +520,8 @@ public partial class MainWindow : Window
         Themes.ApplyTitleBar(this);
         var hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(hwnd)?.AddHook(CaptionHook);
-        CenterOnLauncherMonitor(hwnd);
+        // 크기는 이때 이미 정해져 있으므로, 연 곳의 모니터 가운데로 옮겨서 띄운다.
+        if (OpenedAt is { } at) NativeMethods.CenterOnMonitor(hwnd, at);
         MouseMove += (_, _) => SetMaxHover(false);
         Motion.FadeIn((FrameworkElement)Content, rise: 0);
     }
@@ -568,21 +571,6 @@ public partial class MainWindow : Window
         if (_maxHover == hover) return;
         _maxHover = hover;
         MaxButton.Tag = hover ? "hover" : null;
-    }
-
-    /// <summary>파일을 연 창이 있는 모니터의 작업 영역 가운데로 옮긴다. 창이 작업 영역보다 크면 왼쪽 위에 맞춘다.</summary>
-    private void CenterOnLauncherMonitor(IntPtr hwnd)
-    {
-        if (OpenedFrom == IntPtr.Zero) return;
-        NativeMethods.GetWindowThreadProcessId(OpenedFrom, out var owner);
-        if (owner == Environment.ProcessId || NativeMethods.WorkAreaOf(OpenedFrom) is not { } work
-            || !NativeMethods.GetWindowRect(hwnd, out var rect)) return;
-        // 기억해 둔 크기가 이 모니터보다 크면(더 큰 모니터에서 쓰던 크기) 작업 영역에 맞게 줄인다.
-        int width = Math.Min(rect.Right - rect.Left, work.Right - work.Left);
-        int height = Math.Min(rect.Bottom - rect.Top, work.Bottom - work.Top);
-        var x = work.Left + (work.Right - work.Left - width) / 2;
-        var y = work.Top + (work.Bottom - work.Top - height) / 2;
-        NativeMethods.PlaceWindow(hwnd, x, y, width, height);
     }
 
     /// <summary>

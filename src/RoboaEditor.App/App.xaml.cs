@@ -11,6 +11,11 @@ public partial class App : Application
     private static readonly TimeSpan CheckNoticeDelay = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan CheckOnOpenInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan BackgroundClaimTimeout = TimeSpan.FromSeconds(5);
+    // 업데이트하고 새 버전을 켤 때 앱을 연 모니터를 넘기는 환경 변수(값은 그 모니터의 한 점 "x,y").
+    internal const string OpenAtVariable = "ROBOA_EDITOR_OPEN_AT";
+
+    /// <summary>앱을 연 모니터를 가리키는 점.</summary>
+    internal static NativeMethods.ScreenPoint LaunchPoint { get; private set; }
 
     private bool _checkingOnOpen;
     private DateTime _lastCheckedOnOpen = DateTime.UtcNow;
@@ -24,8 +29,11 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // 탐색기에서 파일을 열었으면 지금 앞에 있는 창이 그 탐색기다. 업데이트 안내 창이 뜨기 전에 잡아 둔다.
-        var launcher = NativeMethods.GetForegroundWindow();
+        // 앱 창과 업데이트 안내는 앱을 연 모니터에 띄운다. 업데이트로 다시 켜졌으면 업데이트 전의 앱을 연 모니터를 이어받고,
+        // 아니면 지금 앞에 있는 창(파일을 연 탐색기, 작업 표시줄)이 있는 모니터다. 업데이트 안내 창이 뜨기 전에 잡아 둔다.
+        LaunchPoint = NativeMethods.ScreenPoint.Parse(Environment.GetEnvironmentVariable(OpenAtVariable))
+                      ?? NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow());
+        Environment.SetEnvironmentVariable(OpenAtVariable, null);
         switch (e.Args.FirstOrDefault())
         {
             case "--register":
@@ -78,7 +86,7 @@ public partial class App : Application
         if (background) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         var window = new MainWindow(_plugins, open)
         {
-            OpenedFrom = launcher,
+            OpenedAt = LaunchPoint,
         };
         var opened = open.Count;
         if (update is not null && await UpdateBeforeStartAsync(update, open))
@@ -110,12 +118,12 @@ public partial class App : Application
         UpdateWindow? notice = null;
         if (await Task.WhenAny(checking, Task.Delay(CheckNoticeDelay)) != checking)
         {
-            notice = UpdateWindow.Checking();
+            notice = UpdateWindow.Checking(LaunchPoint);
             notice.Show();
         }
         var (_, release) = await checking;
         notice?.Close();
-        return release is not null && await Updater.InstallAsync(release, openPaths);
+        return release is not null && await Updater.InstallAsync(release, openPaths, LaunchPoint);
     }
 
     private async void OpenFromOtherProcess(IReadOnlyList<string> paths)
@@ -148,7 +156,8 @@ public partial class App : Application
             var reopen = RoboaEditor.App.MainWindow.FilesToReopen()
                 .Where(file => !paths.Contains(file, StringComparer.OrdinalIgnoreCase)).Concat(paths).ToList();
             RoboaEditor.App.MainWindow.SetAllEnabled(false);
-            if (await Updater.InstallAsync(release, reopen))
+            // 새 버전은 파일을 연 탐색기가 있는 모니터에 연다.
+            if (await Updater.InstallAsync(release, reopen, NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow())))
             {
                 RoboaEditor.App.MainWindow.ClosingForUpdate = true;
                 Shutdown();

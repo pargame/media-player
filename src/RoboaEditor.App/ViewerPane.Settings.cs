@@ -138,7 +138,8 @@ public partial class ViewerPane
         if (!MainWindow.ConfirmCloseAll(retry)) return;
         // 받는 동안 고친 내용은 묻지 않고 닫히므로 창을 잠가 둔다.
         MainWindow.SetAllEnabled(false);
-        if (await Updater.InstallAsync(release, MainWindow.FilesToReopen(reopen)))
+        if (await Updater.InstallAsync(release, MainWindow.FilesToReopen(reopen),
+                NativeMethods.MonitorPointOf(new System.Windows.Interop.WindowInteropHelper(Host).Handle)))
         {
             MainWindow.ClosingForUpdate = true;
             Application.Current.Shutdown();

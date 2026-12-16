@@ -124,6 +124,46 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
+    /// <summary>화면 좌표(물리 픽셀)의 한 점. 모니터를 가리킬 때 쓴다.</summary>
+    public readonly record struct ScreenPoint(int X, int Y)
+    {
+        public override string ToString() => $"{X},{Y}";
+
+        public static ScreenPoint? Parse(string? text) =>
+            text?.Split(',') is [var x, var y] && int.TryParse(x, out var px) && int.TryParse(y, out var py) ? new ScreenPoint(px, py) : null;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(ScreenPoint point, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out ScreenPoint point);
+
+    /// <summary>그 점이 있는(가장 가까운) 모니터의 작업 영역. 읽지 못하면 null.</summary>
+    public static Rect? WorkAreaAt(ScreenPoint point)
+    {
+        const uint nearest = 2;
+        var monitor = MonitorFromPoint(point, nearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info) ? info.Work : null;
+    }
+
+    /// <summary>창이 놓인 모니터를 가리키는 점(그 모니터 작업 영역의 가운데). 창이 없거나 읽지 못하면 마우스 포인터 자리.</summary>
+    public static ScreenPoint MonitorPointOf(IntPtr hwnd)
+    {
+        if (hwnd != IntPtr.Zero && WorkAreaOf(hwnd) is { } work) return new ScreenPoint((work.Left + work.Right) / 2, (work.Top + work.Bottom) / 2);
+        return GetCursorPos(out var cursor) ? cursor : default;
+    }
+
+    /// <summary>창을 그 점이 있는 모니터의 작업 영역 가운데에 둔다. 작업 영역보다 크면 맞게 줄인다.</summary>
+    public static void CenterOnMonitor(IntPtr hwnd, ScreenPoint point)
+    {
+        if (WorkAreaAt(point) is not { } work || !GetWindowRect(hwnd, out var rect)) return;
+        int width = Math.Min(rect.Right - rect.Left, work.Right - work.Left);
+        int height = Math.Min(rect.Bottom - rect.Top, work.Bottom - work.Top);
+        PlaceWindow(hwnd, work.Left + (work.Right - work.Left - width) / 2, work.Top + (work.Bottom - work.Top - height) / 2, width, height);
+    }
+
     /// <summary>창이 놓인(가장 가까운) 모니터의 작업 영역(작업 표시줄을 뺀 곳). 읽지 못하면 null.</summary>
     public static Rect? WorkAreaOf(IntPtr hwnd)
     {

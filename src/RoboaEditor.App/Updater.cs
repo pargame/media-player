@@ -95,12 +95,12 @@ internal static class Updater
     /// 새 버전을 받아서 바꿔 끼울 준비를 한다. true면 앱을 바로 끝내야 하고, 끝난 뒤 새 버전이 openPaths를 탭으로 열며 다시 켜진다.
     /// 받지 못했으면 false이고 앱은 지금 버전으로 계속 쓴다.
     /// </summary>
-    public static async Task<bool> InstallAsync(Release release, IReadOnlyList<string> openPaths)
+    public static async Task<bool> InstallAsync(Release release, IReadOnlyList<string> openPaths, NativeMethods.ScreenPoint at)
     {
         UpdateWindow? window = null;
         try
         {
-            window = new UpdateWindow(release.Version);
+            window = new UpdateWindow(release.Version, at);
             window.Show();
             var folder = Path.Combine(Root, release.Version.ToString());
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
@@ -110,7 +110,7 @@ internal static class Updater
             await DownloadAsync(http, release, download, window.SetProgress);
 
             window.SetPreparing();
-            StartHelper(download, folder, openPaths);
+            StartHelper(download, folder, openPaths, at);
             return true;
         }
         catch (Exception ex)
@@ -195,7 +195,7 @@ internal static class Updater
             throw new InvalidDataException("받은 파일의 체크섬이 릴리스와 달라요");
     }
 
-    private static void StartHelper(string payload, string folder, IReadOnlyList<string> openPaths)
+    private static void StartHelper(string payload, string folder, IReadOnlyList<string> openPaths, NativeMethods.ScreenPoint at)
     {
         var script = Path.Combine(folder, "apply.ps1");
         // BOM을 붙여야 Windows PowerShell 5.1이 한글 안내문을 UTF-8로 읽는다.
@@ -215,6 +215,7 @@ internal static class Updater
                      "-Folder", folder,
                      // 경로에 쓸 수 없는 글자로 이어서 하나의 인자로 넘긴다.
                      "-OpenPath", string.Join('|', openPaths),
+                     "-OpenAt", at.ToString(),
                  })
             start.ArgumentList.Add(argument);
         Process.Start(start);
@@ -275,13 +276,20 @@ internal static class Updater
     // 앱이 끝나기를 기다렸다가 바꿔 끼우고 새 버전을 다시 연다. 새 버전은 처음 켤 때 압축을 푸느라 창이 늦게 뜨므로,
     // 설치하는 동안 띄운 작은 안내 창을 새 버전의 창이 뜰 때까지 그대로 둔다.
     private const string HelperScript = """
-        param([int]$ProcessId, [string]$Payload, [string]$Exe, [string]$Folder, [string]$OpenPath)
+        param([int]$ProcessId, [string]$Payload, [string]$Exe, [string]$Folder, [string]$OpenPath, [string]$OpenAt)
         $ErrorActionPreference = 'Stop'
         Add-Type -AssemblyName System.Windows.Forms, System.Drawing
         $form = New-Object Windows.Forms.Form
         $form.Text = '로보아 에디터 업데이트'
         $form.FormBorderStyle = 'FixedDialog'; $form.ControlBox = $false; $form.StartPosition = 'CenterScreen'
         $form.ClientSize = New-Object Drawing.Size(380, 112); $form.BackColor = [Drawing.Color]::FromArgb(28, 28, 31)
+        # 앱을 연 모니터의 가운데에 띄운다.
+        $at = $OpenAt.Split(',')
+        if ($at.Count -eq 2) {
+            $area = [Windows.Forms.Screen]::FromPoint((New-Object Drawing.Point([int]$at[0], [int]$at[1]))).WorkingArea
+            $form.StartPosition = 'Manual'
+            $form.Location = New-Object Drawing.Point(($area.X + ($area.Width - $form.Width) / 2), ($area.Y + ($area.Height - $form.Height) / 2))
+        }
         $form.TopMost = $true
         $label = New-Object Windows.Forms.Label
         $label.Text = "업데이트를 설치하는 중이에요.`n잠시 뒤 로보아 에디터가 다시 열려요."
@@ -307,6 +315,8 @@ internal static class Updater
                 $label.Text = "새 버전을 여는 중이에요.`n처음 켤 때는 조금 걸릴 수 있어요."
                 [Windows.Forms.Application]::DoEvents()
                 $files = @($OpenPath.Split('|') | Where-Object { $_ } | ForEach-Object { '"' + $_ + '"' })
+                # 새 버전도 같은 모니터에 열리게 넘겨준다.
+                $env:ROBOA_EDITOR_OPEN_AT = $OpenAt
                 $app = if ($files.Count) { Start-Process -FilePath $Exe -ArgumentList $files -PassThru } else { Start-Process -FilePath $Exe -PassThru }
                 for ($i = 0; $i -lt 450 -and -not $app.HasExited; $i++) {
                     $app.Refresh()

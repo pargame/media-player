@@ -15,19 +15,21 @@ internal sealed class UpdateWindow : Window
     private readonly Border _track;
     private double _fraction;
 
-    public UpdateWindow(Version version) : this($"로보아 에디터 {version}로 업데이트하는 중이에요") => SetProgress(0);
+    public UpdateWindow(Version version, NativeMethods.ScreenPoint at) : this($"로보아 에디터 {version}로 업데이트하는 중이에요", at) => SetProgress(0);
 
     /// <summary>새 버전이 있는지 확인하는 동안 띄우는 안내.</summary>
-    public static UpdateWindow Checking()
+    public static UpdateWindow Checking(NativeMethods.ScreenPoint at)
     {
-        var window = new UpdateWindow("로보아 에디터를 여는 중이에요");
+        var window = new UpdateWindow("로보아 에디터를 여는 중이에요", at);
         window._detail.Text = "새 버전이 있는지 확인하고 있어요";
         window._track.Visibility = Visibility.Collapsed;
         return window;
     }
 
-    private UpdateWindow(string heading)
+    private UpdateWindow(string heading, NativeMethods.ScreenPoint at)
     {
+        // 앱을 연 모니터의 가운데에 띄운다. 크기는 이때 이미 정해져 있다.
+        SourceInitialized += (_, _) => NativeMethods.CenterOnMonitor(new System.Windows.Interop.WindowInteropHelper(this).Handle, at);
         Title = "로보아 에디터 업데이트";
         Width = 400;
         SizeToContent = SizeToContent.Height;
