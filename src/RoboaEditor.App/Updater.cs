@@ -24,6 +24,9 @@ internal static class Updater
 
     private static string Root { get; } = Path.Combine(AppInfo.DataFolder, "Updates");
 
+    // 다른 프로세스가 쓰고 있어 바로 지울 수 없는 예전 실행 파일을 비켜 두는 곳. 사용자가 보는 폴더에 남지 않게 한다.
+    private static string Replaced { get; } = Path.Combine(AppInfo.DataFolder, "Replaced");
+
     public enum Check
     {
         /// <summary>새 버전이 있다.</summary>
@@ -211,6 +214,7 @@ internal static class Updater
                      "-Payload", payload,
                      "-Exe", Environment.ProcessPath!,
                      "-Folder", folder,
+                     "-Aside", Replaced,
                      // 경로에 쓸 수 없는 글자로 이어서 하나의 인자로 넘긴다.
                      "-OpenPath", string.Join('|', openPaths),
                      "-OpenAt", at.ToString(),
@@ -245,12 +249,16 @@ internal static class Updater
         }
     }
 
-    /// <summary>바꿔 끼울 때 비켜 둔 예전 실행 파일을 지운다. 아직 쓰고 있는 프로세스가 있으면 남겨 두고 다음에 다시 지워 본다.</summary>
+    /// <summary>
+    /// 바꿔 끼울 때 비켜 둔 예전 실행 파일을 지운다. 아직 쓰고 있는 프로세스가 있으면 남겨 두고 다음에 다시 지워 본다.
+    /// 예전 버전은 실행 파일 옆에 비켜 두었으므로 거기도 본다.
+    /// </summary>
     public static void RemoveReplacedExecutables()
     {
         if (!IsBundled) return;
         var exe = Environment.ProcessPath!;
-        foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(exe)!, Path.GetFileName(exe) + ".*.old"))
+        var aside = Directory.Exists(Replaced) ? Directory.EnumerateFiles(Replaced) : [];
+        foreach (var old in aside.Concat(Directory.EnumerateFiles(Path.GetDirectoryName(exe)!, Path.GetFileName(exe) + ".*.old")))
         {
             try { File.Delete(old); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -274,7 +282,7 @@ internal static class Updater
     // 앱이 끝나기를 기다렸다가 바꿔 끼우고 새 버전을 다시 연다. 새 버전은 처음 켤 때 압축을 푸느라 창이 늦게 뜨므로,
     // 설치하는 동안 띄운 작은 안내 창을 새 버전의 창이 뜰 때까지 그대로 둔다.
     private const string HelperScript = """
-        param([int]$ProcessId, [string]$Payload, [string]$Exe, [string]$Folder, [string]$OpenPath, [string]$OpenAt)
+        param([int]$ProcessId, [string]$Payload, [string]$Exe, [string]$Folder, [string]$Aside, [string]$OpenPath, [string]$OpenAt)
         $ErrorActionPreference = 'Stop'
         Add-Type -AssemblyName System.Windows.Forms, System.Drawing
         $form = New-Object Windows.Forms.Form
@@ -302,7 +310,10 @@ internal static class Updater
             for ($i = 0; $i -lt 20; $i++) {
                 try { Move-Item -LiteralPath $Payload -Destination $Exe -Force; break } catch { }
                 # 다른 프로세스(AI 도구가 켠 MCP 서버 등)가 쓰고 있는 실행 파일은 덮어쓸 수 없지만 이름은 바꿀 수 있다. 비켜 둔 파일은 새 버전이 지운다.
-                try { Move-Item -LiteralPath $Exe -Destination ($Exe + '.' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.old') } catch { Start-Sleep -Milliseconds 500 }
+                # 앱과 드라이브가 다르면 옮길 수 없으므로 그때만 제자리에서 이름을 바꾼다.
+                $name = [IO.Path]::GetFileName($Exe) + '.' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.old'
+                try { $null = New-Item -ItemType Directory -Force -Path $Aside; [IO.Directory]::Move($Exe, (Join-Path $Aside $name)) }
+                catch { try { Rename-Item -LiteralPath $Exe -NewName $name } catch { Start-Sleep -Milliseconds 500 } }
             }
         }
         catch { }
