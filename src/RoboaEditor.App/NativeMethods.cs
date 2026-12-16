@@ -139,6 +139,22 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out ScreenPoint point);
 
+    public static ScreenPoint CursorPosition() => GetCursorPos(out var cursor) ? cursor : default;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+
+    /// <summary>마우스가 아래 창으로 지나가고, 활성 창이 되거나 Alt+Tab에 나오지 않는 창으로 만든다.</summary>
+    public static void MakeClickThrough(IntPtr hwnd)
+    {
+        const int extendedStyle = -20;
+        const long transparent = 0x20, toolWindow = 0x80, noActivate = 0x08000000;
+        SetWindowLongPtr(hwnd, extendedStyle, new IntPtr(GetWindowLongPtr(hwnd, extendedStyle).ToInt64() | transparent | toolWindow | noActivate));
+    }
+
     /// <summary>그 점이 있는(가장 가까운) 모니터의 작업 영역. 읽지 못하면 null.</summary>
     public static Rect? WorkAreaAt(ScreenPoint point)
     {
@@ -152,7 +168,7 @@ internal static class NativeMethods
     public static ScreenPoint MonitorPointOf(IntPtr hwnd)
     {
         if (hwnd != IntPtr.Zero && WorkAreaOf(hwnd) is { } work) return new ScreenPoint((work.Left + work.Right) / 2, (work.Top + work.Bottom) / 2);
-        return GetCursorPos(out var cursor) ? cursor : default;
+        return CursorPosition();
     }
 
     /// <summary>창을 그 점이 있는 모니터의 작업 영역 가운데에 둔다. 작업 영역보다 크면 맞게 줄인다.</summary>

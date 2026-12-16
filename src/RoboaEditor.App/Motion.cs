@@ -17,6 +17,13 @@ internal static class Motion
     public static double SlideProgress(TimeSpan elapsed) =>
         !SystemParameters.ClientAreaAnimation || elapsed >= Slide ? 1 : InOut.Ease(elapsed / Slide);
 
+    /// <summary>손에서 놓은 것이 제자리로 미끄러져 들어갈 때의 자리(0~1).</summary>
+    public static double SettleProgress(TimeSpan elapsed)
+    {
+        var length = TimeSpan.FromMilliseconds(150);
+        return !SystemParameters.ClientAreaAnimation || elapsed >= length ? 1 : Out.Ease(elapsed / length);
+    }
+
     /// <summary>서서히 나타나게 한다. rise만큼 아래에서 살짝 올라온다(0이면 제자리).</summary>
     public static void FadeIn(FrameworkElement element, double rise = 12)
     {

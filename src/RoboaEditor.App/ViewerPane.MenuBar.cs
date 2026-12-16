@@ -13,12 +13,12 @@ namespace RoboaEditor.App;
 /// </summary>
 public partial class ViewerPane
 {
-    private const string PinFormat = "RoboaEditor.MenuPin";
-
     /// <summary>꺼내 둔 항목이 바뀌면 모든 탭이 단추를 다시 그린다.</summary>
     private static event Action? PinsChanged;
 
     private Point? _pinDragStart;
+    // 끌고 있는 항목이 들어갈 자리에 비워 두는 점선 상자.
+    private Grid? _pinSlot;
 
     /// <summary>창 메뉴를 띄울 자리(이 탭의 메뉴 단추).</summary>
     internal FrameworkElement MenuAnchor => MenuButton;
@@ -45,11 +45,6 @@ public partial class ViewerPane
         };
         Unloaded += (_, _) => PinsChanged -= changed;
         IsVisibleChanged += (_, _) => RefreshPins();
-        // 꺼낸 단추가 없으면 놓을 자리의 너비가 0이므로, 조작 막대 어디에 놓아도 받는다.
-        ControlBar.AllowDrop = true;
-        ControlBar.DragOver += OnPinDragOver;
-        ControlBar.DragLeave += (_, _) => PinDropHint(false);
-        ControlBar.Drop += OnPinDrop;
     }
 
     private void OnMenuButtonClick(object sender, RoutedEventArgs e) => Shell?.OnMenuButton();
@@ -59,7 +54,7 @@ public partial class ViewerPane
     /// <summary>꺼내 둔 단추를 지금 탭의 메뉴에 맞게 다시 그린다. 탭 상태가 바뀌거나 메뉴를 고른 뒤에 부른다.</summary>
     internal void RefreshPins()
     {
-        if (Shell is not { } shell || !IsVisible) return;
+        if (Shell is not { } shell || !IsVisible || MenuPinDrag.Active) return;
         var items = MenuPins.Pinnable(shell.BuildMenuItems());
         PinnedBar.Children.Clear();
         foreach (var name in Settings.Current.PinnedMenu)
@@ -97,46 +92,77 @@ public partial class ViewerPane
     {
         if (e.LeftButton != MouseButtonState.Pressed || _pinDragStart is not { } start || !MenuPins.Moved(start, e.GetPosition(this))) return;
         _pinDragStart = null;
-        var result = DragDrop.DoDragDrop(button, new DataObject(PinFormat, name), DragDropEffects.Move);
-        if (result == DragDropEffects.None) MenuPins.Unpin(name);
+        MenuPinDrag.Start(this, button, name, pinned: true);
     }
 
-    private void OnPinDragOver(object sender, DragEventArgs e)
+    /// <summary>
+    /// 끌고 있는 항목이 들어갈 자리를 점선 상자로 비워 보인다. cursor가 조작 막대 위(바로 위 조금까지)면 놓을 수 있는 자리를 돌려주고,
+    /// 아니면 null을 돌려주면서 메뉴에서 꺼내는 중일 때만 맨 뒤 자리를 옅게 보여 어디에 놓는지 알린다.
+    /// </summary>
+    internal (string? After, NativeMethods.ScreenPoint Place)? ShowPinSlot(string name, double width, NativeMethods.ScreenPoint? cursor)
     {
-        if (!e.Data.GetDataPresent(PinFormat)) return;
-        e.Effects = e.AllowedEffects.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move : DragDropEffects.Copy;
-        PinDropHint(true);
-        e.Handled = true;
+        const double reach = 24;
+        var at = cursor is { } c ? ControlBar.PointFromScreen(new Point(c.X, c.Y)) : new Point(-1, -1);
+        var over = at.X >= 0 && at.X <= ControlBar.ActualWidth && at.Y >= -reach && at.Y <= ControlBar.ActualHeight;
+        var all = PinnedBar.Children.OfType<ToggleButton>().ToList();
+        var others = all.Where(b => (string)b.Tag != name).ToList();
+        var pinned = others.Count < all.Count;
+        if (!over && pinned)
+        {
+            HidePinSlot();
+            return null;
+        }
+        var x = over ? ControlBar.TranslatePoint(at, PinnedBar).X : double.PositiveInfinity;
+        // 가운데가 커서보다 왼쪽에 있는 단추들 뒤에 넣는다. 끌고 있는 단추 자신은 세지 않는다.
+        var after = others.TakeWhile(b => b.TranslatePoint(new Point(b.ActualWidth / 2, 0), PinnedBar).X < x).LastOrDefault();
+        var own = all.FindIndex(b => (string)b.Tag == name);
+        FrameworkElement place;
+        if (own >= 0 && (own == 0 ? null : all[own - 1]) == after)
+        {
+            // 제자리면 비워 둘 것 없이 흐려진 단추 자리로 돌아간다.
+            HidePinSlot();
+            place = all[own];
+        }
+        else
+        {
+            _pinSlot ??= PinSlot();
+            _pinSlot.Width = width;
+            _pinSlot.Opacity = over ? 1 : 0.5;
+            var index = after is null ? 0 : PinnedBar.Children.IndexOf(after) + 1;
+            var now = PinnedBar.Children.IndexOf(_pinSlot);
+            if (now >= 0 && now < index) index--;
+            if (now != index)
+            {
+                PinnedBar.Children.Remove(_pinSlot);
+                PinnedBar.Children.Insert(index, _pinSlot);
+            }
+            place = _pinSlot;
+        }
+        if (!over) return null;
+        PinnedBar.UpdateLayout();
+        MenuArea.UpdateLayout();
+        UpdateLayout();
+        return ((string?)after?.Tag, MenuPinDrag.GhostCorner(place.PointToScreen(new Point(0, 0)), VisualTreeHelper.GetDpi(this).DpiScaleX));
     }
 
-    private void OnPinDrop(object sender, DragEventArgs e)
+    internal void HidePinSlot()
     {
-        PinDropHint(false);
-        if (e.Data.GetData(PinFormat) is not string name) return;
-        e.Effects = e.AllowedEffects.HasFlag(DragDropEffects.Move) ? DragDropEffects.Move : DragDropEffects.Copy;
-        e.Handled = true;
-        // 놓은 자리보다 가운데가 왼쪽에 있는 단추들 뒤에 넣는다. 자기 자신은 세지 않는다.
-        var x = e.GetPosition(PinnedBar).X;
-        var before = PinnedBar.Children.OfType<FrameworkElement>()
-            .Where(b => (string)b.Tag != name)
-            .TakeWhile(b => b.TranslatePoint(new Point(b.ActualWidth / 2, 0), PinnedBar).X < x)
-            .Select(b => (string)b.Tag)
-            .LastOrDefault();
-        MenuPins.Pin(name, before);
+        if (_pinSlot is not null) PinnedBar.Children.Remove(_pinSlot);
     }
 
-    private void PinDropHint(bool show)
+    private static Grid PinSlot()
     {
-        if (show) PinnedBar.SetResourceReference(Panel.BackgroundProperty, "HoverBrush");
-        else PinnedBar.Background = Brushes.Transparent;
-        PinnedBar.MinWidth = show ? 56 : 0;
+        var outline = new System.Windows.Shapes.Rectangle { RadiusX = 17, RadiusY = 17, StrokeThickness = 1.5, StrokeDashArray = [3, 3] };
+        outline.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
+        outline.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "SelectionBrush");
+        return new Grid { Height = 34, Margin = new Thickness(0, 0, 6, 0), Children = { outline } };
     }
 
     /// <summary>꺼내 둔 메뉴 항목의 목록(설정에 남김)과, 메뉴 항목을 끌어 꺼내는 일.</summary>
     internal static class MenuPins
     {
-        /// <summary>메뉴를 띄울 때 부른다. 꺼낼 수 있는 항목을 끌면 메뉴를 닫고 끌어 놓기를 시작한다.</summary>
-        public static void EnableDrag(ContextMenu menu)
+        /// <summary>메뉴를 띄울 때 부른다. 항목을 잡아 pane의 조작 막대로 끌 수 있게 하고, 그럴 수 있다는 안내를 맨 아래에 적는다.</summary>
+        public static void EnableDrag(ContextMenu menu, ViewerPane pane)
         {
             Point? start = null;
             foreach (var (name, item) in Pinnable(menu.Items.OfType<Control>()))
@@ -146,10 +172,21 @@ public partial class ViewerPane
                 {
                     if (e.LeftButton != MouseButtonState.Pressed || start is not { } from || !Moved(from, e.GetPosition(menu))) return;
                     start = null;
-                    DragDrop.DoDragDrop(item, new DataObject(PinFormat, name), DragDropEffects.Copy);
-                    menu.IsOpen = false;
+                    MenuPinDrag.Start(pane, item, name, pinned: false, () => menu.IsOpen = false);
                 };
             }
+            menu.Items.Add(Hint());
+        }
+
+        // 눌리지 않는 글. 메뉴 항목의 글자 줄에 맞추고 손잡이 그림을 앞에 둔다.
+        private static MenuItem Hint()
+        {
+            var grip = new TextBlock { Text = GripGlyph, Width = 24, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            grip.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+            var text = new TextBlock { Text = "자주 쓰는 항목은 잡아서 아래 막대로\n끌어 놓으면 단추로 꺼내져요", FontSize = 12, LineHeight = 17 };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { grip, text } };
+            row.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            return new MenuItem { Header = row, Tag = Fixed, IsHitTestVisible = false, Focusable = false };
         }
 
         /// <summary>꺼낼 수 있는 항목(하위 메뉴가 없고 글자가 있는 항목)을 이름으로 찾을 수 있게 모은다.</summary>
@@ -160,6 +197,8 @@ public partial class ViewerPane
                 if (item.Items.Count == 0 && !Equals(item.Tag, Fixed) && Name(item) is { } name) found.TryAdd(name, item);
             return found;
         }
+
+        private const string GripGlyph = "\uE76F";
 
         /// <summary>메뉴에 있지만 꺼낼 수 없는 항목(버전 표시 등)의 Tag.</summary>
         public const string Fixed = "fixed";

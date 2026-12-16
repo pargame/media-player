@@ -218,7 +218,7 @@ public partial class MainWindow : Window
         foreach (var item in items ?? BuildMenuItems()) menu.Items.Add(item);
         if (menu.Items.Count == 0) return;
         // 창 메뉴의 항목은 끌어서 메뉴 단추 왼쪽에 꺼내 둘 수 있다.
-        if (items is null) ViewerPane.MenuPins.EnableDrag(menu);
+        if (items is null) ViewerPane.MenuPins.EnableDrag(menu, ActivePane);
         menu.Closed += (_, _) =>
         {
             _menuClosedAt = Environment.TickCount64;
