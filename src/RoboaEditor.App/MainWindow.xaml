@@ -17,23 +17,17 @@
             <RowDefinition Height="Auto" />
             <RowDefinition />
         </Grid.RowDefinitions>
-        <!-- 제목 줄 겸 탭 줄. 왼쪽부터 메뉴 단추, 탭들, 새 탭 단추가 붙고, 오른쪽 끝에 최소화·최대화·닫기가 있다.
+        <!-- 제목 줄 겸 탭 줄. 왼쪽부터 탭들, 새 탭 단추가 붙고, 오른쪽 끝에 최소화·최대화·닫기가 있다.
              탭이 많아 넘치면 휠로 옆으로 넘긴다. -->
         <Border x:Name="TabBar" Background="{DynamicResource BarBrush}" BorderBrush="{DynamicResource DividerBrush}"
                 BorderThickness="0,0,0,1" MinHeight="38" SizeChanged="OnTabBarSizeChanged">
             <DockPanel LastChildFill="False">
                 <StackPanel x:Name="CaptionButtons" DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button x:Name="ChatButton" Style="{StaticResource IconButton}" Content="&#xE8BD;" FontSize="14" Width="32" Height="30"
-                            Margin="0,4,6,2" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"
-                            ToolTip="AI 채팅 (Ctrl+Shift+A)" Click="OnChatClick" />
                     <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="최소화" Click="OnMinimizeClick" />
                     <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="최대화" Click="OnMaximizeClick" />
                     <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="닫기" Click="OnCloseClick" />
                 </StackPanel>
-                <Button x:Name="MenuButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE700;"
-                        FontSize="14" Width="32" Height="30" Margin="6,4,4,2" VerticalAlignment="Center"
-                        WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="메뉴 · 파일과 설정" Click="OnMenuClick" />
-                <ScrollViewer x:Name="TabScroll" DockPanel.Dock="Left" HorizontalScrollBarVisibility="Hidden" Margin="0,6,0,0"
+                <ScrollViewer x:Name="TabScroll" DockPanel.Dock="Left" HorizontalScrollBarVisibility="Hidden" Margin="6,6,0,0"
                               VerticalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="OnTabWheel"
                               WindowChrome.IsHitTestVisibleInChrome="True">
                     <StackPanel x:Name="TabStrip" Orientation="Horizontal" />

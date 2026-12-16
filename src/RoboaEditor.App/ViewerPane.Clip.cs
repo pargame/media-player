@@ -31,7 +31,6 @@ public partial class ViewerPane
     private bool CanClip =>
         _kind == MediaKind.Video && _currentPath is { } path && !IsAudio(path) && _plugins.FindEncoder(Path.GetExtension(path)) is not null;
 
-    private void OnClipButtonClick(object sender, RoutedEventArgs e) => ShowClipPanel(!ClipMode);
 
     private void OnClipCloseClick(object sender, RoutedEventArgs e) => ShowClipPanel(false);
 
@@ -41,7 +40,7 @@ public partial class ViewerPane
         if (show && (!CanClip || _video is null)) show = false;
         ClipPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         ClipBand.Visibility = ClipPanel.Visibility;
-        UpdateClipButton();
+        RefreshPins();
         if (!show)
         {
             _clipTimer?.Stop();
@@ -60,12 +59,6 @@ public partial class ViewerPane
             _clipTimer.Tick += (_, _) => LoopClip();
         }
         _clipTimer.Start();
-    }
-
-    private void UpdateClipButton()
-    {
-        ClipButton.Visibility = CanClip ? Visibility.Visible : Visibility.Collapsed;
-        ClipButton.IsChecked = ClipMode;
     }
 
     /// <summary>구간 안에서 재생하다 끝을 넘으면 시작으로 돌아간다. 구간 밖으로 직접 옮긴 위치는 그대로 둔다.</summary>

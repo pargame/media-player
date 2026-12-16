@@ -30,6 +30,9 @@ internal sealed class Settings
     public int ClipFps { get; set; } = 15;
     public int ClipWidth { get; set; } = 480;
 
+    /// <summary>메뉴에서 꺼내 조작 막대에 단추로 둔 항목의 이름(왼쪽부터).</summary>
+    public List<string> PinnedMenu { get; set; } = [];
+
     /// <summary>AI 채팅이 쓰는 Claude API 키. 이 Windows 사용자만 풀 수 있게 암호화한 값(AgentKey)이고, 없으면 null.</summary>
     public string? AgentKey { get; set; }
 

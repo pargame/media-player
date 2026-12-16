@@ -62,7 +62,7 @@ internal static class AutomationTools
             "paths"),
         Tool("list_controls", "지금 누르거나 쓸 수 있는 단추·메뉴·입력 칸·대화 상자 단추를 알려 줍니다. 각 항목의 id나 label을 click·set_text의 target으로 씁니다. 창 메뉴 항목은 'menu:이름'으로 나옵니다.",
             new JsonObject()),
-        Tool("click", "단추·켜고 끄는 단추·메뉴 항목·대화 상자 단추를 누릅니다. target은 list_controls의 id(예: StampButton) 또는 label(예: 도장·서명·로고 넣기), 창 메뉴는 'menu:열기', 'menu:테마/다크'처럼 씁니다. 누른 결과로 저장할지 묻는 창 같은 것이 뜨면 그렇다고 알려 주니 list_controls로 보고 다시 click으로 답합니다.",
+        Tool("click", "단추·켜고 끄는 단추·메뉴 항목·대화 상자 단추를 누릅니다. target은 list_controls의 id(예: NextFileButton) 또는 label(예: 다음 파일 (PageDown)), 창 메뉴는 'menu:열기', 'menu:테마/다크'처럼 씁니다. 누른 결과로 저장할지 묻는 창 같은 것이 뜨면 그렇다고 알려 주니 list_controls로 보고 다시 click으로 답합니다.",
             new JsonObject { ["target"] = new JsonObject { ["type"] = "string" } }, "target"),
         Tool("set_text", "입력 칸에 글을 넣습니다. target은 입력 칸의 id 또는 label이고, 대화 상자의 파일 이름 칸도 됩니다. submit이 true면 넣은 뒤 Enter를 누른 것처럼 확정합니다.",
             new JsonObject

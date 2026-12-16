@@ -40,7 +40,7 @@ public partial class ViewerPane
     {
         if (show && !CanStamp) return;
         StampPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        UpdateEditButton();
+        RefreshPins();
         // 편집기로 보던 문서는 도장을 넣는 동안 쪽 보기로 바꾼다.
         if (_webActive)
         {
@@ -442,22 +442,9 @@ public partial class ViewerPane
 
     private void OnStampDeleteClick(object sender, RoutedEventArgs e) => DeleteSelectedStamp();
     /// <summary>고치기 단추. 누를 때마다 글 고치기를 시작하거나 끝낸다.</summary>
-    private void OnEditButtonClick(object sender, RoutedEventArgs e) => _ = SetTextEditingAsync(!TextEditing);
 
     /// <summary>도장 단추. 누를 때마다 도장 패널을 열거나 닫는다.</summary>
-    private void OnStampButtonClick(object sender, RoutedEventArgs e) => ShowStampPanel(!StampMode);
 
-    /// <summary>
-    /// 고치기·도장 단추를 지금 파일과 하는 일에 맞춘다. 고치기는 편집기 없이 글을 고칠 수 있는 문서에서만,
-    /// 도장은 문서·사진에서 글을 고치지 않는 동안에만 보인다. 하는 중이면 단추가 켜진 모양이다.
-    /// </summary>
-    private void UpdateEditButton()
-    {
-        EditButton.Visibility = _kind == MediaKind.Document && CanEditText ? Visibility.Visible : Visibility.Collapsed;
-        EditButton.IsChecked = TextEditing;
-        StampButton.Visibility = CanStamp && !TextEditing ? Visibility.Visible : Visibility.Collapsed;
-        StampButton.IsChecked = StampMode;
-    }
     private void OnStampCloseClick(object sender, RoutedEventArgs e) => ShowStampPanel(false);
     private void OnStampSaveClick(object sender, RoutedEventArgs e) => SaveStamped();
 

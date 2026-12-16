@@ -82,6 +82,7 @@ public partial class ViewerPane : UserControl
     {
         Themes.EnsureApplied();
         InitializeComponent();
+        SetUpMenuBar();
         _plugins = plugins;
 
         foreach (var backend in plugins.VideoBackends)
@@ -405,7 +406,7 @@ public partial class ViewerPane : UserControl
         _kind = kind;
         // 구간은 그 파일에 대한 것이므로 다른 파일을 띄우면 닫는다.
         if (ClipMode) ShowClipPanel(false);
-        UpdateClipButton();
+        RefreshPins();
         if (kind != MediaKind.Document && _webActive) ClearWebEditor();
         VideoSlot.Visibility = kind == MediaKind.Video ? Visibility.Visible : Visibility.Collapsed;
         ImageView.Visibility = kind is MediaKind.Image or MediaKind.Document ? Visibility.Visible : Visibility.Collapsed;
@@ -422,7 +423,7 @@ public partial class ViewerPane : UserControl
         foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton })
             element.Visibility = documentOnly;
         if (!CanStamp && StampMode) ShowStampPanel(false);
-        UpdateEditButton();
+        RefreshPins();
         var tableOnly = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton, SaveTableButton })
             element.Visibility = tableOnly;

@@ -51,10 +51,6 @@ public partial class MainWindow : Window
 
     public ViewerPane ActivePane => _active!.Pane;
 
-    /// <summary>
-    /// 앱을 켤 때 앞에 있던 창(파일을 연 탐색기 등). 정해 두면 마우스가 있는 모니터 대신 그 창이 있는 모니터 가운데에 뜬다.
-    /// 이 앱의 창이면(업데이트 안내 창 등) 쓰지 않는다.
-    /// </summary>
     /// <summary>이 창을 띄울 모니터를 가리키는 점. 없으면 Windows가 정한 자리(주 모니터 가운데)에 뜬다.</summary>
     internal NativeMethods.ScreenPoint? OpenedAt { get; init; }
     public IEnumerable<ViewerPane> PanesInOrder => _tabs.Select(t => t.Pane);
@@ -188,6 +184,7 @@ public partial class MainWindow : Window
         }
         tab.Pane.Visibility = Visibility.Visible;
         tab.Pane.OnShown();
+        tab.Pane.RefreshPins();
         foreach (var each in _tabs) StyleHeader(each);
         UpdateHeader(tab);
         UpdateTabBar();
@@ -202,14 +199,15 @@ public partial class MainWindow : Window
     /// 메뉴가 열린 채 메뉴 단추를 누르면, 단추를 누르는 순간 메뉴가 먼저 닫히고 이어서 단추가 눌린다.
     /// 그때 다시 열지 않아야 한 번 더 누르면 닫히는 것처럼 보이므로, 방금 닫힌 메뉴는 다시 열지 않는다.
     /// </summary>
-    private void OnMenuClick(object sender, RoutedEventArgs e)
+    /// <summary>탭 조작 막대의 메뉴 단추를 눌렀을 때. 방금 닫힌 메뉴를 같은 클릭으로 다시 열지 않는다.</summary>
+    internal void OnMenuButton()
     {
         if (Environment.TickCount64 - _menuClosedAt < MenuReopenGuardMs) return;
         ShowMenu();
     }
 
     /// <summary>
-    /// 메뉴 단추 아래에 메뉴를 띄운다. items가 없으면 창 메뉴(새 탭, 열기, 지금 탭의 파일 항목, 설정, 버전)를,
+    /// 조작 막대의 메뉴 단추 위에 메뉴를 띄운다. items가 없으면 창 메뉴(새 탭, 열기, 지금 탭의 파일 항목, 설정, 버전)를,
     /// 있으면 그 항목들(다른 형식으로 저장 목록 등)을 띄운다.
     /// </summary>
     public void ShowMenu(IReadOnlyList<Control>? items = null)
@@ -217,10 +215,17 @@ public partial class MainWindow : Window
         // 전체 화면에서는 메뉴 단추가 가려져 있으므로 마우스 자리에 띄운다.
         var menu = _fullscreen
             ? new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint }
-            : new ContextMenu { PlacementTarget = MenuButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            : new ContextMenu { PlacementTarget = ActivePane.MenuAnchor, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
         foreach (var item in items ?? BuildMenuItems()) menu.Items.Add(item);
         if (menu.Items.Count == 0) return;
-        menu.Closed += (_, _) => _menuClosedAt = Environment.TickCount64;
+        // 창 메뉴의 항목은 끌어서 메뉴 단추 왼쪽에 꺼내 둘 수 있다.
+        if (items is null) ViewerPane.MenuPins.EnableDrag(menu);
+        menu.Closed += (_, _) =>
+        {
+            _menuClosedAt = Environment.TickCount64;
+            // 메뉴에서 켜고 끈 설정이 꺼내 둔 단추에도 보이게 한다.
+            ActivePane.RefreshPins();
+        };
         menu.IsOpen = true;
     }
 
@@ -234,13 +239,14 @@ public partial class MainWindow : Window
             MenuEntry("열기", pane.ShowOpenDialog, "Ctrl+O"),
         };
         items.AddRange(pane.FileMenuItems());
+        items.AddRange(pane.ToolMenuItems());
         items.Add(MenuEntry("인쇄 현황", () => PrintStatusWindow.Open(this), ""));
         items.Add(MenuEntry("AI 채팅", ToggleChat, "Ctrl+Shift+A"));
         // 설정은 하위 메뉴로 한 번 더 들어가지 않게 그대로 펼친다. 테마만 고를 것이 많아 하위 메뉴로 둔다.
         items.Add(new Separator());
         items.AddRange(pane.SettingsMenuItems());
         items.Add(new Separator());
-        items.Add(new MenuItem { Header = WindowTitle, IsEnabled = false });
+        items.Add(new MenuItem { Header = WindowTitle, IsEnabled = false, Tag = ViewerPane.MenuPins.Fixed });
         // 설정 항목은 앞에 체크 표시 자리가 있으므로, 나머지 항목도 같은 자리를 비워 글자 줄을 맞춘다.
         foreach (var item in items.OfType<MenuItem>().Where(i => i.Header is string))
             item.Header = ViewerPane.MenuHeader((string)item.Header, false);
@@ -304,7 +310,7 @@ public partial class MainWindow : Window
 
     // 탭이 넘칠 때도 새 탭 단추와 창을 끌 빈 곳이 밀려나지 않게 탭들이 차지할 너비를 막아 둔다.
     private void OnTabBarSizeChanged(object sender, SizeChangedEventArgs e) =>
-        TabScroll.MaxWidth = Math.Max(0, TabBar.ActualWidth - MenuButton.ActualWidth - MenuButton.Margin.Left - MenuButton.Margin.Right
+        TabScroll.MaxWidth = Math.Max(0, TabBar.ActualWidth - TabScroll.Margin.Left
                                          - NewTabButton.Width - NewTabButton.Margin.Left - CaptionButtons.ActualWidth - DragSpace);
 
     /// <summary>탭을 닫는다. 저장하지 않은 내용이 있으면 먼저 묻고, 닫지 않기로 했으면 false. 마지막 탭을 닫으면 창도 닫힌다.</summary>
@@ -610,8 +616,6 @@ public partial class MainWindow : Window
         // 채팅 창에 치는 글자·방향키는 탭의 단축키(쪽 넘기기, F 전체 화면 등)로 쓰지 않는다.
         else if (_chat?.Contains(e.OriginalSource) != true) _active?.Pane.HandleKey(e);
     }
-
-    private void OnChatClick(object sender, RoutedEventArgs e) => ToggleChat();
 
     /// <summary>오른쪽 AI 채팅을 열거나 닫는다. 대화는 닫아도 남아 있다가 다시 열면 이어진다.</summary>
     public void ToggleChat()

@@ -503,12 +503,14 @@
                                 ToolTip="음소거 (M)" Click="OnMuteClick" />
                         <Slider x:Name="VolumeBar" Style="{StaticResource FluentSlider}" Width="96"
                                 Minimum="0" Maximum="100" Value="80" Margin="0,0,8,0" ToolTip="볼륨 (↑ ↓ 키, 영상 위 휠)" />
-                        <ToggleButton x:Name="EditButton" Style="{StaticResource IconToggle}" Content="&#xE70F;"
-                                      ToolTip="글 고치기 · 다시 누르면 고치기를 끝내요" Click="OnEditButtonClick" />
-                        <ToggleButton x:Name="StampButton" Style="{StaticResource IconToggle}" Content="&#xEE56;"
-                                      ToolTip="도장·서명·로고 넣기" Click="OnStampButtonClick" />
-                        <ToggleButton x:Name="ClipButton" Style="{StaticResource IconToggle}" Content="&#xE8C6;"
-                                      ToolTip="구간 잘라 GIF·MP4로 저장" Click="OnClipButtonClick" />
+                        <!-- 메뉴에서 끌어 꺼내 둔 항목, 메뉴 단추, AI 채팅 단추. 메뉴 항목을 이 자리에 놓으면 꺼내 둔다. -->
+                        <StackPanel x:Name="MenuArea" Orientation="Horizontal" AllowDrop="True" Background="Transparent">
+                            <StackPanel x:Name="PinnedBar" Orientation="Horizontal" VerticalAlignment="Center" />
+                            <Button x:Name="MenuButton" Style="{StaticResource IconButton}" Content="&#xE700;"
+                                    ToolTip="메뉴 · 파일과 설정 (항목을 끌어 왼쪽에 놓으면 꺼내 둘 수 있어요)" Click="OnMenuButtonClick" />
+                            <Button x:Name="ChatButton" Style="{StaticResource IconButton}" Content="&#xE8BD;"
+                                    ToolTip="AI 채팅 (Ctrl+Shift+A)" Click="OnChatButtonClick" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </StackPanel>

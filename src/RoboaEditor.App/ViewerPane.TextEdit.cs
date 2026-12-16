@@ -48,14 +48,14 @@ public partial class ViewerPane
     {
         if (on == TextEditing)
         {
-            UpdateEditButton();
+            RefreshPins();
             return;
         }
         if (!on)
         {
             if (!ConfirmLeaveText())
             {
-                UpdateEditButton();
+                RefreshPins();
                 return;
             }
             var reload = _textSaved;
@@ -65,7 +65,7 @@ public partial class ViewerPane
             return;
         }
 
-        UpdateEditButton();
+        RefreshPins();
         if (!CanEditText || _currentPath is not { } path || _kind != MediaKind.Document) return;
         // 얹어 둔 도장은 쪽 위치에 묶여 있어서 글이 바뀌면 어긋난다. 먼저 저장할지 묻고 걷어 낸다.
         if (!ConfirmLeaveStamps(() => _ = SetTextEditingAsync(true))) return;
@@ -278,7 +278,7 @@ public partial class ViewerPane
         var document = _kind == MediaKind.Document;
         TextEditHost.Visibility = _textDocument is not null ? Visibility.Visible : Visibility.Collapsed;
         ParagraphEditHost.Visibility = _paragraphDocument is not null ? Visibility.Visible : Visibility.Collapsed;
-        UpdateEditButton();
+        RefreshPins();
         SaveTextButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         SaveTextButton.IsEnabled = _textDirty;
         // 고치는 동안에는 쪽으로 그린 문서를 다루는 단추를 치운다. 저장하기 전의 문서가 인쇄되거나 도장이 얹히지 않게 한다.
