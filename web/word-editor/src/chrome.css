@@ -1,0 +1,21 @@
+/*
+ * 편집기 위쪽을 한 줄로 줄인다. 문서 이름은 앱의 탭에 이미 있으므로 숨기고, 메뉴(File·Format…)와 도구 모음을 나란히 둔다.
+ * docx-editor.dev 2.45.1의 제목 줄은 클래스 없이 인라인 스타일만 있어서 구조(.docx-editor의 첫 자식)로 고른다.
+ * 편집기를 올릴 때 이 구조가 바뀌었는지 확인한다.
+ */
+.docx-editor > div:first-child {
+  flex-direction: row !important;
+  align-items: center;
+}
+.docx-editor > div:first-child > div:first-child {
+  flex: none;
+  padding: 4px 0 4px 8px !important;
+}
+.docx-editor > div:first-child > div:first-child > div > span:first-child {
+  display: none;
+}
+.docx-editor > div:first-child > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px !important;
+}

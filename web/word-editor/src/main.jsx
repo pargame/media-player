@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import '@docx-editor.dev/core/styles/editor.css';
+import './chrome.css';
 import { createDocumentAccess } from './document.js';
 
 const host = window.chrome.webview;
