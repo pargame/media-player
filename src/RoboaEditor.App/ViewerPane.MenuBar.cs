@@ -8,7 +8,7 @@ namespace RoboaEditor.App;
 
 /// <summary>
 /// 조작 막대 오른쪽 끝의 메뉴 단추·AI 채팅 단추와, 그 왼쪽에 꺼내 둔 메뉴 항목들.
-/// 메뉴에서 항목을 끌어 이 자리에 놓으면 단추로 꺼내 두고(설정에 남음), 꺼낸 단추를 끌어 밖에 놓거나 오른쪽 클릭으로 메뉴에 돌려놓는다.
+/// 메뉴에서 항목을 끌어 조작 막대에 놓으면 메뉴 단추 왼쪽에 단추로 꺼내 두고(설정에 남음), 꺼낸 단추를 끌어 밖에 놓거나 오른쪽 클릭으로 메뉴에 돌려놓는다.
 /// 꺼낸 단추는 누를 때마다 지금 탭의 메뉴에서 같은 이름의 항목을 찾아 그대로 고르므로, 지금 탭에 그 항목이 없으면 단추도 숨긴다.
 /// </summary>
 public partial class ViewerPane
@@ -45,9 +45,11 @@ public partial class ViewerPane
         };
         Unloaded += (_, _) => PinsChanged -= changed;
         IsVisibleChanged += (_, _) => RefreshPins();
-        MenuArea.DragOver += OnPinDragOver;
-        MenuArea.DragLeave += (_, _) => PinDropHint(false);
-        MenuArea.Drop += OnPinDrop;
+        // 꺼낸 단추가 없으면 놓을 자리의 너비가 0이므로, 조작 막대 어디에 놓아도 받는다.
+        ControlBar.AllowDrop = true;
+        ControlBar.DragOver += OnPinDragOver;
+        ControlBar.DragLeave += (_, _) => PinDropHint(false);
+        ControlBar.Drop += OnPinDrop;
     }
 
     private void OnMenuButtonClick(object sender, RoutedEventArgs e) => Shell?.OnMenuButton();

@@ -503,8 +503,8 @@
                                 ToolTip="음소거 (M)" Click="OnMuteClick" />
                         <Slider x:Name="VolumeBar" Style="{StaticResource FluentSlider}" Width="96"
                                 Minimum="0" Maximum="100" Value="80" Margin="0,0,8,0" ToolTip="볼륨 (↑ ↓ 키, 영상 위 휠)" />
-                        <!-- 메뉴에서 끌어 꺼내 둔 항목, 메뉴 단추, AI 채팅 단추. 메뉴 항목을 이 자리에 놓으면 꺼내 둔다. -->
-                        <StackPanel x:Name="MenuArea" Orientation="Horizontal" AllowDrop="True" Background="Transparent">
+                        <!-- 메뉴에서 끌어 꺼내 둔 항목, 메뉴 단추, AI 채팅 단추. 메뉴 항목을 조작 막대에 놓으면 이 자리에 꺼내 둔다. -->
+                        <StackPanel x:Name="MenuArea" Orientation="Horizontal">
                             <StackPanel x:Name="PinnedBar" Orientation="Horizontal" VerticalAlignment="Center" />
                             <Button x:Name="MenuButton" Style="{StaticResource IconButton}" Content="&#xE700;"
                                     ToolTip="메뉴 · 파일과 설정 (항목을 끌어 왼쪽에 놓으면 꺼내 둘 수 있어요)" Click="OnMenuButtonClick" />
