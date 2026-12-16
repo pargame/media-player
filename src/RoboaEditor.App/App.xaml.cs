@@ -77,6 +77,7 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnLastWindowClose;
         _waiting = null;
         // 안내 창이 먼저 떴으면 그 창이 앱의 주 창으로 잡혀 있으므로 바로잡는다.
+        if (Automation.AutomationTools.LaunchedForAutomation) Automation.OffscreenWindows.Install();
         MainWindow = new MainWindow(_plugins, open)
         {
             OpenedFrom = launcher,

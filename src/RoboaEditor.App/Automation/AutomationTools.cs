@@ -378,7 +378,15 @@ internal static class AutomationTools
             if (dialog.FindEdit(target) is not { } edit) continue;
             // Windows 파일 이름에는 '/'가 들어갈 수 없으므로, '/'로 쓴 경로는 '\'로 바꿔 넣는다.
             ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text.Replace('/', '\\'));
-            return submit ? Click(dialog.DefaultButtonName ?? "저장") : AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"의 \"{target}\"에 글을 넣었어요");
+            if (!submit) return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"의 \"{target}\"에 글을 넣었어요");
+            // 확인 단추(열기·저장)는 이름이 창마다 다르고 나눔 단추일 때도 있어서, Windows 대화 상자의 확인 번호(IDOK=1)로 찾는다.
+            if (dialog.OkButton() is not { } ok) return AutomationResult.Fail($"대화 상자 \"{dialog.Title}\"의 확인 단추를 찾지 못했어요");
+            ((InvokePattern)ok.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            Thread.Sleep(DialogSettle);
+            var after = Win32Dialogs();
+            var note = after.Count == 0 ? "" : " 떠 있는 창: " + string.Join("; ", after.Select(d =>
+                $"\"{d.Title}\" {string.Join(" ", d.Controls.Where(c => c.Type == "text").Select(c => c.Name))}".Trim()));
+            return AutomationResult.Ok($"대화 상자 \"{dialog.Title}\"에 글을 넣고 확인했어요.{note}");
         }
         return AutomationResult.Fail($"입력 칸 \"{target}\"를 찾지 못했어요");
     }
@@ -391,7 +399,8 @@ internal static class AutomationTools
 
         public AutomationElement? FindEdit(string name) => Find(ControlType.Edit, name) ?? (Controls.Count(c => c.Type == "edit") == 1 ? Find(ControlType.Edit, null) : null);
 
-        public string? DefaultButtonName => Controls.FirstOrDefault(c => c.Type == "button" && c.Name is "저장(S)" or "저장" or "열기(O)" or "열기" or "확인").Name;
+        public AutomationElement? OkButton() => Element.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "1"))
+            .Cast<AutomationElement>().FirstOrDefault(e => (bool)e.GetCurrentPropertyValue(AutomationElement.IsInvokePatternAvailableProperty));
 
         private AutomationElement? Find(ControlType type, string? name)
         {
@@ -400,10 +409,10 @@ internal static class AutomationTools
         }
     }
 
-    // 단추 이름에 붙은 단축 글자 "(S)"나 "&"는 빼고 견준다.
+    // 이름에 붙은 단축 글자 "(S)"·"&"와 끝의 쌍점은 빼고 견준다("파일 이름(N):"과 "파일 이름"이 같다).
     private static bool Same(string actual, string wanted)
     {
-        static string Clean(string s) => System.Text.RegularExpressions.Regex.Replace(s.Replace("&", ""), @"\(\w\)$", "").Trim();
+        static string Clean(string s) => System.Text.RegularExpressions.Regex.Replace(s.Replace("&", ""), @"\(\w\)", "").Trim().TrimEnd(':').Trim();
         return string.Equals(Clean(actual), Clean(wanted), StringComparison.OrdinalIgnoreCase);
     }
 
