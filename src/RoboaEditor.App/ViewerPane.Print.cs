@@ -20,7 +20,7 @@ public partial class ViewerPane
     private async void Print()
     {
         // 인쇄는 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
-        if (_printing is null && (!ConfirmLeaveWebEditor(Print, "인쇄") || !PhotoSettled(Print))) return;
+        if (_printing is null && (!SavedFirst("인쇄", Print) || !PhotoSettled(Print))) return;
         // 인쇄하는 중에 다시 누르면 멈춘다.
         if (_printing is { } running)
         {
@@ -34,20 +34,23 @@ public partial class ViewerPane
         {
             var isTable = _kind == MediaKind.Table;
             IReadOnlyList<PrinterInfo> printers;
-            PrinterSetup setup;
             using (Busy("인쇄 미리보기를 준비하는 중이에요"))
             {
                 job = await CreatePrintJobAsync(path);
                 if (job is null) return;
                 printers = await Task.Run(Printers.Load);
-                var preferred = Printers.Preferred(printers)?.FullName;
-                setup = await Task.Run(() => Printers.Setup(preferred));
             }
 
             // 프린터·방향·색·매수·쪽 범위는 미리보기에서 모두 정하고, Windows 인쇄 창은 띄우지 않는다.
-            var preview = new PrintPreviewWindow(Host, job, printers, setup);
+            var preview = new PrintPreviewWindow(Host, job, printers);
             preview.ShowDialog();
             if (preview.Request is not { } request) return;
+
+            // 미리보기에서 프린터의 답을 기다리지 않고 눌렀으면 여기서 기다려, 진짜 종이에 맞춘다.
+            var asking = Printers.SetupAsync(request.Printer);
+            using (asking.IsCompleted ? null : Busy("프린터가 답하기를 기다리는 중이에요"))
+                request = request.On(await asking, paper => job.Layout(paper).Count);
+            if (request.Pages.Count == 0) return;
 
             var pages = job.Layout(request.Paper);
             var sheets = request.Pages.Count * request.Copies;

@@ -109,24 +109,10 @@ public partial class ViewerPane
 
     internal async Task<string> SaveDocumentAsync()
     {
-        var (surface, path) = AutomationDocument();
-        var saved = false;
-        switch (surface)
-        {
-            case DocumentSurface.Table:
-                CommitTableInput();
-                if (_table is not { IsDirty: true }) return "고친 내용이 없어서 저장하지 않았어요";
-                saved = await SaveTableAsync();
-                break;
-            case DocumentSurface.Web:
-                if (!_webDirty) return "고친 내용이 없어서 저장하지 않았어요";
-                saved = await SaveWebEditorAsync();
-                break;
-            default:
-                if (_textDocument is null || !_textDirty) return "고친 내용이 없어서 저장하지 않았어요";
-                saved = SaveText();
-                break;
-        }
+        var (_, path) = AutomationDocument();
+        CommitTableInput();
+        if (EditedFile?.IsDirty() != true) return "고친 내용이 없어서 저장하지 않았어요";
+        var saved = await SaveAsync(SaveTo.Original);
         // 다른 이름으로 저장했으면 파일이 바뀌어 있다.
         return saved ? $"저장했어요: {_currentPath ?? path}" : throw new EditException($"저장하지 않았어요. {StatusText.Text}".TrimEnd());
     }

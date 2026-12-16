@@ -12,6 +12,19 @@ public static class PrintingTests
     // A4 세로, 1/96인치 단위.
     private static readonly PrintPaper A4 = new(793.7, 1122.5, 0);
 
+    public static void 프린터_답을_기다리지_않고_인쇄해도_진짜_종이에_맞춘다()
+    {
+        var wide = new PrintPaper(1000, 1400, 20);
+        var request = new PrintRequest("p", PrintPaper.A4.Turned(), 2, true, [0, 1, 2], All: true);
+        var fitted = request.On(new PrinterSetup(wide, false), _ => 2);
+        Check.Equal(wide.Turned(), fitted.Paper);
+        Check.True(!fitted.Color, "흑백 프린터");
+        Check.Equal("0,1", string.Join(",", fitted.Pages));
+        // 고른 쪽만 찍을 때는 종이가 바뀌어 없어진 쪽만 빼고, 종이가 같으면 그대로 둔다.
+        Check.Equal("1", string.Join(",", (request with { All = false, Pages = [1, 2] }).On(new PrinterSetup(wide, true), _ => 2).Pages));
+        Check.Equal("0,1,2", string.Join(",", request.On(new PrinterSetup(PrintPaper.A4, true), _ => throw new InvalidOperationException("다시 나누면 안 됨")).Pages));
+    }
+
     public static void 표는_행이_넘치면_다음_쪽으로_넘긴다()
     {
         var rows = Enumerable.Range(1, 100).Select(r => (IReadOnlyList<string>)[$"품목 {r}", $"{r * 1000:N0}", "비고"]).ToList();

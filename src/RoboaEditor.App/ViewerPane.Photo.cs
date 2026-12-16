@@ -60,7 +60,7 @@ public partial class ViewerPane : IPhotoHost
         if (show)
         {
             // 도장은 사진을 자르거나 돌리면 자리가 어긋나므로 먼저 마무리한다.
-            if (!ConfirmLeaveStamps(() => ShowPhotoPanel(true))) return;
+            if (AskLeave(EditedStamp, () => ShowPhotoPanel(true)) != Leave.Go) return;
             ClearStamps();
             if (StampMode) ShowStampPanel(false);
             if (_photoPanel is null) PhotoPanelSlot.Content = _photoPanel = new PhotoPanel(this, _photoOverlay);
@@ -101,7 +101,7 @@ public partial class ViewerPane : IPhotoHost
         if (!PhotoPending) HidePhotoPreview();
         _photoOverlay.SetPhoto(image.PixelWidth, image.PixelHeight);
         _photoPanel?.Refresh(image.PixelWidth, image.PixelHeight, photo.CanUndo || PhotoPending, photo.CanRedo, image != photo.Original || PhotoPending);
-        HeaderChanged?.Invoke(this, EventArgs.Empty);
+        UpdateSaveUi();
     }
 
     /// <summary>다른 파일을 띄우기 직전에 부른다. 고치던 것을 버린다.</summary>
@@ -264,7 +264,7 @@ public partial class ViewerPane : IPhotoHost
         }
     }
 
-    void IPhotoHost.Save(bool asNew) => _ = SavePhotoFromUserAsync(asNew);
+    void IPhotoHost.Save(bool asNew) => _ = SaveAsync(asNew ? SaveTo.NewFile : _draft ? SaveTo.Ask : SaveTo.Original);
 
     void IPhotoHost.ClosePanel() => ShowPhotoPanel(false);
 
@@ -297,11 +297,6 @@ public partial class ViewerPane : IPhotoHost
         if (!PhotoMode) return false;
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-        if (ctrl && e.Key == Key.S && !_draft)
-        {
-            _ = SavePhotoFromUserAsync(shift);
-            return true;
-        }
         if (TypingInPhotoPanel && e.Key != Key.Escape) return false;
         switch (e.Key)
         {
@@ -379,12 +374,13 @@ public partial class ViewerPane : IPhotoHost
 
     // ---- 저장
 
-    private async Task<bool> SavePhotoFromUserAsync(bool asNew)
+    private async Task<bool> SavePhotoFromUserAsync(string? target)
     {
         if (!CanEditPhoto || _currentPath is not { } source) return false;
         await SettlePhotoAsync();
+        if (target is not null) return await SavePhotoAsync(target, ImageFiles.JpegQuality);
         var image = StartPhoto().Current;
-        if (!asNew && _photo is { IsDirty: false })
+        if (_photo is { IsDirty: false })
         {
             ShowStatus("고친 내용이 없어요");
             return true;
@@ -392,19 +388,25 @@ public partial class ViewerPane : IPhotoHost
         var extension = Path.GetExtension(source).ToLowerInvariant();
         var keepsClear = extension is ".png" or ".tif" or ".tiff";
         // 원본 형식으로 쓸 수 없거나 투명한 곳이 사라지게 되면 새 파일로 저장하게 한다.
-        if (!PhotoFile.CanWrite(source) || (!keepsClear && await Task.Run(() => Pixels.From(image).HasTransparency()))) asNew = true;
+        var asNew = !PhotoFile.CanWrite(source) || (!keepsClear && await Task.Run(() => Pixels.From(image).HasTransparency()));
         if (!asNew && !string.Equals(_overwriteAccepted, source, StringComparison.OrdinalIgnoreCase))
         {
             var answer = AskDialog.Ask(Host, $"{Path.GetFileName(source)} 원본에 덮어쓸까요?", "새 파일로 저장하면 원본은 그대로 남아요.", "원본에 덮어쓰기", "새 파일로 저장");
             if (answer == MessageBoxResult.Cancel) return false;
             asNew = answer == MessageBoxResult.No;
         }
-        if (!asNew) return await SavePhotoAsync(source, ImageFiles.JpegQuality);
+        var path = asNew ? await PickPhotoPathAsync() : source;
+        return path is not null && await SavePhotoAsync(path, ImageFiles.JpegQuality);
+    }
 
+    private async Task<string?> PickPhotoPathAsync()
+    {
+        if (!CanEditPhoto || _currentPath is not { } source) return null;
+        await SettlePhotoAsync();
+        var image = StartPhoto().Current;
         var suggested = await Task.Run(() => PhotoFile.SuggestPath(source, image));
         return FileDialogs.Save(Host, suggested, "JPG 사진|*.jpg;*.jpeg|PNG 사진|*.png|TIFF 사진|*.tif;*.tiff|BMP 사진|*.bmp",
-                Path.GetExtension(suggested).ToLowerInvariant() switch { ".png" => 2, ".tif" or ".tiff" => 3, ".bmp" => 4, _ => 1 }) is { } target
-            && await SavePhotoAsync(target, ImageFiles.JpegQuality);
+                Path.GetExtension(suggested).ToLowerInvariant() switch { ".png" => 2, ".tif" or ".tiff" => 3, ".bmp" => 4, _ => 1 });
     }
 
     /// <summary>고친 사진을 저장하고, 새 파일이면 그 파일을 이어서 고치게 한다. 실패하면 이유를 상태 줄에 적고 false.</summary>
@@ -425,35 +427,10 @@ public partial class ViewerPane : IPhotoHost
         if (_photo != photo) return true;
         _currentPath = _overwriteAccepted = path;
         photo.MarkSaved(image);
-        SetHeader(Path.GetFileName(path));
         SetDefaultStatus(DescribeFile(path, $"{image.PixelWidth} × {image.PixelHeight}"));
-        UpdateNavigationButtons();
-        FinishDraft();
+        UpdateSaveUi();
         ShowStatus($"저장했어요: {Path.GetFileName(path)}");
         return true;
-    }
-
-    /// <summary>다른 파일을 열거나 창을 닫기 전에 저장하지 않은 사진이 있으면 묻는다. 저장을 고르면 저장이 끝난 뒤 then을 부른다.</summary>
-    private bool ConfirmLeavePhoto(Action then)
-    {
-        if (!PhotoUnsaved || _currentPath is null) return true;
-        var answer = AskLeave(_currentPath);
-        if (answer == MessageBoxResult.No)
-        {
-            if (_photo is { } photo)
-            {
-                DropPending();
-                photo.MarkSaved(photo.Current);
-            }
-            return true;
-        }
-        if (answer == MessageBoxResult.Yes) _ = SaveThen();
-        return false;
-
-        async Task SaveThen()
-        {
-            if (await SavePhotoFromUserAsync(false)) then();
-        }
     }
 
     // ---- AI 도구
@@ -545,8 +522,8 @@ public partial class ViewerPane : IPhotoHost
         else if (!Path.IsPathFullyQualified(path) || Path.GetDirectoryName(path) is not { } folder || !Directory.Exists(folder)) throw new EditException($"저장할 폴더가 없어요. 전체 경로로 적어 주세요: {path}");
         else if (File.Exists(path) && !overwrite) throw new EditException($"이미 있는 파일이에요: {path}. 덮어써도 되면 overwrite를 true로 주세요");
         if (!PhotoFile.CanWrite(path)) throw new EditException($"{Path.GetExtension(path)} 형식으로는 저장할 수 없어요. jpg, png, bmp, tif 가운데 하나로 path를 주세요");
-        return await SavePhotoAsync(path, Math.Clamp(DocumentTools.Number(args, "quality") ?? ImageFiles.JpegQuality, 1, 100))
-            ? AutomationResult.Ok($"저장했어요: {path}")
-            : throw new EditException(StatusText.Text);
+        if (!await SavePhotoAsync(path, Math.Clamp(DocumentTools.Number(args, "quality") ?? ImageFiles.JpegQuality, 1, 100))) throw new EditException(StatusText.Text);
+        AfterSave();
+        return AutomationResult.Ok($"저장했어요: {path}");
     }
 }

@@ -23,7 +23,7 @@ public partial class MainWindow : Window
     private const string EmptyTabName = "새 탭";
     private const double TabMaxWidth = 240;
 
-    private static readonly string WindowTitle = $"{FileAssociations.DisplayName} {AppInfo.Version}";
+    private static readonly string WindowTitle = $"{FileAssociations.DisplayName} {AppInfo.VersionLabel}";
     // 가장 최근에 쓴 창. 밖에서 파일을 열라고 하면 여기에 연다.
     private static MainWindow? _lastActive;
 
@@ -319,8 +319,8 @@ public partial class MainWindow : Window
     {
         if (!_tabs.Contains(tab)) return true;
         // 무엇을 저장할지 묻는 동안 그 탭이 보이게 한다.
-        if (tab.Pane.HasUnsavedChanges) Select(tab);
-        if (!tab.Pane.ConfirmClose(() => CloseTab(tab))) return false;
+        if (tab.Pane.NeedsLeaveAnswer) Select(tab);
+        if (!MayLeave(tab.Pane, () => CloseTab(tab))) return false;
         Detach(tab);
         tab.Pane.Release();
         return true;
@@ -492,11 +492,24 @@ public partial class MainWindow : Window
     {
         foreach (var tab in _tabs.ToList())
         {
-            if (!tab.Pane.HasUnsavedChanges) continue;
+            if (!tab.Pane.NeedsLeaveAnswer) continue;
             Select(tab);
-            if (!tab.Pane.ConfirmClose(retry)) return false;
+            if (!MayLeave(tab.Pane, retry)) return false;
         }
         return true;
+    }
+
+    private static bool MayLeave(ViewerPane pane, Action retry)
+    {
+        var answer = pane.ConfirmLeave(retry);
+        if (answer == Leave.Stay) KeepAllEdits();
+        return answer == Leave.Go;
+    }
+
+    /// <summary>닫기를 그만뒀을 때 부른다. 저장하지 않겠다고 답한 탭도 그대로 남으므로 다음에 다시 묻게 한다.</summary>
+    internal static void KeepAllEdits()
+    {
+        foreach (var tab in All.SelectMany(window => window._tabs)) tab.Pane.KeepEdits();
     }
 
     /// <summary>앱을 끝내기 전에 모든 창의 모든 탭에 묻는다.</summary>

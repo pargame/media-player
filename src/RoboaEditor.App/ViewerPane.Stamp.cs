@@ -439,7 +439,7 @@ public partial class ViewerPane
     /// <summary>도장 단추. 누를 때마다 도장 패널을 열거나 닫는다.</summary>
 
     private void OnStampCloseClick(object sender, RoutedEventArgs e) => ShowStampPanel(false);
-    private void OnStampSaveClick(object sender, RoutedEventArgs e) => SaveStamped();
+    private void OnStampSaveClick(object sender, RoutedEventArgs e) => _ = SaveStampedAsync();
 
     /// <summary>도장 모드에서 쓰는 키. 도장을 골랐으면 방향키는 쪽 넘기기 대신 도장을 1픽셀(Shift는 10픽셀)씩 옮긴다.</summary>
     private bool HandleStampKey(KeyEventArgs e)
@@ -469,20 +469,6 @@ public partial class ViewerPane
         }
     }
 
-    /// <summary>다른 파일을 열거나 창을 닫기 전에 저장하지 않은 도장이 있으면 묻는다. 저장을 고르면 저장이 끝난 뒤 then을 부른다.</summary>
-    private bool ConfirmLeaveStamps(Action then)
-    {
-        if (!_stampsDirty || _stamps.Count == 0) return true;
-        var answer = AskDialog.Ask(Host, "도장을 넣은 내용을 저장할까요?", "저장하지 않으면 넣은 도장이 사라져요.", "저장", "저장 안 함");
-        if (answer == MessageBoxResult.No)
-        {
-            _stampsDirty = false;
-            return true;
-        }
-        if (answer == MessageBoxResult.Yes) SaveStamped(then);
-        return false;
-    }
-
     private void ClearStamps()
     {
         _stamps.Clear();
@@ -495,21 +481,21 @@ public partial class ViewerPane
     }
 
     /// <summary>도장을 찍어 저장한다. 문서는 PDF로, 사진은 PNG·JPG·PDF 중 고른 형식으로 저장한다.</summary>
-    private void SaveStamped(Action? then = null)
+    private async Task<bool> SaveStampedAsync()
     {
-        if (_currentPath is not { } source || _converting) return;
+        if (_currentPath is not { } source || _converting) return false;
         if (_stamps.Count == 0)
         {
             ShowStatus("넣은 도장이 없어요. 오른쪽 목록에서 그림을 눌러 넣어 주세요");
-            return;
+            return false;
         }
         // 저장하는 동안 도장을 옮겨도 저장 결과가 바뀌지 않도록 지금 상태를 떠 둔다.
         var stamps = _stamps.Select(s => s.Copy()).ToList();
 
         if (_kind == MediaKind.Document && _plugins.FindDocument(Path.GetExtension(source)) is { } renderer)
         {
-            if (AskSavePath(source, ".pdf", "PDF 문서", "-도장") is not { } output) return;
-            _ = RunConversionAsync("도장 찍은 PDF를 만드는 중", "PDF를 만들지 못했어요", async (progress, token) =>
+            if (AskSavePath(source, ".pdf", "PDF 문서", "-도장") is not { } output) return false;
+            return await RunConversionAsync("도장 찍은 PDF를 만드는 중", "PDF를 만들지 못했어요", async (progress, token) =>
             {
                 try
                 {
@@ -534,18 +520,17 @@ public partial class ViewerPane
                     File.Delete(output);
                     throw;
                 }
-                StampsSaved(then);
+                _stampsDirty = false;
                 return $"저장했어요: {Path.GetFileName(output)}";
             });
-            return;
         }
 
         if (_kind == MediaKind.Image && ImageView.Source is BitmapSource picture)
         {
             var folder = Path.GetDirectoryName(source)!;
             var suggested = ImageFiles.UniquePath(Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + "-도장.png"));
-            if (FileDialogs.Save(Host, suggested, "PNG 사진|*.png|JPG 사진|*.jpg|PDF 문서|*.pdf") is not { } output) return;
-            _ = RunConversionAsync("도장 찍은 그림을 저장하는 중", "저장하지 못했어요", async (_, token) =>
+            if (FileDialogs.Save(Host, suggested, "PNG 사진|*.png|JPG 사진|*.jpg|PDF 문서|*.pdf") is not { } output) return false;
+            return await RunConversionAsync("도장 찍은 그림을 저장하는 중", "저장하지 못했어요", async (_, token) =>
             {
                 var composed = StampImaging.Compose(picture, stamps);
                 await Task.Run(() =>
@@ -557,15 +542,10 @@ public partial class ViewerPane
                     }
                     else ImageFiles.Save(composed, output);
                 }, token);
-                StampsSaved(then);
+                _stampsDirty = false;
                 return $"저장했어요: {Path.GetFileName(output)}";
             });
         }
-    }
-
-    private void StampsSaved(Action? then)
-    {
-        _stampsDirty = false;
-        if (then is not null) Dispatcher.BeginInvoke(then);
+        return false;
     }
 }

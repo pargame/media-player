@@ -41,6 +41,8 @@ internal sealed class PrintPreviewWindow : AppWindow
     private readonly TextBlock _noticeText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 13, TextWrapping = TextWrapping.Wrap };
     private IReadOnlyList<PrinterInfo> _printers;
     private bool _addingPrinter;
+    // 고른 프린터가 종이를 알려 주기를 기다리는 중인지.
+    private bool _asking;
     private bool _supportsColor;
     private bool _color;
     private Range _range = Range.All;
@@ -48,13 +50,13 @@ internal sealed class PrintPreviewWindow : AppWindow
     private PrintPages _pages;
     private int _version;
 
-    public PrintPreviewWindow(Window? owner, PrintJob job, IReadOnlyList<PrinterInfo> printers, PrinterSetup setup) : base(owner)
+    public PrintPreviewWindow(Window? owner, PrintJob job, IReadOnlyList<PrinterInfo> printers) : base(owner)
     {
         _job = job;
         _printers = printers;
         Printer = Printers.Preferred(printers);
-        _paper = setup.Paper;
-        _supportsColor = _color = setup.Color;
+        _paper = Printers.Assumed.Paper;
+        _supportsColor = _color = Printers.Assumed.Color;
         _pages = job.Layout(_paper);
 
         Title = $"인쇄 - {job.Name}";
@@ -184,6 +186,7 @@ internal sealed class PrintPreviewWindow : AppWindow
         stage.MouseWheel += (_, e) => Show(Current + (e.Delta < 0 ? 1 : -1));
         UpdatePrinterUi();
         Show(0);
+        if (Printer is { } first) _ = ApplySetupAsync(first);
     }
 
     /// <summary>지금 보고 있는 쪽(0부터).</summary>
@@ -256,17 +259,32 @@ internal sealed class PrintPreviewWindow : AppWindow
     }
 
     /// <summary>프린터를 바꾸면 그 프린터의 용지로 쪽을 다시 나눈다. 보고 있던 세로·가로는 그대로 둔다.</summary>
-    private async void SelectPrinter(PrinterInfo printer)
+    private void SelectPrinter(PrinterInfo printer)
     {
         Printer = printer;
         UpdatePrinterUi();
-        var setup = await Task.Run(() => Printers.Setup(printer.FullName));
+        _ = ApplySetupAsync(printer);
+    }
+
+    /// <summary>프린터가 종이를 알려 주면 그 종이로 맞춘다. 그때까지는 A4로 보여 주고, 기다리는 중임을 아래에 적는다.</summary>
+    private async Task ApplySetupAsync(PrinterInfo printer)
+    {
+        var asking = Printers.SetupAsync(printer.FullName);
+        _asking = !asking.IsCompleted;
+        UpdateSummary();
+        var setup = await asking;
         if (Printer != printer) return;
+        _asking = false;
         _supportsColor = setup.Color;
         if (!_supportsColor) _color = false;
-        _paper = setup.Paper.IsLandscape == _paper.IsLandscape ? setup.Paper : setup.Paper.Turned();
-        _pages = _job.Layout(_paper);
-        Show(Current);
+        var paper = setup.Paper.Facing(_paper.IsLandscape);
+        if (paper != _paper)
+        {
+            _paper = paper;
+            _pages = _job.Layout(_paper);
+            Show(Current);
+        }
+        else UpdateOptions();
     }
 
     private void AddPrinter()
@@ -280,6 +298,7 @@ internal sealed class PrintPreviewWindow : AppWindow
 
     private async void ReloadPrinters()
     {
+        Printers.ForgetSetups();
         var loaded = await Task.Run(Printers.Load);
         SetPrinters(loaded);
     }
@@ -376,6 +395,7 @@ internal sealed class PrintPreviewWindow : AppWindow
             : Printer.SavesPdf ? $"{pages.Count:N0}쪽을 PDF 파일로 저장해요"
             : Copies > 1 ? $"{pages.Count:N0}쪽 × {Copies}부, 모두 {pages.Count * Copies:N0}장을 인쇄해요"
             : $"{pages.Count:N0}쪽을 인쇄해요";
+        if (_asking) _summary.Text += "\n프린터가 아직 답하지 않아서 A4로 보여 드려요. 기다리지 않고 인쇄해도 돼요.";
     }
 
     private async void Show(int index)
@@ -426,7 +446,7 @@ internal sealed class PrintPreviewWindow : AppWindow
             if (_range == Range.Custom) _rangeBox.Focus();
             return;
         }
-        Request = new PrintRequest(Printer.FullName, _paper, Copies, _color, pages);
+        Request = new PrintRequest(Printer.FullName, _paper, Copies, _color, pages, _range == Range.All);
         Close();
     }
 

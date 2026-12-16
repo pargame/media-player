@@ -42,8 +42,6 @@ public partial class ViewerPane
     private static bool IsFileError(Exception ex) =>
         ex is IOException or UnauthorizedAccessException or InvalidDataException or XmlException;
 
-    private void OnSaveTextClick(object sender, RoutedEventArgs e) => SaveText();
-
     // 편집본은 고친 결과만 보여 주고, 사용자가 글 고치기를 켜면 원문 칸을 편다.
     private bool _draftSource;
 
@@ -64,7 +62,7 @@ public partial class ViewerPane
         }
         if (!on)
         {
-            if (!ConfirmLeaveText())
+            if (AskLeave(EditedText, () => _ = SetTextEditingAsync(false)) != Leave.Go)
             {
                 RefreshPins();
                 return;
@@ -79,7 +77,7 @@ public partial class ViewerPane
         RefreshPins();
         if (!CanEditText || _currentPath is not { } path || _kind != MediaKind.Document) return;
         // 얹어 둔 도장은 쪽 위치에 묶여 있어서 글이 바뀌면 어긋난다. 먼저 저장할지 묻고 걷어 낸다.
-        if (!ConfirmLeaveStamps(() => _ = SetTextEditingAsync(true))) return;
+        if (AskLeave(EditedStamp, () => _ = SetTextEditingAsync(true)) != Leave.Go) return;
         ClearStamps();
         ShowStampPanel(false);
         TextDocument? text = null;
@@ -224,10 +222,11 @@ public partial class ViewerPane
         e.Handled = true;
     }
 
-    /// <summary>고친 글을 저장한다. 저장했으면 true.</summary>
-    private bool SaveText()
+    private Task<bool> SaveTextAsync(string? target) => Task.FromResult(SaveText(target ?? _currentPath));
+
+    private bool SaveText(string? path)
     {
-        if (!TextEditing || _currentPath is not { } path) return false;
+        if (!TextEditing || path is null) return false;
         try
         {
             if (_textDocument is { } text && _textFormat is { } plain)
@@ -249,25 +248,12 @@ public partial class ViewerPane
             AskDialog.Tell(Host, "저장하지 못했어요", ex.Message);
             return false;
         }
+        _currentPath = path;
         _textDirty = false;
         _textSaved = true;
         UpdateTextEditUi();
-        FinishDraft();
         ShowStatus("저장했어요");
         return true;
-    }
-
-    /// <summary>고친 글을 두고 다른 파일로 넘어가거나 닫기 전에 저장할지 묻는다. 계속해도 되면 true.</summary>
-    private bool ConfirmLeaveText()
-    {
-        if (!TextEditing || !_textDirty || _currentPath is null) return true;
-        var answer = AskLeave(_currentPath);
-        return answer switch
-        {
-            MessageBoxResult.Yes => SaveText(),
-            MessageBoxResult.No => true,
-            _ => false,
-        };
     }
 
     /// <summary>고치기 화면을 치운다. 다른 파일을 띄우기 직전과 고치기를 끝낼 때 부른다.</summary>
@@ -296,18 +282,13 @@ public partial class ViewerPane
         TextEditHost.Visibility = _textDocument is not null ? Visibility.Visible : Visibility.Collapsed;
         ParagraphEditHost.Visibility = _paragraphDocument is not null ? Visibility.Visible : Visibility.Collapsed;
         RefreshPins();
-        SaveTextButton.Visibility = editing && !_draft ? Visibility.Visible : Visibility.Collapsed;
-        SaveTextButton.IsEnabled = _textDirty;
         // 고치는 동안에는 쪽으로 그린 문서를 다루는 단추를 치운다. 저장하기 전의 문서가 인쇄되거나 도장이 얹히지 않게 한다.
         // 편집기는 쪽을 스스로 넘기므로 쪽 단추도 치운다.
         var paged = document && !editing && (!_webActive || StampMode) ? Visibility.Visible : Visibility.Collapsed;
         foreach (UIElement element in new UIElement[] { PrevPageButton, PageText, NextPageButton }) element.Visibility = paged;
         if (!document) return;
         if (_currentPath is not { } path) return;
-        var name = Path.GetFileName(path);
-        var marked = _textDirty || _webDirty ? $"{name} *" : name;
-        TitleText.Text = marked;
-        if (_header != marked) SetHeader(marked);
+        UpdateSaveUi();
         if (editing) SetDefaultStatus(DescribeFile(path, _draft ? "AI가 고친 편집본" : "고치는 중", _textDirty ? "저장 안 함" : null));
         else if (_webActive && _web is not null) SetDefaultStatus(DescribeFile(path, _draft ? "AI가 고친 편집본" : _web.Editor.Name, _webDirty ? "저장 안 함" : null));
         else if (_document is { } shown) SetDefaultStatus(DescribeFile(path, $"{shown.PageCount}쪽"));
@@ -345,7 +326,6 @@ public partial class ViewerPane
         var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         switch (e.Key)
         {
-            case Key.S when control: SaveText(); return true;
             case Key.O when control: ShowOpenDialog(); return true;
             case Key.F11: RequestFullscreen(); return true;
             case Key.Escape when _fullscreen: RequestFullscreen(); return true;

@@ -55,45 +55,11 @@ public partial class ViewerPane
     {
         DraftActions.Visibility = _draft ? Visibility.Visible : Visibility.Collapsed;
         PrevFileButton.Visibility = NextFileButton.Visibility = _draft ? Visibility.Collapsed : Visibility.Visible;
-        var table = _kind == MediaKind.Table;
-        SaveTableButton.Visibility = table && !_draft ? Visibility.Visible : Visibility.Collapsed;
-        AddRowButton.Visibility = AddColumnButton.Visibility = table && !_draft ? Visibility.Visible : Visibility.Collapsed;
+        AddRowButton.Visibility = AddColumnButton.Visibility = _kind == MediaKind.Table && !_draft ? Visibility.Visible : Visibility.Collapsed;
         ShowTextPreview(_textDocument is not null && _previewFormat is not null);
         UpdateTextEditUi();
+        UpdateSaveUi();
         HeaderChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>편집본을 저장한다. overwrite가 true면 원본에, false면 새 파일에, null이면 어느 쪽인지 묻는다.</summary>
-    private async Task<bool> SaveDraftAsync(bool? overwrite)
-    {
-        if (!_draft || _currentPath is not { } path) return false;
-        _leavingDraft = false;
-        if (overwrite is null)
-        {
-            var answer = AskDialog.Ask(Host, $"{Path.GetFileName(path)} 원본에 저장할까요?", "새 파일로 저장하면 원본은 그대로 남아요.", "원본에 저장", "새 파일로 저장");
-            if (answer == MessageBoxResult.Cancel) return false;
-            overwrite = answer == MessageBoxResult.Yes;
-        }
-        if (_kind == MediaKind.Image)
-        {
-            if (overwrite == true) _overwriteAccepted = path;
-            return await SavePhotoFromUserAsync(overwrite == false);
-        }
-        if (_kind == MediaKind.Table)
-        {
-            CommitTableInput();
-            if (overwrite == true) return await SaveTableAsync();
-            return AskTableSavePath(_table!.SaveExtension ?? Path.GetExtension(path)) is { } table && await SaveTableAsync(table);
-        }
-        if (overwrite == false)
-        {
-            var extension = Path.GetExtension(path);
-            if (AskSavePath(path, extension, $"{extension.TrimStart('.').ToUpperInvariant()} 문서", "-편집") is not { } target) return false;
-            _currentPath = target;
-        }
-        var saved = _webActive ? await SaveWebEditorAsync() : SaveText();
-        if (!saved) _currentPath = path;
-        return saved;
     }
 
     /// <summary>저장을 마칠 때마다 부른다. 편집본이었으면 보통 탭으로 바꾸고, 같은 파일의 저장 전 내용을 보여 주던 탭을 정리한다.</summary>
@@ -103,7 +69,6 @@ public partial class ViewerPane
         _draft = false;
         Shell?.SettleSavedDraft(this, path, _leavingDraft);
         UpdateDraftUi();
-        UpdateNavigationButtons();
         // 글은 고치는 화면을 닫고 저장한 파일을 보여 준다.
         if (TextEditing && !_leavingDraft) _ = SetTextEditingAsync(false);
     }
@@ -123,19 +88,7 @@ public partial class ViewerPane
         if (show) TextEditBox.Focus();
     }
 
-    /// <summary>고친 내용을 두고 닫거나 넘어가기 전에 저장할지 묻는다.</summary>
-    private MessageBoxResult AskLeave(string path) => _draft
-        ? AskDialog.Ask(Host, $"{Path.GetFileName(path)} 편집본을 저장할까요?", "저장하지 않으면 편집본은 사라지고 원본은 그대로 있어요.", "원본에 저장", "저장 안 함")
-        : AskDialog.Ask(Host, $"{Path.GetFileName(path)}에서 고친 내용을 저장할까요?", "저장하지 않으면 고친 내용이 사라져요.", "저장", "저장 안 함");
-
-    private IEnumerable<Control> DraftMenuItems()
-    {
-        yield return Item("원본에 저장", () => _ = SaveDraftAsync(true));
-        yield return Item("새 파일로 저장", () => _ = SaveDraftAsync(false));
-        yield return Item("편집본 버리기", () => Shell?.DiscardDraft(this));
-    }
-
-    private void OnDraftOverwriteClick(object sender, RoutedEventArgs e) => _ = SaveDraftAsync(true);
-    private void OnDraftSaveAsClick(object sender, RoutedEventArgs e) => _ = SaveDraftAsync(false);
+    private void OnDraftOverwriteClick(object sender, RoutedEventArgs e) => _ = SaveAsync(SaveTo.Original);
+    private void OnDraftSaveAsClick(object sender, RoutedEventArgs e) => _ = SaveAsync(SaveTo.NewFile);
     private void OnDraftDiscardClick(object sender, RoutedEventArgs e) => Shell?.DiscardDraft(this);
 }

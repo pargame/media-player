@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Printing;
 using System.Runtime.ExceptionServices;
@@ -13,6 +14,8 @@ namespace RoboaEditor.App;
 /// <summary>인쇄할 종이. 크기와 여백의 단위는 1/96인치다.</summary>
 internal sealed record PrintPaper(double Width, double Height, double Margin)
 {
+    public static PrintPaper A4 { get; } = new(793.7, 1122.5, 0);
+
     public Rect Content => new(Margin, Margin, Math.Max(1, Width - 2 * Margin), Math.Max(1, Height - 2 * Margin));
 
     public bool IsLandscape => Width > Height;
@@ -21,6 +24,9 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
 
     /// <summary>같은 종이를 가로(또는 세로)로 돌려 놓은 것.</summary>
     public PrintPaper Turned() => this with { Width = Height, Height = Width };
+
+    /// <summary>가로(landscape)나 세로로 놓은 이 종이.</summary>
+    public PrintPaper Facing(bool landscape) => IsLandscape == landscape ? this : Turned();
 
     /// <summary>
     /// 그 프린터(null이면 기본 프린터)에 지금 정해져 있는 용지와 방향. 여백은 프린터가 찍지 못하는 가장자리 가운데 가장 넓은 쪽으로
@@ -48,7 +54,7 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
         catch (Exception ex) when (Printers.IsPrintFailure(ex))
         {
         }
-        return new PrintPaper(793.7, 1122.5, 0);
+        return A4;
     }
 }
 
@@ -56,7 +62,18 @@ internal sealed record PrintPaper(double Width, double Height, double Margin)
 internal sealed record PrinterSetup(PrintPaper Paper, bool Color);
 
 /// <summary>미리보기에서 정한 인쇄 한 번. Pages는 찍을 쪽 번호(0부터)를 찍을 차례대로 담는다.</summary>
-internal sealed record PrintRequest(string Printer, PrintPaper Paper, int Copies, bool Color, IReadOnlyList<int> Pages);
+internal sealed record PrintRequest(string Printer, PrintPaper Paper, int Copies, bool Color, IReadOnlyList<int> Pages, bool All = false)
+{
+    /// <summary>프린터가 알려 준 종이에 맞춘다. 종이가 달라져 쪽 수가 바뀌었으면, 전체를 고른 것은 새 쪽 전부로 하고 아니면 남아 있는 쪽만 찍는다.</summary>
+    public PrintRequest On(PrinterSetup setup, Func<PrintPaper, int> count)
+    {
+        var paper = setup.Paper.Facing(Paper.IsLandscape);
+        var color = Color && setup.Color;
+        if (paper == Paper) return this with { Color = color };
+        var total = count(paper);
+        return this with { Paper = paper, Color = color, Pages = All ? Enumerable.Range(0, total).ToList() : Pages.Where(page => page < total).ToList() };
+    }
+}
 
 /// <summary>
 /// Windows에 등록된 프린터 하나. 프린터 개체(PrintQueue)는 만든 스레드에서만 쓸 수 있어서, 화면에는 이름 같은 값만 넘긴다.
@@ -117,9 +134,20 @@ internal static class Printers
     public static PrinterInfo? Preferred(IReadOnlyList<PrinterInfo> printers) =>
         printers.FirstOrDefault(p => p.IsDefault) ?? printers.FirstOrDefault();
 
-    /// <summary>미리보기에 쓸 그 프린터(null이면 기본 프린터)의 종이와 컬러 지원 여부. 오래 걸릴 수 있으므로 백그라운드에서 부른다.</summary>
-    public static PrinterSetup Setup(string? fullName) =>
-        new(PrintPaper.Of(fullName), fullName is null || SupportsColor(fullName));
+    /// <summary>프린터가 답하기 전에 미리 보여 줄 종이. 우리나라에서 흔히 쓰는 A4 세로이고 컬러로 본다.</summary>
+    public static PrinterSetup Assumed { get; } = new(PrintPaper.A4, true);
+
+    private static readonly ConcurrentDictionary<string, Task<PrinterSetup>> Setups = new();
+
+    /// <summary>
+    /// 그 프린터(null이면 기본 프린터)의 종이와 컬러 지원 여부. 네트워크 프린터는 앱을 켜고 처음 물을 때 1분 가까이 답하지 않기도 하므로,
+    /// 한 번 물은 것은 함께 기다리고 답을 기억해 둔다.
+    /// </summary>
+    public static Task<PrinterSetup> SetupAsync(string? fullName) => Setups.GetOrAdd(fullName ?? "", _ => Task.Run(() =>
+        new PrinterSetup(PrintPaper.Of(fullName), fullName is null || SupportsColor(fullName))));
+
+    /// <summary>Windows 설정에서 프린터를 바꾸고 왔을 때처럼, 다음에 새로 묻게 한다.</summary>
+    public static void ForgetSetups() => Setups.Clear();
 
     /// <summary>컬러로 찍을 수 있는 프린터인지. 알아내지 못하면 고를 수 있게 컬러라고 본다.</summary>
     public static bool SupportsColor(string fullName)

@@ -481,8 +481,6 @@
                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                         <Button x:Name="NextPageButton" Style="{StaticResource IconButton}" Content="&#xE76C;"
                                 ToolTip="다음 쪽 (→, 휠)" Click="OnNextPageClick" />
-                        <Button x:Name="SaveTextButton" Style="{StaticResource IconButton}" Content="&#xE74E;"
-                                ToolTip="저장 (Ctrl+S)" Click="OnSaveTextClick" />
                         <Button x:Name="UndoButton" Style="{StaticResource IconButton}" Content="&#xE7A7;"
                                 ToolTip="실행 취소 (Ctrl+Z)" Click="OnUndoClick" />
                         <Button x:Name="RedoButton" Style="{StaticResource IconButton}" Content="&#xE7A6;"
@@ -491,8 +489,8 @@
                                 ToolTip="아래에 행 추가 (Ctrl++) · 오른쪽 클릭하면 더 많은 메뉴" Click="OnAddRowClick" />
                         <Button x:Name="AddColumnButton" Style="{StaticResource TextButton}" Content="+ 열"
                                 ToolTip="오른쪽에 열 추가 · 오른쪽 클릭하면 더 많은 메뉴" Click="OnAddColumnClick" />
-                        <Button x:Name="SaveTableButton" Style="{StaticResource IconButton}" Content="&#xE74E;"
-                                ToolTip="저장 (Ctrl+S)" Click="OnSaveTableClick" />
+                        <Button x:Name="SaveButton" Style="{StaticResource IconButton}" Content="&#xE74E;"
+                                ToolTip="저장 (Ctrl+S)" Click="OnSaveClick" />
                         <!-- AI가 고친 편집본을 어떻게 할지 고르는 단추(ViewerPane.Draft.cs) -->
                         <StackPanel x:Name="DraftActions" Orientation="Horizontal" Visibility="Collapsed">
                             <Button x:Name="DraftOverwriteButton" Style="{StaticResource TextButton}" Content="원본에 저장" Click="OnDraftOverwriteClick" />

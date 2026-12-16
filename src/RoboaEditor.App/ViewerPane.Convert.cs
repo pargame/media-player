@@ -14,7 +14,7 @@ public partial class ViewerPane
     {
         if (_kind == MediaKind.None || _currentPath is null || _converting) return;
         // 다른 형식으로 저장은 저장된 파일로 한다. 편집기에서 고친 내용이 있으면 먼저 저장할지 묻는다.
-        if (!ConfirmLeaveWebEditor(ShowSaveMenu, "다른 형식으로 저장") || !PhotoSettled(ShowSaveMenu)) return;
+        if (!SavedFirst("다른 형식으로 저장", ShowSaveMenu) || !PhotoSettled(ShowSaveMenu)) return;
         Shell?.ShowMenu(BuildSaveMenu(_currentPath).ToList());
     }
 
@@ -24,29 +24,11 @@ public partial class ViewerPane
     /// </summary>
     public IEnumerable<Control> FileMenuItems()
     {
-        if (_draft)
-        {
-            foreach (var item in DraftMenuItems()) yield return item;
-            yield break;
-        }
-        var editor = _webActive && !StampMode;
-        if (_kind == MediaKind.Table)
-        {
-            yield return Item("저장", () => _ = SaveTableAsync(), gesture: "Ctrl+S");
-            yield return Item("다른 이름으로 저장", SaveTableAs, gesture: "Ctrl+Shift+S");
-        }
-        else
-        {
-            if (editor) yield return Item("저장", () => _ = SaveWebEditorAsync(), _webDirty, "Ctrl+S");
-            else if (TextEditing) yield return Item("저장", () => SaveText(), _textDirty, "Ctrl+S");
-            else if (PhotoMode || PhotoUnsaved)
-            {
-                yield return Item("저장", () => _ = SavePhotoFromUserAsync(false), PhotoUnsaved, "Ctrl+S");
-                yield return Item("다른 이름으로 저장", () => _ = SavePhotoFromUserAsync(true), gesture: "Ctrl+Shift+S");
-            }
-            if (_kind != MediaKind.None && _currentPath is not null && !TextEditing)
-                yield return Item("다른 형식으로 저장", ShowSaveMenu, !_converting, editor || PhotoMode ? null : "Ctrl+S");
-        }
+        foreach (var item in SaveMenuItems()) yield return item;
+        // 편집본은 저장하고 나서 바꾸거나 인쇄한다.
+        if (_draft) yield break;
+        if (_kind is not (MediaKind.None or MediaKind.Table) && _currentPath is not null && !TextEditing)
+            yield return Item("다른 형식으로 저장", ShowSaveMenu, !_converting, EditedFile is null ? "Ctrl+S" : null);
         if (CanPrint && !TextEditing) yield return Item("인쇄", Print, gesture: "Ctrl+P");
     }
 
@@ -55,7 +37,7 @@ public partial class ViewerPane
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (_stamps.Count > 0 && CanStamp)
         {
-            yield return Item(_kind == MediaKind.Document ? "도장 찍은 PDF로 저장" : "도장 찍은 그림 저장", () => SaveStamped());
+            yield return Item(_kind == MediaKind.Document ? "도장 찍은 PDF로 저장" : "도장 찍은 그림 저장", () => _ = SaveStampedAsync());
             yield return new Separator();
         }
         switch (_kind)
@@ -77,7 +59,7 @@ public partial class ViewerPane
                     yield return new Separator();
                     yield return Item("PDF로 저장 · 이 사진", () => SaveImagesAsPdf(path, [path]));
                 }
-                var photos = GetSiblings().Files;
+                var photos = KnownSiblings() ?? [];
                 if (photos.Count > 1)
                     yield return Item($"PDF로 저장 · 폴더의 사진 {photos.Count}장", () => SaveImagesAsPdf(path, photos));
                 break;
@@ -99,8 +81,7 @@ public partial class ViewerPane
                 break;
 
             case MediaKind.Table:
-                yield return Item("저장", () => _ = SaveTableAsync(), gesture: "Ctrl+S");
-                yield return Item("다른 이름으로 저장", SaveTableAs, gesture: "Ctrl+Shift+S");
+                foreach (var item in SaveMenuItems()) yield return item;
                 break;
         }
     }
@@ -264,8 +245,8 @@ public partial class ViewerPane
         return FileDialogs.Save(Host, suggested, $"{description}|*{extension}");
     }
 
-    /// <summary>변환은 한 번에 하나만 돌리고, 진행률과 결과를 아래 상태 줄에 보여 준다.</summary>
-    private async Task RunConversionAsync(string busyText, string failText,
+    /// <summary>변환은 한 번에 하나만 돌리고, 끝까지 했으면 true를 돌려준다. 진행률과 결과를 아래 상태 줄에 보여 준다.</summary>
+    private async Task<bool> RunConversionAsync(string busyText, string failText,
         Func<IProgress<double>, CancellationToken, Task<string>> work)
     {
         _converting = true;
@@ -275,13 +256,16 @@ public partial class ViewerPane
         try
         {
             ShowStatus(await work(progress, _closing.Token));
+            return true;
         }
         catch (OperationCanceledException)
         {
+            return false;
         }
         catch (Exception ex)
         {
             ShowStatus($"{failText}: {ex.Message}");
+            return false;
         }
         finally
         {

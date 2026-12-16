@@ -71,9 +71,6 @@ public partial class ViewerPane : UserControl
     /// <summary>아무것도 열지 않아서, 파일을 열 때 새 탭을 만들지 않고 이 탭에 열어도 되는지.</summary>
     public bool IsEmpty => FilePath is null;
 
-    /// <summary>닫으면 사라질, 저장하지 않은 내용이 있는지.</summary>
-    public bool HasUnsavedChanges => _table is { IsDirty: true } || _textDirty || _webDirty || (_stampsDirty && _stamps.Count > 0) || PhotoUnsaved;
-
     private MainWindow? Shell => Window.GetWindow(this) as MainWindow;
     private Window Host => Window.GetWindow(this) ?? Application.Current.MainWindow!;
 
@@ -96,7 +93,6 @@ public partial class ViewerPane : UserControl
 
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _uiTimer.Tick += (_, _) => RefreshVideoUi();
-        _uiTimer.Start();
 
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         _statusTimer.Tick += (_, _) =>
@@ -167,23 +163,34 @@ public partial class ViewerPane : UserControl
         }
         // 명령줄로 받은 경로는 상대 경로이거나 /로 적혀 있을 수 있다. 같은 폴더의 파일 목록과 견줄 수 있게 맞춰 둔다.
         path = Path.GetFullPath(path);
-        if (!ConfirmLeaveTable() || !ConfirmLeaveText() || !ConfirmLeaveWebEditor(() => OpenFile(path))
-            || !ConfirmLeaveStamps(() => OpenFile(path)) || !ConfirmLeavePhoto(() => OpenFile(path))) return Task.CompletedTask;
+        if (ConfirmLeave(() => OpenFile(path)) is var leave && leave != Leave.Go)
+        {
+            if (leave == Leave.Stay) MainWindow.KeepAllEdits();
+            return Task.CompletedTask;
+        }
+        if (OpenerOf(path) is not (not MediaKind.None, { } open))
+        {
+            ShowStatus($"{Path.GetExtension(path)} 파일을 열 수 있는 플러그인이 없어요");
+            OfferUpdateFor(path);
+            return Task.CompletedTask;
+        }
+        return open(path);
+    }
+
+    /// <summary>파일의 종류와 여는 방법. 같은 확장자를 여럿이 맡으면 동영상 엔진, 사진 디코더, 문서 엔진, 표 순서로 고른다. 열 수 없는 파일이면 None이다.</summary>
+    private (MediaKind Kind, Func<string, Task>? Open) OpenerOf(string path)
+    {
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
-            OpenVideo(video, path);
-        else if (_plugins.FindImage(extension) is { } image)
-            return OpenImageAsync(image, path);
-        else if (_plugins.FindDocument(extension) is { } document)
-            return OpenDocumentAsync(document, path);
-        else if (_plugins.FindTable(extension) is { } table)
-            return OpenTableAsync(table, path);
-        else
-        {
-            ShowStatus($"{extension} 파일을 열 수 있는 플러그인이 없어요");
-            OfferUpdateFor(path);
-        }
-        return Task.CompletedTask;
+            return (MediaKind.Video, file =>
+            {
+                OpenVideo(video, file);
+                return Task.CompletedTask;
+            });
+        if (_plugins.FindImage(extension) is { } image) return (MediaKind.Image, file => OpenImageAsync(image, file));
+        if (_plugins.FindDocument(extension) is { } document) return (MediaKind.Document, file => OpenDocumentAsync(document, file));
+        if (_plugins.FindTable(extension) is { } table) return (MediaKind.Table, file => OpenTableAsync(table, file));
+        return (MediaKind.None, null);
     }
 
     /// <summary>파일을 열기 시작한다. 이전·다음 화살표를 이 파일 기준으로 바로 맞추고, 이번 열기의 번호를 돌려준다.</summary>
@@ -200,6 +207,7 @@ public partial class ViewerPane : UserControl
     /// <summary>다 열린 파일을 지금 보는 파일로 삼는다. 화면을 바꾸기 직전에 부른다.</summary>
     private void ShowAsCurrent(string path)
     {
+        KeepEdits();
         _pendingPath = null;
         _currentPath = path;
     }
@@ -225,6 +233,7 @@ public partial class ViewerPane : UserControl
     /// <summary>열지 못했다고 알리고, 화살표를 화면에 떠 있는 파일 기준으로 되돌린다.</summary>
     private void FailOpen(string message)
     {
+        KeepEdits();
         _pendingPath = null;
         UpdateNavigationButtons();
         if (_kind == MediaKind.None) SetHeader(null);
@@ -242,8 +251,7 @@ public partial class ViewerPane : UserControl
         backend.IsMuted = _muted;
 
         ClearImageContent();
-        _pendingPath = null;
-        _currentPath = path;
+        ShowAsCurrent(path);
         SetKind(MediaKind.Video);
         backend.Open(path);
         SetDefaultStatus(DescribeFile(path));
@@ -411,6 +419,8 @@ public partial class ViewerPane : UserControl
     private void SetKind(MediaKind kind)
     {
         _kind = kind;
+        // 재생 위치는 동영상을 볼 때만 바뀐다.
+        _uiTimer.IsEnabled = kind == MediaKind.Video;
         // 구간은 그 파일에 대한 것이므로 다른 파일을 띄우면 닫는다.
         if (ClipMode) ShowClipPanel(false);
         if (kind != MediaKind.Image) ShowPhotoPanel(false);
@@ -433,14 +443,13 @@ public partial class ViewerPane : UserControl
         if (!CanStamp && StampMode) ShowStampPanel(false);
         RefreshPins();
         var tableOnly = kind == MediaKind.Table ? Visibility.Visible : Visibility.Collapsed;
-        foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton, SaveTableButton })
+        foreach (UIElement element in new UIElement[] { UndoButton, RedoButton, AddRowButton, AddColumnButton })
             element.Visibility = tableOnly;
         UpdateTextEditUi();
 
         UpdateNavigationButtons();
-        var name = _currentPath is null || kind == MediaKind.None ? null : Path.GetFileName(_currentPath);
-        TitleText.Text = name ?? "";
-        SetHeader(name);
+        UpdateSaveUi();
+        HeaderChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateVolumeGlyph()
@@ -534,29 +543,36 @@ public partial class ViewerPane : UserControl
         SetSpeed(next == 0 ? SpeedPresets[0] : next);
     }
 
-    /// <summary>같은 폴더에서 지금 보고 있는 것과 같은 종류(동영상/사진/문서)의 파일을 탐색기 순서로 모으고, 지금 파일의 위치를 함께 돌려준다.</summary>
-    private (List<string> Files, int Index) GetSiblings()
-    {
-        var current = _pendingPath ?? (_kind == MediaKind.None ? null : _currentPath);
-        if (current is null || Path.GetDirectoryName(current) is not { } folder) return ([], -1);
-        var kind = KindOf(current);
-        var audio = IsAudio(current);
-        var files = Directory.EnumerateFiles(folder)
-            .Where(f => KindOf(f) == kind && IsAudio(f) == audio)
-            .Order(NaturalFileNameComparer.Instance)
-            .ToList();
-        return (files, files.FindIndex(f => string.Equals(f, current, StringComparison.OrdinalIgnoreCase)));
-    }
+    // 이전·다음 파일로 넘길 때 쓰는, 지금 파일이 든 폴더의 같은 종류 파일들.
+    private (string Folder, MediaKind Kind, bool Audio, List<string> Files)? _siblings;
 
-    /// <summary>파일을 열 때와 같은 순서(동영상 엔진 → 사진 디코더 → 문서 엔진)로 종류를 정한다.</summary>
-    private MediaKind KindOf(string path)
+    private string? _scanning;
+
+    private string? CurrentFile => _pendingPath ?? (_kind == MediaKind.None ? null : _currentPath);
+
+    /// <summary>같은 폴더에서 이 파일과 같은 종류(동영상/사진/문서)의 파일을 탐색기 순서로 모은다. 폴더가 네트워크에 있거나 크면 오래 걸리므로 뒤에서 부른다.</summary>
+    private List<string> FindSiblings(string current)
     {
-        var extension = Path.GetExtension(path);
-        if (_plugins.FindVideo(extension) is not null) return MediaKind.Video;
-        if (_plugins.FindImage(extension) is not null) return MediaKind.Image;
-        if (_plugins.FindDocument(extension) is not null) return MediaKind.Document;
-        if (_plugins.FindTable(extension) is not null) return MediaKind.Table;
-        return MediaKind.None;
+        if (Path.GetDirectoryName(current) is not { } folder) return [];
+        var (kind, audio) = (OpenerOf(current).Kind, IsAudio(current));
+        // 확장자마다 한 번만 따져 본다.
+        var same = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            return Directory.EnumerateFiles(folder)
+                .Where(file =>
+                {
+                    var extension = Path.GetExtension(file);
+                    if (!same.TryGetValue(extension, out var found)) same[extension] = found = OpenerOf(file).Kind == kind && IsAudio(file) == audio;
+                    return found;
+                })
+                .Order(NaturalFileNameComparer.Instance)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     /// <summary>동영상 엔진이 맡는 형식 가운데 음악인지. 이전·다음 파일은 음악과 동영상을 섞지 않는다.</summary>
@@ -564,25 +580,50 @@ public partial class ViewerPane : UserControl
         _plugins.FindVideo(Path.GetExtension(path)) is { } engine
         && engine.AudioExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    private void UpdateNavigationButtons()
+    /// <summary>폴더를 새로 훑어 이전·다음 화살표를 맞춘다. 훑는 동안에는 앞서 훑은 것으로 맞춰 둔다.</summary>
+    private async void UpdateNavigationButtons()
     {
-        var (files, index) = GetSiblings();
+        ShowNavigation();
+        // 여는 동안과 다 연 뒤에 잇달아 불리므로, 같은 파일로 훑는 중이면 그것을 기다린다.
+        if (CurrentFile is not { } current || current == _scanning) return;
+        _scanning = current;
+        var files = await Task.Run(() => FindSiblings(current));
+        if (_scanning == current) _scanning = null;
+        if (_released || current != CurrentFile) return;
+        _siblings = (Path.GetDirectoryName(current)!, OpenerOf(current).Kind, IsAudio(current), files);
+        ShowNavigation();
+    }
+
+    private int IndexIn(List<string> files) => files.FindIndex(file => string.Equals(file, CurrentFile, StringComparison.OrdinalIgnoreCase));
+
+    private void ShowNavigation()
+    {
+        var files = KnownSiblings() ?? [];
+        var index = IndexIn(files);
         PrevFileButton.IsEnabled = index > 0;
         NextFileButton.IsEnabled = index >= 0 && index < files.Count - 1;
     }
 
-    private void Navigate(int direction)
+    private List<string>? KnownSiblings() =>
+        CurrentFile is { } current && _siblings is var (folder, kind, audio, files)
+        && string.Equals(folder, Path.GetDirectoryName(current), StringComparison.OrdinalIgnoreCase)
+        && kind == OpenerOf(current).Kind && audio == IsAudio(current) ? files : null;
+
+    private async void Navigate(int direction)
     {
         // 편집본은 저장하거나 버릴 때까지 그 탭에 둔다.
-        if (_draft) return;
-        var (files, index) = GetSiblings();
-        var target = index + direction;
-        if (index < 0 || target < 0 || target >= files.Count)
+        if (_draft || CurrentFile is not { } current) return;
+        var files = KnownSiblings() ?? await Task.Run(() => FindSiblings(current));
+        if (current != CurrentFile) return;
+        var index = IndexIn(files);
+        // 그사이 지워진 파일은 건너뛴다.
+        for (var target = index + direction; index >= 0 && target >= 0 && target < files.Count; target += direction)
         {
-            UpdateNavigationButtons();
+            if (!File.Exists(files[target])) continue;
+            OpenFile(files[target]);
             return;
         }
-        OpenFile(files[target]);
+        UpdateNavigationButtons();
     }
 
     // 전체 화면은 창이 맡는다. 창이 바꾸고 나서 모든 탭에 ApplyFullscreen으로 알린다.
@@ -665,10 +706,9 @@ public partial class ViewerPane : UserControl
     /// <summary>창이 받은 키를 지금 보이는 탭에 넘길 때 부른다.</summary>
     public void HandleKey(KeyEventArgs e)
     {
-        if (_draft && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        if (e.Key == Key.S && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && SaveByKey(Keyboard.Modifiers))
         {
             e.Handled = true;
-            _ = SaveDraftAsync(null);
             return;
         }
         // 표에서는 글자·방향키·Enter를 칸 편집에 써야 하므로 표 전용 키만 가로챈다.
@@ -769,16 +809,6 @@ public partial class ViewerPane : UserControl
     private void OnMuteClick(object sender, RoutedEventArgs e) => ToggleMute();
     private void OnPrevPageClick(object sender, RoutedEventArgs e) => GoToPage(_page - 1);
     private void OnNextPageClick(object sender, RoutedEventArgs e) => GoToPage(_page + 1);
-
-    /// <summary>
-    /// 탭이나 창을 닫기 전에 저장하지 않은 내용을 묻는다. 닫아도 되면 true.
-    /// 도장을 저장하기로 했으면 false를 돌려주고, 저장이 끝난 뒤 retry를 부른다.
-    /// </summary>
-    public bool ConfirmClose(Action retry)
-    {
-        _leavingDraft = _draft;
-        return ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveWebEditor(retry) && ConfirmLeaveStamps(retry) && ConfirmLeavePhoto(retry);
-    }
 
     /// <summary>탭을 닫을 때 한 번 부른다. 하던 일을 멈추고 쥐고 있던 파일과 동영상 엔진을 놓는다.</summary>
     public void Release()

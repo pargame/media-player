@@ -19,7 +19,6 @@ public partial class ViewerPane
     private TableEditor? _table;
     private TableSheetEditor? _sheet;
     private ITableFormat? _tableFormat;
-    private bool _savingTable;
     // 원본에 저장하면 빠지는 것이 있다는 알림에 사용자가 그래도 저장하겠다고 답한 경로.
     private string? _acceptedSaveWarning;
     private DispatcherTimer? _recalculateTimer;
@@ -243,10 +242,7 @@ public partial class ViewerPane
         if (_table is not { } table || _sheet is not { } sheet || _currentPath is null) return;
         UndoButton.IsEnabled = table.CanUndo;
         RedoButton.IsEnabled = table.CanRedo;
-        var name = Path.GetFileName(_currentPath);
-        var marked = table.IsDirty ? $"{name} *" : name;
-        TitleText.Text = marked;
-        if (_header != marked) SetHeader(marked);
+        UpdateSaveUi();
         SetDefaultStatus(DescribeFile(_currentPath, table.Description, table.Sheets.Count > 1 ? sheet.Name : null,
             $"{sheet.Rows.Count}행 × {sheet.ColumnCount}열", _selectionSummary, table.IsDirty ? "저장 안 함" : null, _tableNotice));
         UpdateFormulaBar();
@@ -273,12 +269,7 @@ public partial class ViewerPane
         switch (e.Key)
         {
             case Key.O when ctrl: ShowOpenDialog(); return true;
-            case Key.S when ctrl && shift: SaveTableAs(); return true;
             case Key.P when ctrl: Print(); return true;
-            case Key.S when ctrl:
-                CommitTableInput();
-                Dispatcher.BeginInvoke(() => _ = SaveTableAsync());
-                return true;
             case Key.F when ctrl: FocusFindBox(); return true;
             case Key.F3: FindInTable(forward: !shift); return true;
             case Key.Z when ctrl && !typing: _table?.Undo(); return true;
@@ -316,12 +307,14 @@ public partial class ViewerPane
     }
 
     /// <summary>표를 저장한다. target을 주지 않으면 원본에 저장하되, 원본 형식으로 쓸 수 없거나 빠지는 것이 있으면 먼저 묻는다.</summary>
-    private async Task<bool> SaveTableAsync(string? target = null)
+    private async Task<bool> SaveTableAsync(string? target)
     {
-        if (_table is not { } table || _tableFormat is not { } format || _currentPath is null || _savingTable) return false;
+        CommitTableInput();
+        // 칸에 치던 글자가 표에 들어가고 나서 저장한다.
+        await System.Windows.Threading.Dispatcher.Yield();
+        if (_table is not { } table || _tableFormat is not { } format || _currentPath is null) return false;
         if ((target ?? ResolveTableSavePath()) is not { } path) return false;
         var snapshot = table.Snapshot();
-        _savingTable = true;
         using var busy = Busy($"{Path.GetFileName(path)} 저장하는 중이에요");
         try
         {
@@ -331,19 +324,13 @@ public partial class ViewerPane
             // 빠지는 것이 있다는 알림은 한 번 답했거나 다른 이름으로 저장한 뒤에는 다시 묻지 않는다.
             _acceptedSaveWarning = path;
             table.MarkSaved();
-            FinishDraft();
             ShowStatus($"저장했어요: {Path.GetFileName(path)}");
-            UpdateNavigationButtons();
             return true;
         }
         catch (Exception ex)
         {
             ShowStatus($"저장하지 못했어요: {ex.Message}");
             return false;
-        }
-        finally
-        {
-            _savingTable = false;
         }
     }
 
@@ -371,62 +358,17 @@ public partial class ViewerPane
         }
     }
 
-    private string? AskTableSavePath(string extension)
+    private string? AskTableSavePath(string? extension = null)
     {
         if (_currentPath is null) return null;
-        extension = extension.ToLowerInvariant();
+        extension = (extension ?? _table?.SaveExtension ?? Path.GetExtension(_currentPath)).ToLowerInvariant();
         return AskSavePath(_currentPath, extension, extension is ".xlsx" ? "엑셀 통합 문서" : $"{extension.TrimStart('.').ToUpperInvariant()} 표");
-    }
-
-    private void SaveTableAs()
-    {
-        if (_table is null || _currentPath is null) return;
-        if (AskTableSavePath(_table.SaveExtension ?? Path.GetExtension(_currentPath)) is { } output) _ = SaveTableAsync(output);
-    }
-
-    /// <summary>
-    /// 고친 표를 두고 다른 파일로 넘어가거나 창을 닫기 전에 저장할지 묻는다. 계속해도 되면 true.
-    /// 저장은 화면을 멈추고 끝까지 기다린다.
-    /// </summary>
-    private bool ConfirmLeaveTable()
-    {
-        if (_table is null || _currentPath is null) return true;
-        CommitTableInput();
-        if (_table is not { IsDirty: true } table) return true;
-        var answer = AskLeave(_currentPath);
-        switch (answer)
-        {
-            case MessageBoxResult.Yes:
-                if (ResolveTableSavePath() is not { } path) return false;
-                try
-                {
-                    _tableFormat!.Write(table.Snapshot(), path);
-                    table.MarkSaved();
-                    if (_draft) _currentPath = path;
-                    FinishDraft();
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    AskDialog.Tell(Host, "저장하지 못했어요", ex.Message);
-                    return false;
-                }
-            case MessageBoxResult.No:
-                return true;
-            default:
-                return false;
-        }
     }
 
     private void OnUndoClick(object sender, RoutedEventArgs e) => _table?.Undo();
     private void OnRedoClick(object sender, RoutedEventArgs e) => _table?.Redo();
     private void OnAddRowClick(object sender, RoutedEventArgs e) => InsertRowsAtSelection(below: true);
     private void OnAddColumnClick(object sender, RoutedEventArgs e) => InsertColumnsAtSelection(right: true);
-    private void OnSaveTableClick(object sender, RoutedEventArgs e)
-    {
-        CommitTableInput();
-        _ = SaveTableAsync();
-    }
 }
 
 /// <summary>

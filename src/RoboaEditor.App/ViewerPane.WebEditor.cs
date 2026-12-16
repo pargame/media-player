@@ -16,7 +16,6 @@ public partial class ViewerPane
     // 지금 파일을 편집기로 보고 있는지.
     private bool _webActive;
     private bool _webDirty;
-    private bool _webSaving;
     // 편집기에 파일을 넣는 중인지. 다 들어가기 전에는 문서를 읽거나 고칠 수 없다.
     private bool _webLoading;
 
@@ -91,22 +90,22 @@ public partial class ViewerPane
     }
 
     /// <summary>편집기의 문서를 원래 형식으로 원래 파일에 저장한다. 저장했으면 true.</summary>
-    private async Task<bool> SaveWebEditorAsync()
+    private async Task<bool> SaveWebEditorAsync(string? target)
     {
-        if (!_webActive || _web is null || _currentPath is not { } path || _webSaving) return false;
-        _webSaving = true;
+        if (!_webActive || _web is null || _currentPath is not { } source) return false;
+        var path = target ?? source;
         try
         {
             var bytes = await _web.ExportAsync(_web.Editor.FormatOf(path));
-            if (path != _currentPath) return false;
+            if (source != _currentPath) return false;
             await Task.Run(() => AtomicFile.Write(path, stream => stream.Write(bytes)));
             await _web.NotifySavedAsync(path);
+            _currentPath = path;
             _webDirty = false;
             UpdateTextEditUi();
             ShowStatus("저장했어요");
             // 인쇄·변환·도장이 저장한 내용을 쓰도록 쪽 보기도 새로 연다.
             await ReloadDocumentAsync();
-            FinishDraft();
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -115,40 +114,6 @@ public partial class ViewerPane
             AskDialog.Tell(Host, "저장하지 못했어요", ex.Message);
             return false;
         }
-        finally
-        {
-            _webSaving = false;
-        }
-    }
-
-    /// <summary>
-    /// 편집기에서 고친 내용을 두고 넘어가기 전에 저장할지 묻는다. 계속해도 되면 true.
-    /// 저장하기로 하면 저장이 끝난 뒤 retry로 다시 시작하고 지금은 false를 돌려준다.
-    /// </summary>
-    private bool ConfirmLeaveWebEditor(Action retry, string? action = null)
-    {
-        if (!_webActive || !_webDirty || _currentPath is null) return true;
-        var answer = action is null
-            ? AskLeave(_currentPath)
-            : AskDialog.Ask(Host, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 먼저 저장할까요?",
-                $"저장하지 않으면 마지막으로 저장한 내용으로 {action}해요.", "저장하고 계속", "저장 안 하고 계속");
-        switch (answer)
-        {
-            case MessageBoxResult.Yes:
-                _ = SaveThenAsync(retry);
-                return false;
-            case MessageBoxResult.No:
-                // 넘어가면 편집기의 고친 내용은 버리므로 표시도 지운다. 인쇄처럼 그 자리에 남는 일이면 표시를 그대로 둔다.
-                if (action is null) _webDirty = false;
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private async Task SaveThenAsync(Action retry)
-    {
-        if (await SaveWebEditorAsync()) retry();
     }
 
     /// <summary>편집기를 보고 있을 때의 키. 처리했으면 true. 편집기 안에서 누른 키도 여기로 온다.</summary>
@@ -157,7 +122,7 @@ public partial class ViewerPane
         var control = modifiers.HasFlag(ModifierKeys.Control);
         switch (key)
         {
-            case Key.S when control: _ = _draft ? SaveDraftAsync(null) : SaveWebEditorAsync(); return true;
+            case Key.S when control: SaveByKey(modifiers); return true;
             case Key.O when control: ShowOpenDialog(); return true;
             case Key.P when control: Print(); return true;
             case Key.F11: RequestFullscreen(); return true;
