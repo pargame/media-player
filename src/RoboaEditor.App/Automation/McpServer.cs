@@ -20,7 +20,8 @@ internal static class McpServer
     private const string Instructions =
         "로보아 에디터(동영상·사진·문서·표를 보고 고치는 Windows 앱)를 다룹니다. 사용자의 마우스·키보드는 쓰지 않습니다. " +
         "먼저 get_state와 screenshot으로 지금 화면을 보고, list_controls로 누를 수 있는 것을 확인한 뒤 click·set_text·press_key로 조작합니다. " +
-        "저장할지 묻는 창이나 파일 저장 창이 뜨면 list_controls에 대화 상자로 나오니 set_text와 click으로 답합니다.";
+        "저장할지 묻는 창이나 파일 저장 창이 뜨면 list_controls에 대화 상자로 나오니 set_text와 click으로 답합니다. " +
+        "문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고친 뒤 save_document로 저장합니다.";
 
     private static StreamReader? _appReader;
     private static StreamWriter? _appWriter;

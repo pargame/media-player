@@ -1,10 +1,12 @@
 // 앱(WebEditorView)과 docx-editor.dev 사이를 잇는 페이지. 앱이 보낸 요청({ id, method, params })을 편집기로 옮기고
 // 결과를 { kind: 'reply', id, ok, result | error }로 돌려준다. 그 밖에 알리는 것: ready, failed, dirty, key.
+// 요청: load, export, saved, 그리고 AI 연동이 쓰는 read, edit(document.js).
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import '@docx-editor.dev/core/styles/editor.css';
+import { createDocumentAccess } from './document.js';
 
 const host = window.chrome.webview;
 const send = (message) => host.postMessage(message);
@@ -40,6 +42,8 @@ const setDirty = (value) => {
   bridge.dirty = value;
   send({ kind: 'dirty', dirty: value });
 };
+// AI 연동이 문서를 읽고 고치는 길.
+const documents = createDocumentAccess(() => bridge.editor?.current?.getEditor() ?? null);
 
 function App() {
   const ref = useRef(null);
@@ -93,6 +97,12 @@ const methods = {
   async saved() {
     setDirty(false);
     return true;
+  },
+  read: (params) => documents.read(params),
+  edit(edits) {
+    const result = documents.edit(edits);
+    setDirty(true);
+    return result;
   },
 };
 

@@ -14,6 +14,7 @@ public partial class ViewerPane
 {
     // 칸을 고친 뒤 이만큼 더 고치지 않으면 수식을 다시 계산한다.
     private static readonly TimeSpan RecalculateDelay = TimeSpan.FromMilliseconds(300);
+    private Task? _recalculation;
 
     private TableEditor? _table;
     private TableSheetEditor? _sheet;
@@ -122,11 +123,22 @@ public partial class ViewerPane
             _recalculateTimer.Tick += async (_, _) =>
             {
                 _recalculateTimer.Stop();
-                await RecalculateAsync();
+                await (_recalculation = RecalculateAsync());
             };
         }
         _recalculateTimer.Stop();
         _recalculateTimer.Start();
+    }
+
+    /// <summary>고친 뒤 미뤄 둔 수식 계산을 지금 끝낸다. 표를 읽어 가는 쪽이 계산이 끝난 값을 보게 한다.</summary>
+    private async Task FinishRecalculateAsync()
+    {
+        if (_recalculateTimer is { IsEnabled: true } timer)
+        {
+            timer.Stop();
+            _recalculation = RecalculateAsync();
+        }
+        if (_recalculation is { } running) await running;
     }
 
     private async Task RecalculateAsync()

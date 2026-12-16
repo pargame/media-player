@@ -8,8 +8,12 @@ $ErrorActionPreference = 'Stop'
 $project = Join-Path (Split-Path $PSScriptRoot -Parent) 'web\word-editor'
 Push-Location $project
 try {
-    npm.cmd ci --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+    # Install only when the lock file changed since the last install; a rebuild after a source edit just bundles again.
+    $installed = Join-Path $project 'node_modules\.package-lock.json'
+    if (-not (Test-Path $installed) -or (Get-Item 'package-lock.json').LastWriteTimeUtc -gt (Get-Item $installed).LastWriteTimeUtc) {
+        npm.cmd ci --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+    }
     npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw 'word editor build failed' }
 }

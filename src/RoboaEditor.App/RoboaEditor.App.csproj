@@ -74,6 +74,16 @@
           Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-%(WebEditorDownload.Identity)-editor.ps1&quot; -Destination &quot;$(WebEditorVendor)\%(WebEditorDownload.Identity)&quot;" />
   </Target>
 
+  <!-- Word 편집기 본체는 web\word-editor의 소스를 묶어 만든다. 소스가 묶어 둔 것보다 새로우면 다시 묶는다. -->
+  <ItemGroup>
+    <WordEditorSource Include="$(MSBuildProjectDirectory)\..\..\web\word-editor\src\**\*;$(MSBuildProjectDirectory)\..\..\web\word-editor\build.mjs;$(MSBuildProjectDirectory)\..\..\web\word-editor\package-lock.json" />
+  </ItemGroup>
+
+  <Target Name="BundleWordEditor" BeforeTargets="BeforeBuild" DependsOnTargets="FetchWebEditors"
+          Inputs="@(WordEditorSource)" Outputs="$(WebEditorVendor)\word\editor.js">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\scripts\fetch-word-editor.ps1&quot; -Destination &quot;$(WebEditorVendor)\word&quot;" />
+  </Target>
+
   <Target Name="CollectWebEditorFiles">
     <ItemGroup>
       <_WebEditorOwn Include="WebEditors\**\*" />

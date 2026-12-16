@@ -28,6 +28,7 @@ internal static class AutomationTools
     // 단추를 누른 뒤 이만큼 기다려도 끝나지 않으면, 저장할지 묻는 창처럼 사람의 답을 기다리는 창이 뜬 것으로 본다.
     private static readonly TimeSpan ActionWait = TimeSpan.FromSeconds(2.5);
     private static readonly TimeSpan DialogSettle = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan DocumentWait = TimeSpan.FromSeconds(90);
     private const string MenuPrefix = "menu:";
     private const int MaxTextLength = 200;
 
@@ -70,9 +71,10 @@ internal static class AutomationTools
                 ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("select", "new", "close") },
                 ["index"] = new JsonObject { ["type"] = "integer" },
             }, "action"),
+        .. DocumentTools.Definitions(),
     ];
 
-    private static JsonObject Tool(string name, string description, JsonObject properties, params string[] required)
+    internal static JsonObject Tool(string name, string description, JsonObject properties, params string[] required)
     {
         var schema = new JsonObject { ["type"] = "object", ["properties"] = properties };
         if (required.Length > 0) schema["required"] = new JsonArray(required.Select(r => (JsonNode)r).ToArray());
@@ -94,6 +96,9 @@ internal static class AutomationTools
                 "click" => Click(String(args, "target")),
                 "set_text" => SetText(String(args, "target"), String(args, "text"), args.TryGetProperty("submit", out var s) && s.ValueKind == JsonValueKind.True),
                 "press_key" => PressKey(String(args, "key")),
+                _ when DocumentTools.Handles(tool) => AwaitOnUI(
+                    () => ActiveWindow() is { } window ? DocumentTools.RunAsync(window.ActivePane, tool, args) : throw new EditException("열린 창이 없어요"),
+                    DocumentWait),
                 "tab" => Tab(String(args, "action"), args.TryGetProperty("index", out var i) && i.TryGetInt32(out var n) ? n : null),
                 _ => AutomationResult.Fail($"모르는 도구예요: {tool}"),
             };
@@ -134,6 +139,32 @@ internal static class AutomationTools
         if (dialogs.Count > 0)
             return AutomationResult.Ok($"{done}. 답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(d => d.Title))}. list_controls로 단추와 입력 칸을 보고 click·set_text로 답해 주세요.");
         return AutomationResult.Ok(finished ? done : $"{done}. 아직 끝나지 않았어요. 조금 뒤 get_state로 확인해 주세요.");
+    }
+
+    /// <summary>
+    /// UI 스레드에서 도는 비동기 일(문서 읽기·고치기·저장)을 끝까지 기다려 그 결과 글을 돌려준다.
+    /// 저장할지 묻는 창처럼 사람의 답을 기다리는 창이 떠서 멈췄으면 그 창을 알려 준다.
+    /// </summary>
+    private static AutomationResult AwaitOnUI(Func<Task<string>> work, TimeSpan timeout)
+    {
+        var task = UI.InvokeAsync(work, DispatcherPriority.Normal).Task.Unwrap();
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            // 거의 모든 일은 금방 끝난다. 대화 상자를 찾는 일은 느리므로 한참 안 끝날 때만 한다.
+            while (!task.Wait(started.Elapsed < ActionWait ? ActionWait : DialogSettle))
+            {
+                var dialogs = Win32Dialogs();
+                if (dialogs.Count > 0)
+                    return AutomationResult.Ok($"답을 기다리는 창이 떴어요: {string.Join(", ", dialogs.Select(d => d.Title))}. list_controls로 단추와 입력 칸을 보고 click·set_text로 답해 주세요.");
+                if (started.Elapsed > timeout) return AutomationResult.Fail("시간이 너무 오래 걸려서 기다리기를 그만뒀어요. 조금 뒤 get_state로 확인해 주세요");
+            }
+            return AutomationResult.Ok(task.Result);
+        }
+        catch (AggregateException ex)
+        {
+            return AutomationResult.Fail(ex.InnerException is TimeoutException ? "편집기가 답하지 않아요. 조금 뒤 다시 불러 주세요" : (ex.InnerException ?? ex).Message);
+        }
     }
 
     private static IEnumerable<MainWindow> Windows() => Application.Current.Windows.OfType<MainWindow>();

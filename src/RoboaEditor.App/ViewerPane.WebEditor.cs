@@ -17,6 +17,8 @@ public partial class ViewerPane
     private bool _webActive;
     private bool _webDirty;
     private bool _webSaving;
+    // 편집기에 파일을 넣는 중인지. 다 들어가기 전에는 문서를 읽거나 고칠 수 없다.
+    private bool _webLoading;
 
     /// <summary>편집기로 파일을 연다. 열었으면 true, 띄우지 못했으면 false이고 그때는 쪽으로 그린 보기를 쓴다.</summary>
     private async Task<bool> ShowWebEditorAsync(WebEditor editor, string path, int version)
@@ -44,6 +46,7 @@ public partial class ViewerPane
             // 엔진이 창 크기를 알아야 그릴 수 있으므로 자리는 잡아 두고, 다 열릴 때까지는 여는 중 화면 아래에 숨겨 둔다.
             WebEditorSlot.Visibility = Visibility.Visible;
             WebEditorSlot.Opacity = 0;
+            _webLoading = true;
             await _web.LoadAsync(path);
             if (version != _openVersion) return true;
             _webActive = true;
@@ -60,6 +63,10 @@ public partial class ViewerPane
             UpdateWebEditorSurface();
             return false;
         }
+        finally
+        {
+            if (version == _openVersion) _webLoading = false;
+        }
     }
 
     /// <summary>편집기를 치운다. 다른 파일을 띄우기 직전에 부른다. 같은 탭에서 다시 쓰도록 화면은 남겨 둔다.</summary>
@@ -67,6 +74,7 @@ public partial class ViewerPane
     {
         _webActive = false;
         _webDirty = false;
+        _webLoading = false;
         UpdateWebEditorSurface();
     }
 

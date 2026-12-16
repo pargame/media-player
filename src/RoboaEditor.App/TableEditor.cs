@@ -183,7 +183,10 @@ public sealed class TableEditor
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>body 안에서 한 변경을 실행 취소 한 번으로 되돌릴 수 있게 묶는다.</summary>
+    /// <summary>
+    /// body 안에서 한 변경을 실행 취소 한 번으로 되돌릴 수 있게 묶는다. body가 도중에 실패하면 그때까지 한 변경을 되돌리고
+    /// 기록도 남기지 않아서, 묶음은 다 들어가거나 하나도 들어가지 않는다.
+    /// </summary>
     public void Batch(Action body)
     {
         if (_batch is not null)
@@ -192,15 +195,19 @@ public sealed class TableEditor
             return;
         }
         _batch = [];
+        var done = false;
         try
         {
             body();
+            done = true;
         }
         finally
         {
             var edits = _batch;
             _batch = null;
-            if (edits.Count > 0)
+            if (!done)
+                for (var i = edits.Count - 1; i >= 0; i--) edits[i].Undo();
+            else if (edits.Count > 0)
                 Push(new Edit(
                     edits[0].Sheet,
                     edits.SelectMany(e => e.Changes).ToList(),

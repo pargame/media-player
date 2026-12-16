@@ -11,6 +11,7 @@
 // 앱(WebEditorView)과 rhwp-studio 사이를 잇는 페이지. 앱이 보낸 요청({ id, method, params })을 편집기 API로 옮기고
 // 결과를 { kind: 'reply', id, ok, result | error }로 돌려준다. 그 밖에 알리는 것: ready, failed, dirty, key.
 import { createEditor } from './roboa-editor-bridge/index.js';
+import { connectDocument } from './roboa-document.js';
 
 const host = window.chrome.webview;
 const send = (message) => host.postMessage(message);
@@ -81,7 +82,15 @@ function toBase64(bytes) {
 const fromBase64 = (text) => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 
 let editor;
+// AI 연동이 문서를 읽고 고치는 길. 처음 쓸 때 편집기에 붙는다.
+let documents;
 const methods = {
+  read: (params) => documents.read(params),
+  async edit(edits) {
+    const result = await documents.edit(edits);
+    window.probeDirty?.();
+    return result;
+  },
   async load({ name, data }) {
     const result = await editor.loadFile(fromBase64(data), name, { skipUnsavedGuard: true, suppressDialogs: true });
     dirty = false;
@@ -109,7 +118,9 @@ host.addEventListener('message', async (event) => {
 
 try {
   editor = await createEditor('#editor', { studioUrl: '/viewer.html' });
-  adoptFrame(document.querySelector('#editor iframe'));
+  const frame = document.querySelector('#editor iframe');
+  adoptFrame(frame);
+  documents = connectDocument(frame);
   send({ kind: 'ready' });
 } catch (error) {
   send({ kind: 'failed', message: String(error?.message ?? error) });

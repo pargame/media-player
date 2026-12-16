@@ -263,6 +263,12 @@ internal sealed class WebEditorView : IDisposable
     /// <summary>꺼낸 내용을 파일에 썼음을 알린다. 편집기는 고친 내용이 없는 상태가 된다.</summary>
     public Task NotifySavedAsync(string path) => CallAsync("saved", new { name = Path.GetFileName(path) });
 
+    /// <summary>
+    /// 편집기의 문서를 읽거나(read) 고치라고(edit) 연결 페이지에 넘기고 답을 그대로 받는다. AI 연동이 쓴다.
+    /// 페이지가 거절하면 그 이유를 담은 InvalidDataException이 난다.
+    /// </summary>
+    public Task<JsonElement> RequestAsync(string method, JsonElement parameters) => CallAsync(method, parameters);
+
     /// <summary>편집기에 키보드 포커스를 준다.</summary>
     public void Focus() => _view.Focus();
 

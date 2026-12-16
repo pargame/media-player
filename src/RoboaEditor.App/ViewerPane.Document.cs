@@ -1,0 +1,126 @@
+using System.IO;
+using System.Text.Json;
+using RoboaEditor.App.Automation;
+
+namespace RoboaEditor.App;
+
+// AI 연동(Automation/DocumentTools)이 이 탭의 문서를 읽고 고치고 저장하는 곳. 형식마다 사람이 고칠 때와 같은 길을 탄다:
+// 표는 TableEditor, 텍스트·마크다운은 글 고치기 입력 상자, 한글·Word는 웹 편집기. 그래서 고친 내용이 화면에 바로 보이고
+// 실행 취소와 저장 여부 표시도 사람이 고친 것과 똑같이 된다.
+public partial class ViewerPane
+{
+    private static readonly TimeSpan WebRequestTimeout = TimeSpan.FromSeconds(60);
+
+    private enum DocumentSurface { Table, Web, Text }
+
+    /// <summary>지금 탭에서 읽고 고칠 수 있는 문서가 무엇인지. 없으면 이유를 알려 준다.</summary>
+    private (DocumentSurface Surface, string Path) AutomationDocument()
+    {
+        if (_pendingPath is not null || _webLoading) throw new EditException("아직 파일을 여는 중이에요. 잠시 뒤 다시 불러 주세요");
+        if (_currentPath is not { } path || _kind == MediaKind.None) throw new EditException("이 탭에 열린 문서가 없어요. open_files로 먼저 열어 주세요");
+        if (_kind == MediaKind.Table && _table is not null) return (DocumentSurface.Table, path);
+        if (_kind == MediaKind.Document && _webActive && _web is not null) return (DocumentSurface.Web, path);
+        if (_kind == MediaKind.Document && _textFormat is not null) return (DocumentSurface.Text, path);
+        throw new EditException(_kind == MediaKind.Document
+            ? $"{Path.GetExtension(path)} 문서는 글로 읽거나 고칠 수 없어요. 한글(hwp·hwpx)·Word(docx)·마크다운·텍스트·CSV·엑셀만 돼요. 화면은 screenshot으로 볼 수 있어요"
+            : "동영상·사진은 문서가 아니라서 읽거나 고칠 수 없어요");
+    }
+
+    internal async Task<string> ReadDocumentAsync(JsonElement args)
+    {
+        var (surface, path) = AutomationDocument();
+        var title = Path.GetFileName(path);
+        switch (surface)
+        {
+            case DocumentSurface.Table:
+                CommitTableInput();
+                await FinishRecalculateAsync();
+                return TableDocument.Read(_table!, _sheet, title, args);
+            case DocumentSurface.Web:
+                var result = await _web!.RequestAsync("read", args).WaitAsync(WebRequestTimeout);
+                return DocumentTools.RenderRead(title, result, DocumentTools.Text(args, "find"));
+            default:
+                var format = _textFormat!;
+                var text = _textDocument is not null ? TextEditBox.Text : (await Task.Run(() => format.ReadText(path))).Text;
+                return TextEdits.Read(text, title, args);
+        }
+    }
+
+    internal async Task<string> EditDocumentAsync(JsonElement edits)
+    {
+        var (surface, path) = AutomationDocument();
+        // 틀린 모양은 어느 형식이든 여기서 먼저 걸러 낸다.
+        _ = DocumentTools.Edits(edits).Count();
+        switch (surface)
+        {
+            case DocumentSurface.Table:
+            {
+                CommitTableInput();
+                var (notes, touched) = TableDocument.Edit(_table!, _sheet, edits);
+                if (touched is not null) ShowSheet(touched);
+                return DocumentTools.Done(notes, false);
+            }
+            case DocumentSurface.Web:
+            {
+                if (StampMode) throw new EditException("도장을 넣는 중에는 문서를 고칠 수 없어요. 도장 패널을 닫고 다시 불러 주세요");
+                var web = _web!;
+                var result = await web.RequestAsync("edit", edits).WaitAsync(WebRequestTimeout);
+                if (_web == web && path == _currentPath && !_webDirty)
+                {
+                    _webDirty = true;
+                    UpdateTextEditUi();
+                }
+                return DocumentTools.RenderEdit(result);
+            }
+            default:
+            {
+                if (_textDocument is null) await SetTextEditingAsync(true);
+                if (_textDocument is null || path != _currentPath) throw new EditException($"글 고치기를 시작하지 못했어요. {StatusText.Text}".TrimEnd());
+                var before = TextEditBox.Text;
+                var plan = TextEdits.Build(before, edits);
+                // 줄 수가 달라지는 고치기가 있으면 줄 번호가 밀린다.
+                var moved = plan.Changes.Any(c => c.Text.Contains('\n') || before.AsSpan(c.Start, c.Length).Contains('\n'));
+                // 뒤에서부터 바꿔 앞쪽 자리가 밀리지 않게 하고, 한 묶음으로 넣어 실행 취소 한 번에 되돌아가게 한다.
+                TextEditBox.BeginChange();
+                try
+                {
+                    for (var i = plan.Changes.Count - 1; i >= 0; i--)
+                    {
+                        TextEditBox.Select(plan.Changes[i].Start, plan.Changes[i].Length);
+                        TextEditBox.SelectedText = plan.Changes[i].Text;
+                    }
+                    TextEditBox.Select(plan.Changes.Count > 0 ? plan.Changes[0].Start : 0, 0);
+                }
+                finally
+                {
+                    TextEditBox.EndChange();
+                }
+                return DocumentTools.Done(plan.Notes, moved);
+            }
+        }
+    }
+
+    internal async Task<string> SaveDocumentAsync()
+    {
+        var (surface, path) = AutomationDocument();
+        var saved = false;
+        switch (surface)
+        {
+            case DocumentSurface.Table:
+                CommitTableInput();
+                if (_table is not { IsDirty: true }) return "고친 내용이 없어서 저장하지 않았어요";
+                saved = await SaveTableAsync();
+                break;
+            case DocumentSurface.Web:
+                if (!_webDirty) return "고친 내용이 없어서 저장하지 않았어요";
+                saved = await SaveWebEditorAsync();
+                break;
+            default:
+                if (_textDocument is null || !_textDirty) return "고친 내용이 없어서 저장하지 않았어요";
+                saved = SaveText();
+                break;
+        }
+        // 다른 이름으로 저장했으면 파일이 바뀌어 있다.
+        return saved ? $"저장했어요: {_currentPath ?? path}" : throw new EditException($"저장하지 않았어요. {StatusText.Text}".TrimEnd());
+    }
+}
