@@ -93,9 +93,19 @@ internal static class AutomationTools
         return new JsonObject { ["name"] = name, ["description"] = description, ["inputSchema"] = schema };
     }
 
+    /// <summary>앱 안 AI 채팅에는 주지 않는 도구. 채팅에서 고친 것은 편집본으로 띄우기만 하고 저장은 사용자가 단추로 한다.</summary>
+    public static bool IsSaving(string tool) => tool is "save_document" or "save_image";
+
+    // 채팅이 저장 단추를 대신 눌러 저장하지 못하게 한다. "다른 형식으로 저장"처럼 새 파일을 만드는 일은 막지 않는다.
+    private static bool SavesForUser(string? label) => label is not null
+        && (label == "저장" || label.StartsWith("저장 (", StringComparison.Ordinal) || label is "다른 이름으로 저장" or "원본에 저장" or "새 파일로 저장" or "버리기" or "편집본 버리기");
+
+    private const string UserSaves = "저장하거나 편집본을 버리는 것은 사용자가 직접 해요. 아래쪽 단추로 할 수 있다고 알려 주세요";
+
     /// <summary>도구를 실행한다. 앱의 UI 스레드가 아닌 스레드에서 부른다.</summary>
     public static AutomationResult Execute(string tool, JsonElement args)
     {
+        if (FromChat.Value && IsSaving(tool)) return AutomationResult.Fail(UserSaves);
         Interlocked.Increment(ref _running);
         try
         {
@@ -482,6 +492,7 @@ internal static class AutomationTools
             var path = target[MenuPrefix.Length..];
             var item = OnUI(() => ActiveWindow() is { } window ? FindMenuItem(window.BuildMenuItems(), path) : null);
             if (item is null) return AutomationResult.Fail($"창 메뉴에 \"{path}\" 항목이 없어요. list_controls로 이름을 확인해 주세요");
+            if (FromChat.Value && SavesForUser(path)) return AutomationResult.Fail(UserSaves);
             return RunOnUI(() => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item)), $"메뉴 \"{path}\"를 골랐어요");
         }
 
@@ -489,6 +500,7 @@ internal static class AutomationTools
         if (control is not null)
         {
             if (!control.Enabled) return AutomationResult.Fail($"\"{target}\"는 지금 누를 수 없어요");
+            if (FromChat.Value && SavesForUser(control.Label)) return AutomationResult.Fail(UserSaves);
             return RunOnUI(() =>
             {
                 if (control.Element is MenuItem menuItem) MenuClick.Invoke(menuItem, null);

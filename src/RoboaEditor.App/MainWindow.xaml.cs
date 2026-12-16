@@ -77,7 +77,7 @@ public partial class MainWindow : Window
 
     private void AddTab(string? path) => AddTab(new ViewerPane(_plugins.Fork(), path));
 
-    private void AddTab(ViewerPane pane)
+    private void AddTab(ViewerPane pane, int? at = null)
     {
         var name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
         var close = new Button
@@ -121,9 +121,10 @@ public partial class MainWindow : Window
 
         pane.Visibility = Visibility.Collapsed;
         pane.ApplyFullscreen(_fullscreen);
-        _tabs.Add(tab);
-        TabStrip.Children.Add(header);
-        Panes.Children.Add(pane);
+        var index = at ?? _tabs.Count;
+        _tabs.Insert(index, tab);
+        TabStrip.Children.Insert(index, header);
+        if (!Panes.Children.Contains(pane)) Panes.Children.Add(pane);
         UpdateHeader(tab);
         Select(tab);
     }
@@ -401,7 +402,7 @@ public partial class MainWindow : Window
     {
         foreach (var window in All)
             foreach (var tab in window._tabs)
-                if (tab.Pane.FilePath is { } open && string.Equals(FullPath(open), path, StringComparison.OrdinalIgnoreCase))
+                if (SameFile(tab.Pane, path))
                     return (window, tab);
         return null;
     }

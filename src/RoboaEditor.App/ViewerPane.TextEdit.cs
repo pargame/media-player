@@ -44,9 +44,20 @@ public partial class ViewerPane
 
     private void OnSaveTextClick(object sender, RoutedEventArgs e) => SaveText();
 
+    // 편집본은 고친 결과만 보여 주고, 사용자가 글 고치기를 켜면 원문 칸을 편다.
+    private bool _draftSource;
+
+    /// <summary>원문 입력 상자가 화면에 나와 있는지.</summary>
+    private bool TextSourceShown => TextEditing && (!_draft || _draftSource || _previewFormat is null);
+
     private async Task SetTextEditingAsync(bool on)
     {
         if (on == TextEditing)
+        {
+            RefreshPins();
+            return;
+        }
+        if (!on && _draft)
         {
             RefreshPins();
             return;
@@ -102,7 +113,7 @@ public partial class ViewerPane
             Motion.FadeIn(TextEditHost, rise: 8);
             TextEditBox.CaretIndex = 0;
             TextEditBox.ScrollToHome();
-            Keyboard.Focus(TextEditBox);
+            if (!Automation.AutomationTools.SuppressFocus) Keyboard.Focus(TextEditBox);
         }
         else if (paragraphs is not null)
         {
@@ -129,7 +140,12 @@ public partial class ViewerPane
     private void ShowTextPreview(bool on)
     {
         TextPreview.Visibility = TextPreviewSplitter.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        TextSourceColumn.Width = new GridLength(1, GridUnitType.Star);
+        // 편집본은 고친 결과만 보인다.
+        var source = !on || TextSourceShown;
+        TextEditBox.Visibility = source ? Visibility.Visible : Visibility.Collapsed;
+        if (!source) TextPreviewSplitter.Visibility = Visibility.Collapsed;
+        TextSourceColumn.MinWidth = source ? 160 : 0;
+        TextSourceColumn.Width = source ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         TextPreviewColumn.Width = on ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         TextPreviewColumn.MinWidth = on ? 160 : 0;
     }
@@ -236,6 +252,7 @@ public partial class ViewerPane
         _textDirty = false;
         _textSaved = true;
         UpdateTextEditUi();
+        FinishDraft();
         ShowStatus("저장했어요");
         return true;
     }
@@ -244,7 +261,7 @@ public partial class ViewerPane
     private bool ConfirmLeaveText()
     {
         if (!TextEditing || !_textDirty || _currentPath is null) return true;
-        var answer = MessageBox.Show(Host, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장할까요?", AppTitle,
+        var answer = MessageBox.Show(Host, LeaveQuestion(_currentPath), AppTitle,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         return answer switch
         {
@@ -258,6 +275,7 @@ public partial class ViewerPane
     private void ClearTextEdit()
     {
         _textDocument = null;
+        _draftSource = false;
         _paragraphDocument = null;
         _paragraphLines = [];
         _textDirty = false;
@@ -279,7 +297,7 @@ public partial class ViewerPane
         TextEditHost.Visibility = _textDocument is not null ? Visibility.Visible : Visibility.Collapsed;
         ParagraphEditHost.Visibility = _paragraphDocument is not null ? Visibility.Visible : Visibility.Collapsed;
         RefreshPins();
-        SaveTextButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
+        SaveTextButton.Visibility = editing && !_draft ? Visibility.Visible : Visibility.Collapsed;
         SaveTextButton.IsEnabled = _textDirty;
         // 고치는 동안에는 쪽으로 그린 문서를 다루는 단추를 치운다. 저장하기 전의 문서가 인쇄되거나 도장이 얹히지 않게 한다.
         // 편집기는 쪽을 스스로 넘기므로 쪽 단추도 치운다.
@@ -290,9 +308,9 @@ public partial class ViewerPane
         var name = Path.GetFileName(path);
         var marked = _textDirty || _webDirty ? $"{name} *" : name;
         TitleText.Text = marked;
-        if (Header != marked) SetHeader(marked);
-        if (editing) SetDefaultStatus(DescribeFile(path, "고치는 중", _textDirty ? "저장 안 함" : null));
-        else if (_webActive && _web is not null) SetDefaultStatus(DescribeFile(path, _web.Editor.Name, _webDirty ? "저장 안 함" : null));
+        if (_header != marked) SetHeader(marked);
+        if (editing) SetDefaultStatus(DescribeFile(path, _draft ? "AI가 고친 편집본" : "고치는 중", _textDirty ? "저장 안 함" : null));
+        else if (_webActive && _web is not null) SetDefaultStatus(DescribeFile(path, _draft ? "AI가 고친 편집본" : _web.Editor.Name, _webDirty ? "저장 안 함" : null));
         else if (_document is { } shown) SetDefaultStatus(DescribeFile(path, $"{shown.PageCount}쪽"));
     }
 

@@ -25,6 +25,11 @@ public partial class ViewerPane
     /// </summary>
     public IEnumerable<Control> FileMenuItems()
     {
+        if (_draft)
+        {
+            foreach (var item in DraftMenuItems()) yield return item;
+            yield break;
+        }
         var editor = _webActive && !StampMode;
         if (_kind == MediaKind.Table)
         {

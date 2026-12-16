@@ -9,12 +9,12 @@ using RoboaEditor.App.Automation;
 
 namespace RoboaEditor.Tests;
 
-// 앱 안 AI 채팅이 Claude에게 주는 도구는 MCP 서버가 알리는 도구와 같아야 한다.
+// 앱 안 AI 채팅이 Claude에게 주는 도구는, 사용자가 직접 할 저장만 빼고 MCP 서버가 알리는 도구와 같아야 한다.
 public static class AgentTests
 {
-    public static void AI_채팅의_도구는_MCP_도구를_그대로_옮긴다()
+    public static void AI_채팅의_도구는_저장만_빼고_MCP_도구를_그대로_옮긴다()
     {
-        var definitions = AutomationTools.Definitions().Select(d => d!.AsObject()).ToList();
+        var definitions = AutomationTools.Definitions().Select(d => d!.AsObject()).Where(d => d["name"]!.GetValue<string>() is not ("save_document" or "save_image")).ToList();
         var tools = AgentConversation.BuildTools();
         Check.Equal(definitions.Count, tools.Count);
         for (var i = 0; i < tools.Count; i++)
@@ -30,6 +30,20 @@ public static class AgentTests
             var expected = definition["inputSchema"]!["properties"]!.AsObject().Select(p => p.Key).Order().ToList();
             var actual = schema.TryGetProperty("properties", out var properties) ? properties.EnumerateObject().Select(p => p.Name).Order().ToList() : [];
             Check.Equal(string.Join(",", expected), string.Join(",", actual), $"{tool.Name}의 속성");
+        }
+    }
+
+    public static void 채팅에서는_저장하는_도구를_불러도_저장하지_않는다()
+    {
+        AutomationTools.FromChat.Value = true;
+        try
+        {
+            foreach (var tool in new[] { "save_document", "save_image" })
+                Check.True(AutomationTools.Execute(tool, default) is { IsError: true } refused && refused.Text.Contains("사용자가 직접"), tool);
+        }
+        finally
+        {
+            AutomationTools.FromChat.Value = false;
         }
     }
 

@@ -493,6 +493,12 @@
                                 ToolTip="오른쪽에 열 추가 · 오른쪽 클릭하면 더 많은 메뉴" Click="OnAddColumnClick" />
                         <Button x:Name="SaveTableButton" Style="{StaticResource IconButton}" Content="&#xE74E;"
                                 ToolTip="저장 (Ctrl+S)" Click="OnSaveTableClick" />
+                        <!-- AI가 고친 편집본을 어떻게 할지 고르는 단추(ViewerPane.Draft.cs) -->
+                        <StackPanel x:Name="DraftActions" Orientation="Horizontal" Visibility="Collapsed">
+                            <Button x:Name="DraftOverwriteButton" Style="{StaticResource TextButton}" Content="원본에 저장" Click="OnDraftOverwriteClick" />
+                            <Button x:Name="DraftSaveAsButton" Style="{StaticResource TextButton}" Content="새 파일로 저장" Click="OnDraftSaveAsClick" />
+                            <Button x:Name="DraftDiscardButton" Style="{StaticResource TextButton}" Content="버리기" Click="OnDraftDiscardClick" />
+                        </StackPanel>
                         <Button x:Name="NextFileButton" Style="{StaticResource IconButton}" Content="&#xE893;"
                                 ToolTip="다음 파일 (PageDown)" Click="OnNextFileClick" />
                         <Button x:Name="SpeedButton" Style="{StaticResource TextButton}" Content="1×"

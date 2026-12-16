@@ -35,7 +35,8 @@ internal sealed class AgentConversation
         "사진은 view_image로 보고 edit_image로 고칩니다. 고치면 결과 그림을 돌려받으니, 자리가 맞는지 보고 어긋났으면 되돌려 다시 합니다. 작은 글씨나 얼굴은 그 부분만 크게 보고 자리를 짚습니다. " +
         "사진에 없는 것을 새로 그리거나 물건을 감쪽같이 지우는 일, 복잡한 배경에서 사람만 오려 내는 일은 할 수 없으니 그렇게 말합니다. " +
         "지금 무엇이 열려 있는지는 get_state로 보고, 화면 모양이 궁금할 때만 screenshot을 씁니다. 단추·메뉴는 list_controls로 확인한 뒤 click·set_text로 다룹니다. " +
-        "고친 내용은 사용자가 저장하라고 하거나 저장까지 맡긴 것이 분명할 때만 save_document나 save_image로 저장합니다. 원본을 덮어쓰기 전에 애매하면 먼저 물어봅니다. " +
+        "화면의 단추를 누르는 도구는 화면이 번잡해지니, 문서·사진 도구로 할 수 없는 일(다른 형식으로 바꾸기, 인쇄 등)을 시켰을 때만 씁니다. 글 고치기나 사진 고치기 같은 편집 화면은 켜지 않습니다. " +
+        "고친 결과는 저장하지 않은 편집본으로 새 탭에 나타나고 원본은 그대로입니다. 저장은 사용자가 직접 하니 저장하겠다고 하거나 저장했다고 말하지 않습니다. 저장해 달라고 하면 아래쪽의 [원본에 저장]이나 [새 파일로 저장]을 누르면 된다고 알려 줍니다. " +
         "답은 한국어로, 사용자가 이해하기 쉬운 말로 짧게 합니다. 무엇을 했는지와 결과를 말하고, 도구 이름이나 내부 주소(p3, L2 같은 것)는 꼭 필요할 때만 씁니다.";
 
     private static readonly IReadOnlyDictionary<string, string> ToolLabels = new Dictionary<string, string>
@@ -50,10 +51,8 @@ internal sealed class AgentConversation
         ["tab"] = "탭 다루기",
         ["read_document"] = "문서 읽기",
         ["edit_document"] = "문서 고치기",
-        ["save_document"] = "저장하기",
         ["view_image"] = "사진 보기",
         ["edit_image"] = "사진 고치기",
-        ["save_image"] = "사진 저장하기",
     };
 
     private static readonly Lazy<List<BetaToolUnion>> Tools = new(BuildTools);
@@ -166,13 +165,13 @@ internal sealed class AgentConversation
         return new() { ToolUseID = id, Content = parts, IsError = outcome.IsError };
     }
 
-    /// <summary>MCP 서버가 알리는 도구 정의를 그대로 Claude API의 도구로 옮긴다.</summary>
+    /// <summary>MCP 서버가 알리는 도구 정의를, 저장하는 도구만 빼고 그대로 Claude API의 도구로 옮긴다.</summary>
     internal static List<BetaToolUnion> BuildTools()
     {
         var tools = new List<BetaToolUnion>();
         foreach (var node in AutomationTools.Definitions())
         {
-            if (node is not JsonObject definition) continue;
+            if (node is not JsonObject definition || AutomationTools.IsSaving(definition["name"]!.GetValue<string>())) continue;
             var schema = definition["inputSchema"] as JsonObject;
             var properties = new Dictionary<string, JsonElement>();
             foreach (var (name, value) in schema?["properties"] as JsonObject ?? [])

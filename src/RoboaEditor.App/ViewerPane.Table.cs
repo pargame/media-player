@@ -187,6 +187,8 @@ public partial class ViewerPane
         row = Math.Clamp(row, 0, sheet.Rows.Count - 1);
         column = Math.Clamp(column, 0, TableView.Columns.Count - 1);
         SelectCell(row, column);
+        // AI가 표를 여는 동안 채팅에 치던 글이 표로 들어가지 않게 한다.
+        if (Shell?.TypingInChat == true) return;
         TableView.UpdateLayout();
         if (TableView.ItemContainerGenerator.ContainerFromIndex(row) is DataGridRow container &&
             TableView.Columns[column].GetCellContent(container)?.Parent is DataGridCell cell)
@@ -244,7 +246,7 @@ public partial class ViewerPane
         var name = Path.GetFileName(_currentPath);
         var marked = table.IsDirty ? $"{name} *" : name;
         TitleText.Text = marked;
-        if (Header != marked) SetHeader(marked);
+        if (_header != marked) SetHeader(marked);
         SetDefaultStatus(DescribeFile(_currentPath, table.Description, table.Sheets.Count > 1 ? sheet.Name : null,
             $"{sheet.Rows.Count}행 × {sheet.ColumnCount}열", _selectionSummary, table.IsDirty ? "저장 안 함" : null, _tableNotice));
         UpdateFormulaBar();
@@ -329,6 +331,7 @@ public partial class ViewerPane
             // 빠지는 것이 있다는 알림은 한 번 답했거나 다른 이름으로 저장한 뒤에는 다시 묻지 않는다.
             _acceptedSaveWarning = path;
             table.MarkSaved();
+            FinishDraft();
             ShowStatus($"저장했어요: {Path.GetFileName(path)}");
             UpdateNavigationButtons();
             return true;
@@ -392,7 +395,7 @@ public partial class ViewerPane
         if (_table is null || _currentPath is null) return true;
         CommitTableInput();
         if (_table is not { IsDirty: true } table) return true;
-        var answer = MessageBox.Show(Host, $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장할까요?", AppTitle,
+        var answer = MessageBox.Show(Host, LeaveQuestion(_currentPath), AppTitle,
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         switch (answer)
         {
@@ -402,6 +405,8 @@ public partial class ViewerPane
                 {
                     _tableFormat!.Write(table.Snapshot(), path);
                     table.MarkSaved();
+                    if (_draft) _currentPath = path;
+                    FinishDraft();
                     return true;
                 }
                 catch (Exception ex)

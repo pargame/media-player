@@ -97,7 +97,7 @@ public partial class ViewerPane : IPhotoHost
         {
             ImageView.Source = image;
             _previewBase = null;
-            if (_currentPath is { } path && File.Exists(path)) SetDefaultStatus(DescribeFile(path, $"{image.PixelWidth} × {image.PixelHeight}", photo.IsDirty ? "고치는 중" : null));
+            if (_currentPath is { } path && File.Exists(path)) SetDefaultStatus(DescribeFile(path, $"{image.PixelWidth} × {image.PixelHeight}", !photo.IsDirty ? null : _draft ? "AI가 고친 편집본" : "고치는 중"));
         }
         if (!PhotoPending) HidePhotoPreview();
         _photoOverlay.SetPhoto(image.PixelWidth, image.PixelHeight);
@@ -299,7 +299,7 @@ public partial class ViewerPane : IPhotoHost
         if (!PhotoMode) return false;
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-        if (ctrl && e.Key == Key.S)
+        if (ctrl && e.Key == Key.S && !_draft)
         {
             _ = SavePhotoFromUserAsync(shift);
             return true;
@@ -437,6 +437,7 @@ public partial class ViewerPane : IPhotoHost
         SetHeader(Path.GetFileName(path));
         SetDefaultStatus(DescribeFile(path, $"{image.PixelWidth} × {image.PixelHeight}"));
         UpdateNavigationButtons();
+        FinishDraft();
         ShowStatus($"저장했어요: {Path.GetFileName(path)}");
         return true;
     }
@@ -506,9 +507,20 @@ public partial class ViewerPane : IPhotoHost
         var photo = AutomationPhoto();
         if (_stamps.Count > 0) throw new EditException("사진에 놓은 도장이 있어요. 도장을 저장하거나 뺀 다음 다시 불러 주세요");
         var edits = args.ValueKind == JsonValueKind.Object && args.TryGetProperty("edits", out var list) ? list : default;
+        var show = !args.TryGetProperty("show", out var wanted) || wanted.ValueKind != JsonValueKind.False;
+        if (PhotoTools.HistoryOp(edits) is { } history) return await ApplyPhotoEditsAsync([], history, show);
+        // AI는 보던 탭에서 본 그림으로 자리를 짚었으므로, 편집본을 만들기 전에 사진의 자리로 바꿔 둔다.
+        await SettlePhotoAsync();
+        var steps = PhotoTools.Build(edits, ViewFor(args, photo), LoadPicture);
+        return await EditAsync(pane => pane.ApplyPhotoEditsAsync(steps, null, show));
+    }
+
+    private async Task<AutomationResult> ApplyPhotoEditsAsync(IReadOnlyList<PhotoStep> steps, string? history, bool show)
+    {
+        var photo = AutomationPhoto();
         await SettlePhotoAsync();
         IReadOnlyList<string> notes;
-        if (PhotoTools.HistoryOp(edits) is { } history)
+        if (history is not null)
         {
             var (done, note) = history switch
             {
@@ -520,15 +532,12 @@ public partial class ViewerPane : IPhotoHost
         }
         else
         {
-            var steps = PhotoTools.Build(edits, ViewFor(args, photo), LoadPicture);
             using var busy = Busy("AI가 사진을 고치는 중이에요");
             notes = await photo.ApplyAsync(steps);
         }
         if (_photo != photo) throw new EditException("고치는 사이에 다른 파일로 넘어갔어요");
-        // 사람이 이어서 다듬거나 되돌릴 수 있게 편집 패널을 열어 둔다.
-        ShowPhotoPanel(true);
-        var text = string.Join("\n", notes) + "\n아직 저장하지 않았어요. 저장하려면 save_image를 불러 주세요.";
-        if (args.TryGetProperty("show", out var show) && show.ValueKind == JsonValueKind.False)
+        var text = $"{string.Join("\n", notes)}\n{DocumentTools.Unsaved(_draft)}";
+        if (!show)
             return AutomationResult.Ok($"{text}\n지금 사진은 {photo.Current.PixelWidth}×{photo.Current.PixelHeight}예요.");
         var (image, look) = await RenderPhotoAsync(photo, null, null);
         return new AutomationResult($"{text}\n{look}", [image]);

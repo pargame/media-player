@@ -5,8 +5,8 @@ using RoboaEditor.App.Automation;
 namespace RoboaEditor.App;
 
 // AI 연동(Automation/DocumentTools)이 이 탭의 문서를 읽고 고치고 저장하는 곳. 형식마다 사람이 고칠 때와 같은 길을 탄다:
-// 표는 TableEditor, 텍스트·마크다운은 글 고치기 입력 상자, 한글·Word는 웹 편집기. 그래서 고친 내용이 화면에 바로 보이고
-// 실행 취소와 저장 여부 표시도 사람이 고친 것과 똑같이 된다.
+// 표는 TableEditor, 텍스트·마크다운은 글 고치기 입력 상자, 한글·Word는 웹 편집기. 그래서 실행 취소와 저장 여부 표시도
+// 사람이 고친 것과 똑같이 된다. 보던 탭은 건드리지 않고 편집본 탭(ViewerPane.Draft.cs)에서 고친다.
 public partial class ViewerPane
 {
     private static readonly TimeSpan WebRequestTimeout = TimeSpan.FromSeconds(60);
@@ -48,9 +48,15 @@ public partial class ViewerPane
 
     internal async Task<string> EditDocumentAsync(JsonElement edits)
     {
-        var (surface, path) = AutomationDocument();
+        _ = AutomationDocument();
         // 틀린 모양은 어느 형식이든 여기서 먼저 걸러 낸다.
         _ = DocumentTools.Edits(edits).Count();
+        return await EditAsync(pane => pane.ApplyEditsAsync(edits));
+    }
+
+    private async Task<string> ApplyEditsAsync(JsonElement edits)
+    {
+        var (surface, path) = AutomationDocument();
         switch (surface)
         {
             case DocumentSurface.Table:
@@ -58,7 +64,7 @@ public partial class ViewerPane
                 CommitTableInput();
                 var (notes, touched) = TableDocument.Edit(_table!, _sheet, edits);
                 if (touched is not null) ShowSheet(touched);
-                return DocumentTools.Done(notes, false);
+                return DocumentTools.Done(notes, false, _draft);
             }
             case DocumentSurface.Web:
             {
@@ -70,7 +76,7 @@ public partial class ViewerPane
                     _webDirty = true;
                     UpdateTextEditUi();
                 }
-                return DocumentTools.RenderEdit(result);
+                return DocumentTools.RenderEdit(result, _draft);
             }
             default:
             {
@@ -95,7 +101,8 @@ public partial class ViewerPane
                 {
                     TextEditBox.EndChange();
                 }
-                return DocumentTools.Done(plan.Notes, moved);
+                if (_previewFormat is not null) RefreshTextPreview();
+                return DocumentTools.Done(plan.Notes, moved, _draft);
             }
         }
     }

@@ -27,7 +27,11 @@ public partial class ViewerPane
     public IEnumerable<Control> ToolMenuItems()
     {
         if (_kind == MediaKind.Document && CanEditText)
-            yield return Item(MenuHeader("글 고치기", TextEditing), () => _ = SetTextEditingAsync(!TextEditing));
+            yield return Item(MenuHeader("글 고치기", TextSourceShown), () =>
+            {
+                if (_draft) ShowDraftSource(!_draftSource);
+                else _ = SetTextEditingAsync(!TextEditing);
+            });
         if (CanEditPhoto)
             yield return Item(MenuHeader("사진 고치기", PhotoMode), () => ShowPhotoPanel(!PhotoMode));
         if (CanStamp && !TextEditing)

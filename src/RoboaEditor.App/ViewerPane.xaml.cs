@@ -63,7 +63,9 @@ public partial class ViewerPane : UserControl
     public event EventHandler? HeaderChanged;
 
     /// <summary>탭에 보일 이름. 연 파일이 없으면 null.</summary>
-    public string? Header { get; private set; }
+    public string? Header => _draft && _header is not null ? DraftMark + _header : _header;
+
+    private string? _header;
 
     /// <summary>열었거나 여는 중인 파일.</summary>
     public string? FilePath => _pendingPath ?? _initialPath ?? (_kind == MediaKind.None ? null : _currentPath);
@@ -140,7 +142,7 @@ public partial class ViewerPane : UserControl
         if (initialPath is not null)
         {
             _initialPath = initialPath;
-            Header = Path.GetFileName(initialPath);
+            _header = Path.GetFileName(initialPath);
             Loaded += (_, _) => OpenInitial();
         }
     }
@@ -156,31 +158,34 @@ public partial class ViewerPane : UserControl
     }
 
     /// <summary>이 탭에 파일을 연다. 열려 있던 파일은 이 파일로 바뀐다.</summary>
-    public void OpenFile(string path)
+    public void OpenFile(string path) => _ = OpenAsync(path);
+
+    private Task OpenAsync(string path)
     {
         if (!File.Exists(path))
         {
             ShowStatus("파일을 찾을 수 없어요");
-            return;
+            return Task.CompletedTask;
         }
         // 명령줄로 받은 경로는 상대 경로이거나 /로 적혀 있을 수 있다. 같은 폴더의 파일 목록과 견줄 수 있게 맞춰 둔다.
         path = Path.GetFullPath(path);
         if (!ConfirmLeaveTable() || !ConfirmLeaveText() || !ConfirmLeaveWebEditor(() => OpenFile(path))
-            || !ConfirmLeaveStamps(() => OpenFile(path)) || !ConfirmLeavePhoto(() => OpenFile(path))) return;
+            || !ConfirmLeaveStamps(() => OpenFile(path)) || !ConfirmLeavePhoto(() => OpenFile(path))) return Task.CompletedTask;
         var extension = Path.GetExtension(path);
         if (_plugins.FindVideo(extension) is { } video)
             OpenVideo(video, path);
         else if (_plugins.FindImage(extension) is { } image)
-            _ = OpenImageAsync(image, path);
+            return OpenImageAsync(image, path);
         else if (_plugins.FindDocument(extension) is { } document)
-            _ = OpenDocumentAsync(document, path);
+            return OpenDocumentAsync(document, path);
         else if (_plugins.FindTable(extension) is { } table)
-            _ = OpenTableAsync(table, path);
+            return OpenTableAsync(table, path);
         else
         {
             ShowStatus($"{extension} 파일을 열 수 있는 플러그인이 없어요");
             OfferUpdateFor(path);
         }
+        return Task.CompletedTask;
     }
 
     /// <summary>파일을 열기 시작한다. 이전·다음 화살표를 이 파일 기준으로 바로 맞추고, 이번 열기의 번호를 돌려준다.</summary>
@@ -215,7 +220,7 @@ public partial class ViewerPane : UserControl
 
     private void SetHeader(string? header)
     {
-        Header = header;
+        _header = header;
         HeaderChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -570,6 +575,8 @@ public partial class ViewerPane : UserControl
 
     private void Navigate(int direction)
     {
+        // 편집본은 저장하거나 버릴 때까지 그 탭에 둔다.
+        if (_draft) return;
         var (files, index) = GetSiblings();
         var target = index + direction;
         if (index < 0 || target < 0 || target >= files.Count)
@@ -661,6 +668,12 @@ public partial class ViewerPane : UserControl
     /// <summary>창이 받은 키를 지금 보이는 탭에 넘길 때 부른다.</summary>
     public void HandleKey(KeyEventArgs e)
     {
+        if (_draft && e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            _ = SaveDraftAsync(null);
+            return;
+        }
         // 표에서는 글자·방향키·Enter를 칸 편집에 써야 하므로 표 전용 키만 가로챈다.
         if (_kind == MediaKind.Table)
         {
@@ -764,7 +777,11 @@ public partial class ViewerPane : UserControl
     /// 탭이나 창을 닫기 전에 저장하지 않은 내용을 묻는다. 닫아도 되면 true.
     /// 도장을 저장하기로 했으면 false를 돌려주고, 저장이 끝난 뒤 retry를 부른다.
     /// </summary>
-    public bool ConfirmClose(Action retry) => ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveWebEditor(retry) && ConfirmLeaveStamps(retry) && ConfirmLeavePhoto(retry);
+    public bool ConfirmClose(Action retry)
+    {
+        _leavingDraft = _draft;
+        return ConfirmLeaveTable() && ConfirmLeaveText() && ConfirmLeaveWebEditor(retry) && ConfirmLeaveStamps(retry) && ConfirmLeavePhoto(retry);
+    }
 
     /// <summary>탭을 닫을 때 한 번 부른다. 하던 일을 멈추고 쥐고 있던 파일과 동영상 엔진을 놓는다.</summary>
     public void Release()

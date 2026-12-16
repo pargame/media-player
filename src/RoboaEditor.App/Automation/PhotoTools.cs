@@ -59,8 +59,8 @@ internal static class PhotoTools
                 ["max_size"] = new JsonObject { ["type"] = "integer", ["description"] = $"긴 변의 최대 픽셀(기본 {DefaultViewSide}, 최대 {MaxViewSide})" },
             });
         yield return AutomationTools.Tool("edit_image",
-            "보이는 탭의 사진을 고칩니다. edits를 순서대로 한 번에 적용하고, 하나라도 틀리면 아무것도 바꾸지 않으며, 실행 취소 한 번으로 되돌아갑니다. 고친 사진을 그림으로 돌려주니 보고 다듬습니다. " +
-            "저장은 하지 않습니다. 자리와 길이는 view를 주면 그 그림의 픽셀, 없으면 원래 사진의 픽셀이고 왼쪽 위가 0,0입니다. " +
+            "보이는 탭의 사진을 고칩니다. 보던 탭은 그대로 두고 고친 편집본을 저장하지 않은 채 새 탭으로 띄우며, 편집본이 보이는 동안에는 거기에 이어서 고칩니다. edits를 순서대로 한 번에 적용하고, 하나라도 틀리면 아무것도 바꾸지 않으며, 실행 취소 한 번으로 되돌아갑니다. 고친 사진을 그림으로 돌려주니 보고 다듬습니다. " +
+            "파일에 저장하지는 않습니다. 자리와 길이는 view를 주면 그 그림의 픽셀, 없으면 원래 사진의 픽셀이고 왼쪽 위가 0,0입니다. " +
             "crop·rotate·flip·resize를 하면 자리가 바뀌므로, 그 뒤에 자리를 쓰는 고치기는 돌려받은 그림의 새 view로 따로 부릅니다.\n" +
             "op: crop{x,y,width,height}, rotate{angle 시계 방향,keep_corners? 빈 모서리를 투명하게 남기기}, flip{direction:horizontal|vertical}, resize{width?,height? 사진의 실제 픽셀}, " +
             "adjust{brightness?,contrast?,saturation?,temperature?,shadows?,highlights? 각 -100~100}, auto(밝기 자동), grayscale, sepia, invert, " +
@@ -87,7 +87,7 @@ internal static class PhotoTools
             },
             "edits");
         yield return AutomationTools.Tool("save_image",
-            "보이는 탭에서 고친 사진을 저장합니다. 아무것도 주지 않으면 원본은 두고 옆에 '이름-편집' 새 파일로 저장하고, overwrite가 true면 원본을 덮어씁니다(사용자가 원할 때만). " +
+            "보이는 탭에서 고친 사진(편집본)을 저장합니다. 사용자가 저장하라고 했을 때만 씁니다. 아무것도 주지 않으면 원본은 두고 옆에 '이름-편집' 새 파일로 저장하고, overwrite가 true면 원본을 덮어씁니다(사용자가 원할 때만). " +
             "path로 다른 자리나 형식(jpg·png·bmp·tif)을 정할 수 있습니다. 투명한 곳을 남기려면 png로 저장합니다.",
             new JsonObject
             {

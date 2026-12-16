@@ -106,6 +106,7 @@ public partial class ViewerPane
             ShowStatus("저장했어요");
             // 인쇄·변환·도장이 저장한 내용을 쓰도록 쪽 보기도 새로 연다.
             await ReloadDocumentAsync();
+            FinishDraft();
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -128,7 +129,7 @@ public partial class ViewerPane
     {
         if (!_webActive || !_webDirty || _currentPath is null) return true;
         var question = action is null
-            ? $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장할까요?"
+            ? LeaveQuestion(_currentPath)
             : $"{Path.GetFileName(_currentPath)}에서 고친 내용을 저장한 다음 {action}할까요?\n[아니요]를 누르면 저장된 파일로 {action}해요.";
         var answer = MessageBox.Show(Host, question, AppTitle, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         switch (answer)
@@ -156,7 +157,7 @@ public partial class ViewerPane
         var control = modifiers.HasFlag(ModifierKeys.Control);
         switch (key)
         {
-            case Key.S when control: _ = SaveWebEditorAsync(); return true;
+            case Key.S when control: _ = _draft ? SaveDraftAsync(null) : SaveWebEditorAsync(); return true;
             case Key.O when control: ShowOpenDialog(); return true;
             case Key.P when control: Print(); return true;
             case Key.F11: RequestFullscreen(); return true;

@@ -32,8 +32,8 @@ internal static class DocumentTools
                 ["range"] = new JsonObject { ["type"] = "string", ["description"] = "표: 읽을 범위(예: A1:H50)" },
             });
         yield return AutomationTools.Tool("edit_document",
-            "보이는 탭의 문서를 고칩니다. edits를 한 번에 적용하고 하나라도 틀리면 아무것도 바꾸지 않으며, 실행 취소 한 번으로 되돌아갑니다. " +
-            "저장은 하지 않으니 끝나면 save_document를 부릅니다. ref는 마지막 read_document가 준 것을 쓰고, 문단을 넣거나 지운 뒤에는 다시 읽습니다. " +
+            "보이는 탭의 문서를 고칩니다. 보던 탭은 그대로 두고 고친 편집본을 저장하지 않은 채 새 탭으로 띄우며, 편집본이 보이는 동안에는 거기에 이어서 고칩니다. edits를 한 번에 적용하고 하나라도 틀리면 아무것도 바꾸지 않으며, 실행 취소 한 번으로 되돌아갑니다. " +
+            "파일에 저장하지는 않습니다. ref는 마지막 read_document가 준 것을 쓰고, 문단을 넣거나 지운 뒤에는 다시 읽습니다. " +
             "문서(한글·Word·텍스트) op: replace{find,with,ref?,all?} 글자 찾아 바꾸기(여러 군데면 all이나 ref 필요), set_text{ref,text} 문단 글 바꾸기, " +
             "insert{ref?,where?:before|after,text} 문단 넣기(ref 없으면 맨 끝), delete{ref} 문단 지우기, " +
             "format{ref,find?,bold?,italic?,underline?,strike?,size?,color?,font?,align?} 서식 바꾸기(한글·Word만, find를 주면 문단 안 그 글자만). " +
@@ -82,7 +82,7 @@ internal static class DocumentTools
                 },
             }, "edits");
         yield return AutomationTools.Tool("save_document",
-            "보이는 탭에서 고친 문서를 원래 파일에 원래 형식으로 저장합니다. 다른 이름을 물어야 하는 형식(.xls 등)이면 파일 저장 창이 뜨니 set_text와 click으로 답합니다.",
+            "보이는 탭에서 고친 문서(편집본)를 원래 파일에 원래 형식으로 저장합니다. 사용자가 저장하라고 했을 때만 씁니다. 다른 이름을 물어야 하는 형식(.xls 등)이면 파일 저장 창이 뜨니 set_text와 click으로 답합니다.",
             new JsonObject());
     }
 
@@ -145,15 +145,20 @@ internal static class DocumentTools
     }
 
     /// <summary>edit의 결과 { notes: [..], restructured }.</summary>
-    public static string RenderEdit(JsonElement result)
+    public static string RenderEdit(JsonElement result, bool draft)
     {
         var notes = result.GetProperty("notes").EnumerateArray().Select(n => n.GetString() ?? "").ToList();
-        return Done(notes, result.TryGetProperty("restructured", out var moved) && moved.ValueKind == JsonValueKind.True);
+        return Done(notes, result.TryGetProperty("restructured", out var moved) && moved.ValueKind == JsonValueKind.True, draft);
     }
 
-    public static string Done(IReadOnlyList<string> notes, bool restructured) =>
-        string.Join("\n", notes) + "\n아직 저장하지 않았어요. 저장하려면 save_document를 불러 주세요."
+    public static string Done(IReadOnlyList<string> notes, bool restructured, bool draft) =>
+        $"{string.Join("\n", notes)}\n{Unsaved(draft)}"
         + (restructured ? " 문단·줄 번호가 바뀌었으니 ref를 더 쓰려면 read_document로 다시 읽어 주세요." : "");
+
+    /// <summary>고친 것이 아직 파일에 저장되지 않았음을 AI에게 알리는 글.</summary>
+    public static string Unsaved(bool draft) => draft
+        ? "고친 편집본이 새 탭에 보여요. 원본 파일은 그대로이고 아직 저장하지 않았어요."
+        : "보던 탭에서 고쳤고 아직 저장하지 않았어요.";
 
     // 문단 안의 줄 바꿈과 탭은 한 줄에 담기도록 \n, \t로 적는다.
     private static string Escape(string text) => text.Replace("\r", "").Replace("\n", "\\n").Replace("\t", "\\t");
