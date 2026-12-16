@@ -32,6 +32,9 @@ internal sealed class ChatPanel : Border, IAgentView
 
     public event Action? CloseRequested;
 
+    /// <summary>입력 칸에서 Esc를 눌러 문서로 돌아가려 할 때.</summary>
+    public event Action? LeaveRequested;
+
     public ChatPanel()
     {
         Width = 380;
@@ -65,7 +68,7 @@ internal sealed class ChatPanel : Border, IAgentView
             MinHeight = 22,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = "AI에게 할 말 (Enter로 보내고 Shift+Enter로 줄 바꿈)",
+            ToolTip = "AI에게 할 말 (Enter로 보내고 Shift+Enter로 줄 바꿈, Esc로 문서로 돌아가기)",
         };
         _input.PreviewKeyDown += OnInputKeyDown;
         _send = IconButton(SendGlyph, "보내기", OnSendClick);
@@ -95,7 +98,7 @@ internal sealed class ChatPanel : Border, IAgentView
     }
 
     /// <summary>이 채팅 창 안의 요소인지. 창이 받은 키를 탭에 넘기지 않을 때 쓴다.</summary>
-    public bool Contains(object? element) => element is DependencyObject node && IsAncestorOf(node);
+    public bool Contains(object? element) => element is Visual node && (node == this || IsAncestorOf(node));
 
     public void FocusInput()
     {
@@ -202,6 +205,12 @@ internal sealed class ChatPanel : Border, IAgentView
 
     private void OnInputKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            LeaveRequested?.Invoke();
+            return;
+        }
         if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
         e.Handled = true;
         if (_running is null) OnSendClick();
@@ -246,7 +255,6 @@ internal sealed class ChatPanel : Border, IAgentView
             _running = null;
             _send.Content = SendGlyph;
             _send.ToolTip = "보내기";
-            FocusInput();
         }
     }
 

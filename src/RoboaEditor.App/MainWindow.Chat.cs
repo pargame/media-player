@@ -30,6 +30,15 @@ public partial class MainWindow
     /// <summary>채팅 때문에 늘어난 너비를 뺀 창 너비. 창 크기를 기억하거나 같은 크기의 새 창을 만들 때 쓴다.</summary>
     private double WidthWithoutChat(double width) => Math.Max(MinWidth, width - _chatGrown / PixelsPerUnit);
 
+    /// <summary>채팅에 글을 치는 중인지.</summary>
+    internal bool TypingInChat => _chat?.IsKeyboardFocusWithin == true;
+
+    // 사진이나 쪽으로 그린 문서처럼 포커스를 받지 않는 곳을 눌러도 채팅 칸에서 포커스가 빠지게 한다. 누른 것이 포커스를 받는 것이면 이어서 그리로 간다.
+    private void LeaveChatOnClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (TypingInChat && !_chat!.Contains(e.OriginalSource)) FocusSelf();
+    }
+
     /// <summary>오른쪽 AI 채팅을 열거나 닫는다. 대화는 닫아도 남아 있다가 다시 열면 이어진다.</summary>
     public void ToggleChat()
     {
@@ -37,6 +46,8 @@ public partial class MainWindow
         {
             _chat = new Agent.ChatPanel { HorizontalAlignment = HorizontalAlignment.Left };
             _chat.CloseRequested += ToggleChat;
+            _chat.LeaveRequested += TakeKeyboardFocus;
+            PreviewMouseDown += LeaveChatOnClick;
             ChatHost.Content = _chat;
         }
         _chatOpen = !_chatOpen;

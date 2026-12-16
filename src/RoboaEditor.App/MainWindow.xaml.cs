@@ -189,7 +189,8 @@ public partial class MainWindow : Window
         UpdateTabBar();
         tab.Header.BringIntoView();
         // 가려진 탭에 있던 키보드 포커스를 창으로 가져와야 단축키가 새 탭으로 간다.
-        if (IsActive) Keyboard.Focus(this);
+        // AI가 탭을 바꿀 때는 채팅에 치던 글을 이어서 칠 수 있게 둔다.
+        if (IsActive && !TypingInChat) FocusSelf();
     }
 
     private void UpdateTabBar() => TabBar.Visibility = _fullscreen ? Visibility.Collapsed : Visibility.Visible;
@@ -470,11 +471,18 @@ public partial class MainWindow : Window
         // AI가 다루는 동안에는 창 안의 포커스만 옮기고, 창을 앞으로 올려 사람이 쓰던 창의 포커스를 뺏지 않는다.
         if (Automation.AutomationTools.SuppressFocus)
         {
-            Keyboard.Focus(this);
+            FocusSelf();
             return;
         }
         Activate();
         NativeMethods.SetFocus(new WindowInteropHelper(this).Handle);
+        FocusSelf();
+    }
+
+    /// <summary>키보드 포커스를 입력 칸에서 빼서 창에 둔다. 창은 포커스를 받으면 마지막으로 포커스가 있던 칸에 되돌려 주므로 그 기억부터 지운다.</summary>
+    private void FocusSelf()
+    {
+        FocusManager.SetFocusedElement(this, null);
         Keyboard.Focus(this);
     }
 
