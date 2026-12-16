@@ -88,7 +88,7 @@ internal static class OffscreenWindows
         // 맨 앞 창이 바뀌는 것은 다른 프로그램의 창까지 모두 지켜봐야 돌려줄 창을 알 수 있다.
         _foregroundCallback = OnForeground;
         OnForeground(IntPtr.Zero, EventSystemForeground, NativeMethods.GetForegroundWindow(), ObjectWindow, 0, 0, 0);
-        if (Environment.GetEnvironmentVariable("ROBOA_NOFG") is null) SetWinEventHook(EventSystemForeground, EventSystemForeground, IntPtr.Zero, _foregroundCallback, 0, 0, OutOfContext);
+        SetWinEventHook(EventSystemForeground, EventSystemForeground, IntPtr.Zero, _foregroundCallback, 0, 0, OutOfContext);
     }
 
     private static void OnForeground(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
