@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private static readonly string WindowTitle = $"{FileAssociations.DisplayName} {AppInfo.Version}";
     // 가장 최근에 쓴 창. 밖에서 파일을 열라고 하면 여기에 연다.
     private static MainWindow? _lastActive;
+    private Agent.ChatPanel? _chat;
 
     private sealed record Tab(ViewerPane Pane, Border Header, TextBlock Name);
 
@@ -233,6 +234,7 @@ public partial class MainWindow : Window
         };
         items.AddRange(pane.FileMenuItems());
         items.Add(MenuEntry("인쇄 현황", () => PrintStatusWindow.Open(this), ""));
+        items.Add(MenuEntry("AI 채팅", ToggleChat, "Ctrl+Shift+A"));
         // 설정은 하위 메뉴로 한 번 더 들어가지 않게 그대로 펼친다. 테마만 고를 것이 많아 하위 메뉴로 둔다.
         items.Add(new Separator());
         items.AddRange(pane.SettingsMenuItems());
@@ -617,7 +619,25 @@ public partial class MainWindow : Window
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
         if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
-        else _active?.Pane.HandleKey(e);
+        // 채팅 창에 치는 글자·방향키는 탭의 단축키(쪽 넘기기, F 전체 화면 등)로 쓰지 않는다.
+        else if (_chat?.Contains(e.OriginalSource) != true) _active?.Pane.HandleKey(e);
+    }
+
+    private void OnChatClick(object sender, RoutedEventArgs e) => ToggleChat();
+
+    /// <summary>오른쪽 AI 채팅을 열거나 닫는다. 대화는 닫아도 남아 있다가 다시 열면 이어진다.</summary>
+    public void ToggleChat()
+    {
+        if (_chat is null)
+        {
+            _chat = new Agent.ChatPanel();
+            _chat.CloseRequested += ToggleChat;
+            ChatHost.Content = _chat;
+        }
+        var open = ChatHost.Visibility != Visibility.Visible;
+        ChatHost.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (open) _chat.FocusInput();
+        else TakeKeyboardFocus();
     }
 
     /// <summary>창이 맡는 단축키(탭 넘기기·새 탭·탭 닫기). 처리했으면 true. 웹 편집기 안에서 누른 키도 탭이 여기로 넘긴다.</summary>
@@ -628,6 +648,11 @@ public partial class MainWindow : Window
         {
             var step = modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
             Select(_tabs[(_tabs.IndexOf(_active!) + step + _tabs.Count) % _tabs.Count]);
+            return true;
+        }
+        if (key == Key.A && modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            ToggleChat();
             return true;
         }
         if (key == Key.T)
@@ -670,6 +695,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             return;
         }
+        _chat?.Stop();
         RememberSize();
         foreach (var tab in _tabs) tab.Pane.Release();
         if (_lastActive == this) _lastActive = null;

@@ -173,6 +173,14 @@ GIF는 장면 전체에서 고른 256색 팔레트로 만듭니다. 초당 프�
 
 앱은 이 기능을 `IDocumentConverter`(원본 확장자 → 결과 확장자)로만 알고, 저장 메뉴에 "<결과 형식>로 저장" 항목을 더해 바꾼 뒤 결과를 탭으로 엽니다(`ViewerPane.Convert.cs`).
 
+## AI 채팅
+
+창 오른쪽 위의 말풍선 단추나 메뉴의 "AI 채팅"(Ctrl+Shift+A)을 누르면 창 오른쪽에 채팅이 열립니다. 여기서 "표의 합계 줄을 고쳐 줘"처럼 말하면 Claude가 지금 창에 열린 파일을 읽고 고칩니다. Claude가 쓰는 도구는 아래 AI 연동(MCP)의 도구와 같고, 앱 안에서 바로 실행되므로 다른 프로그램이 필요 없습니다. 도구를 부를 때마다 채팅에 "· 문서 읽기"처럼 한 줄씩 남고, 고친 내용은 사용자가 저장하라고 하거나 저장까지 맡긴 것이 분명할 때만 저장합니다. 대화는 창마다 따로이고, 채팅을 닫았다 열어도 이어지며 [새 대화]를 누르면 처음부터 합니다. 답을 기다리는 동안 보내기 단추가 멈춤 단추로 바뀝니다.
+
+처음 열면 Claude API 키를 묻습니다. 키는 Claude Console에서 만들고, 넣으면 모델 목록을 한 번 읽어 맞는지 확인한 뒤 설정 파일에 저장합니다. 이때 키는 Windows DPAPI로 이 Windows 사용자만 풀 수 있게 암호화합니다(`Agent/AgentKey.cs`). 앱에 넣은 키가 없으면 `ANTHROPIC_API_KEY` 환경 변수를 씁니다. 요금은 Claude API를 쓴 만큼 그 키의 조직에 붙습니다.
+
+대화는 Anthropic 공식 C# SDK(NuGet `Anthropic`)로 Messages API를 부르고, 앱이 직접 돕니다(`Agent/AgentConversation.cs`). 모델은 `claude-opus-5-5`이고, 안전 분류기가 거절한 요청은 서버 쪽 대체 모델이 이어서 받도록 `server-side-fallback-2026-07-01` 베타로 `fallbacks: "default"`를 보냅니다. 도구 정의는 `AutomationTools.Definitions()`를 그대로 옮기고, 도구 요청이 오면 화면 스레드가 아닌 스레드에서 `AutomationTools.Execute`로 실행해 결과(화면 캡처는 그림)를 돌려주기를 Claude가 끝낼 때까지 되풀이합니다. 받은 응답 블록은 고치지 않고 그대로 대화에 덧붙여, 앞 턴의 생각 블록이 계속 유효하게 합니다. 채팅 창 자신은 채팅이 부른 `list_controls`·`click`에 나오지 않고, 채팅 창에 치는 글자는 탭의 단축키로 넘기지 않습니다(`Agent/ChatPanel.cs`).
+
 ## AI 연동(MCP)
 
 Claude Code 같은 AI 도구가 로보아 에디터를 직접 다룰 수 있도록, 실행 파일이 MCP 서버를 함께 품고 있습니다. AI는 사람의 마우스·키보드를 빌리지 않고 앱 안에서 단추를 누르고 글을 넣으며, 창은 화면을 찍지 않고 창에게 자기 모습을 그려 달라고 해서(`PrintWindow`) 받아 가므로 다른 창에 가려져 있어도 되고 사람이 하던 일을 방해하지 않습니다. Claude Code에는 이렇게 붙입니다.

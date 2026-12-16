@@ -42,6 +42,9 @@ internal static class AutomationTools
 
     private static int _running;
 
+    /// <summary>지금 실행하는 도구를 앱 안 AI 채팅이 불렀는지. 화면 스레드로 넘어가도 이어진다.</summary>
+    public static readonly AsyncLocal<bool> FromChat = new();
+
     /// <summary>
     /// 지금 창을 앞으로 올리거나 포커스를 가져가면 안 되는지. 사람이 켠 앱에서 도구를 실행하는 중이면 true여서,
     /// 사람이 다른 창에서 하던 일을 방해하지 않는다. 백그라운드 앱은 포커스가 사람의 화면과 따로 놀아서 막을 것이 없다.
@@ -362,6 +365,8 @@ internal static class AutomationTools
     private static void Walk(DependencyObject node, List<Control> found)
     {
         if (node is FrameworkElement { IsVisible: false }) return;
+        // 앱 안 AI 채팅이 부른 도구에는 채팅 창 자신을 보이지 않는다. 자기 입력 칸에 쓰거나 멈춤 단추를 누르지 않게 한다.
+        if (node is Agent.ChatPanel && FromChat.Value) return;
         switch (node)
         {
             case MenuItem item:

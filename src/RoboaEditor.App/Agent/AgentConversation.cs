@@ -1,0 +1,191 @@
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Anthropic;
+using Anthropic.Exceptions;
+using Anthropic.Models.Beta.Messages;
+using RoboaEditor.App.Automation;
+
+namespace RoboaEditor.App.Agent;
+
+/// <summary>채팅 창에 보여 줄 것. 대화가 도는 스레드에서 부르므로 받는 쪽이 화면 스레드로 넘긴다.</summary>
+internal interface IAgentView
+{
+    void ShowReply(string text);
+    void ShowToolUse(string text);
+    void ShowNotice(string text, bool problem);
+}
+
+/// <summary>
+/// 앱 안 AI 채팅의 대화 하나. Claude에게 MCP와 같은 도구(AutomationTools)를 주고, 도구 요청이 오면 앱 안에서 바로 실행해
+/// 결과를 돌려주기를 Claude가 끝낼 때까지 되풀이한다. 대화는 앞에 덧붙이기만 해서, 앞 턴의 생각 블록이 계속 유효하다.
+/// </summary>
+internal sealed class AgentConversation
+{
+    private const string Model = "claude-opus-5-5";
+    private const int MaxTokens = 16000;
+    // 한 번 물을 때 Claude와 주고받는 횟수의 한도. 도구를 끝없이 부르는 일을 막는다.
+    private const int MaxSteps = 60;
+
+    private const string SystemPrompt =
+        "당신은 로보아 에디터(동영상·사진·문서·표를 보고 고치는 Windows 앱) 안의 AI 도우미입니다. 사용자는 이 앱의 옆 채팅 창에서 당신에게 말합니다. " +
+        "도구는 지금 이 앱을 직접 다룹니다. 문서(한글·Word·마크다운·텍스트·CSV·엑셀)의 내용은 화면을 누르지 말고 read_document로 읽고 edit_document로 고칩니다. " +
+        "지금 무엇이 열려 있는지는 get_state로 보고, 화면 모양이 궁금할 때만 screenshot을 씁니다. 단추·메뉴는 list_controls로 확인한 뒤 click·set_text로 다룹니다. " +
+        "고친 내용은 사용자가 저장하라고 하거나 저장까지 맡긴 것이 분명할 때만 save_document로 저장합니다. 원본을 덮어쓰기 전에 애매하면 먼저 물어봅니다. " +
+        "답은 한국어로, 사용자가 이해하기 쉬운 말로 짧게 합니다. 무엇을 했는지와 결과를 말하고, 도구 이름이나 내부 주소(p3, L2 같은 것)는 꼭 필요할 때만 씁니다.";
+
+    private static readonly IReadOnlyDictionary<string, string> ToolLabels = new Dictionary<string, string>
+    {
+        ["get_state"] = "지금 상태 보기",
+        ["screenshot"] = "화면 보기",
+        ["open_files"] = "파일 열기",
+        ["list_controls"] = "단추 살펴보기",
+        ["click"] = "누르기",
+        ["set_text"] = "글 넣기",
+        ["press_key"] = "키 누르기",
+        ["tab"] = "탭 다루기",
+        ["read_document"] = "문서 읽기",
+        ["edit_document"] = "문서 고치기",
+        ["save_document"] = "저장하기",
+    };
+
+    private static readonly Lazy<List<BetaToolUnion>> Tools = new(BuildTools);
+
+    private readonly List<BetaMessageParam> _messages = [];
+
+    /// <summary>사용자의 말 하나를 보내고 Claude가 답을 마칠 때까지 돈다. 멈추면 OperationCanceledException.</summary>
+    public async Task SendAsync(string text, IAgentView view, CancellationToken token)
+    {
+        var client = AgentKey.CreateClient();
+        _messages.Add(new BetaUserMessageParam { Content = text });
+        for (var step = 0; step < MaxSteps; step++)
+        {
+            var response = await client.Beta.Messages.Create(new MessageCreateParams
+            {
+                Model = Model,
+                MaxTokens = MaxTokens,
+                System = SystemPrompt,
+                Tools = Tools.Value,
+                Messages = _messages,
+                OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
+                // 안전 분류기가 거절하면 그 분류에 맞는 다른 모델이 같은 요청을 이어서 받는다.
+                Betas = ["server-side-fallback-2026-07-01"],
+                Fallbacks = new Default(),
+                CacheControl = new BetaCacheControlEphemeral(),
+            }, token);
+
+            var uses = new List<BetaToolUseBlock>();
+            foreach (var block in response.Content)
+            {
+                if (block.TryPickText(out var reply) && reply.Text.Trim() is { Length: > 0 } said) view.ShowReply(said);
+                else if (block.TryPickToolUse(out var use)) uses.Add(use);
+            }
+            // 받은 블록은 그대로 돌려보낸다. 생각 블록을 고치거나 빼면 다음 요청이 거절된다.
+            _messages.Add(new BetaAssistantMessageParam { Content = response.Content.Select(b => new BetaContentBlockParam(b.Json)).ToList() });
+
+            var stop = response.StopReason?.Raw();
+            if (stop == "pause_turn") continue;
+            if (stop == "refusal")
+            {
+                view.ShowNotice("이 요청은 Claude가 답하지 않기로 했어요.", true);
+                return;
+            }
+            if (stop == "max_tokens")
+            {
+                // 잘린 도구 요청은 실행하지 않는다. 대화를 이어 갈 수 있게 결과 자리만 채운다.
+                if (uses.Count > 0) _messages.Add(new BetaUserMessageParam { Content = uses.Select(u => (BetaContentBlockParam)Result(u.ID, "답이 너무 길어서 잘렸어요. 나눠서 다시 해 주세요.", true)).ToList() });
+                view.ShowNotice("답이 너무 길어서 중간에 끊겼어요.", true);
+                return;
+            }
+            if (stop != "tool_use" || uses.Count == 0) return;
+
+            var results = new List<BetaContentBlockParam>();
+            foreach (var use in uses)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    results.Add(Result(use.ID, "사용자가 멈췄어요.", true));
+                    continue;
+                }
+                view.ShowToolUse(Describe(use));
+                var args = JsonSerializer.SerializeToElement(use.Input);
+                var outcome = await Task.Run(() =>
+                {
+                    AutomationTools.FromChat.Value = true;
+                    return AutomationTools.Execute(use.Name, args);
+                }, CancellationToken.None);
+                results.Add(Result(use.ID, outcome));
+            }
+            _messages.Add(new BetaUserMessageParam { Content = results });
+            token.ThrowIfCancellationRequested();
+        }
+        view.ShowNotice("일이 길어져서 여기서 멈췄어요. 이어서 하려면 다시 말해 주세요.", true);
+    }
+
+    /// <summary>Claude에게 보낼 수 없을 때 사람이 알아들을 말. 모르는 오류면 null.</summary>
+    public static string? Explain(Exception error) => error switch
+    {
+        AnthropicUnauthorizedException => "API 키가 맞지 않아요. 키를 다시 넣어 주세요.",
+        AnthropicRateLimitException => "요청이 너무 많아서 잠시 막혔어요. 조금 뒤 다시 해 주세요.",
+        AnthropicOverloadedException => "Claude 쪽이 지금 바빠요. 조금 뒤 다시 해 주세요.",
+        AnthropicBadRequestException bad when bad.Message.Contains("credit balance", StringComparison.OrdinalIgnoreCase)
+            => "API 크레딧이 모자라요. Claude Console의 Billing에서 충전해 주세요.",
+        AnthropicIOException or HttpRequestException => "Claude에 닿지 못했어요. 인터넷 연결을 확인해 주세요.",
+        AnthropicApiException api => $"Claude가 요청을 받지 않았어요: {api.Message}",
+        AnthropicException => "API 키가 없어요. 키를 넣어 주세요.",
+        _ => null,
+    };
+
+    private static string Describe(BetaToolUseBlock use)
+    {
+        var label = ToolLabels.TryGetValue(use.Name, out var known) ? known : use.Name;
+        string? Arg(string name) => use.Input.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        var detail = use.Name switch
+        {
+            "click" or "set_text" => Arg("target"),
+            "press_key" => Arg("key"),
+            "open_files" when use.Input.TryGetValue("paths", out var paths) && paths.ValueKind == JsonValueKind.Array
+                => string.Join(", ", paths.EnumerateArray().Select(p => Path.GetFileName(p.GetString() ?? ""))),
+            _ => null,
+        };
+        return detail is { Length: > 0 } ? $"{label}: {detail}" : label;
+    }
+
+    private static BetaToolResultBlockParam Result(string id, string text, bool error) =>
+        new() { ToolUseID = id, Content = text, IsError = error };
+
+    private static BetaToolResultBlockParam Result(string id, AutomationResult outcome)
+    {
+        if (outcome.Images.Count == 0) return Result(id, outcome.Text, outcome.IsError);
+        var parts = new List<Block> { new BetaTextBlockParam { Text = outcome.Text } };
+        foreach (var image in outcome.Images)
+            parts.Add(new BetaImageBlockParam { Source = new BetaBase64ImageSource { Data = image, MediaType = "image/png" } });
+        return new() { ToolUseID = id, Content = parts, IsError = outcome.IsError };
+    }
+
+    /// <summary>MCP 서버가 알리는 도구 정의를 그대로 Claude API의 도구로 옮긴다.</summary>
+    internal static List<BetaToolUnion> BuildTools()
+    {
+        var tools = new List<BetaToolUnion>();
+        foreach (var node in AutomationTools.Definitions())
+        {
+            if (node is not JsonObject definition) continue;
+            var schema = definition["inputSchema"] as JsonObject;
+            var properties = new Dictionary<string, JsonElement>();
+            foreach (var (name, value) in schema?["properties"] as JsonObject ?? [])
+                properties[name] = JsonSerializer.SerializeToElement(value);
+            tools.Add(new BetaTool
+            {
+                Name = definition["name"]!.GetValue<string>(),
+                Description = definition["description"]?.GetValue<string>(),
+                InputSchema = new InputSchema
+                {
+                    Properties = properties,
+                    Required = (schema?["required"] as JsonArray)?.Select(r => r!.GetValue<string>()).ToList(),
+                },
+            });
+        }
+        return tools;
+    }
+}
