@@ -200,6 +200,17 @@ internal sealed class HwpxReader
             paragraph = new DocParagraph(style);
         }
 
+        // 글 속 개체(그림, 띄운 개체)는 문단에 넣고, 흐름에 놓는 표·글상자는 문단을 끊고 그 사이에 둔다.
+        void Add(object item)
+        {
+            if (item is DocInline inline) paragraph.Inlines.Add(inline);
+            else if (item is DocBlock block)
+            {
+                FlushParagraph();
+                blocks.Add(block);
+            }
+        }
+
         foreach (var run in p.Elements().Where(x => x.Name.LocalName == "run"))
         {
             var charStyle = _charStyles.GetValueOrDefault(Attr(run, "charPrIDRef") ?? "", CharStyle.Default);
@@ -225,20 +236,15 @@ internal sealed class HwpxReader
                         ReadText(item, charStyle, paragraph);
                         break;
                     case "tbl":
-                        FlushParagraph();
-                        blocks.Add(ReadTable(item));
+                        Add(DocFloat.Place(Placement(item), ReadTable(item)));
                         break;
                     case "pic":
-                        paragraph.Inlines.Add(ReadPicture(item));
+                        Add(DocFloat.Place(Placement(item), ReadPicture(item)));
                         break;
                     case "rect" or "ellipse" or "polygon" or "container" when item.Descendants().FirstOrDefault(d => d.Name.LocalName == "drawText") is { } drawText:
                         var box = new DocBox();
                         box.Blocks.AddRange(ReadParagraphs(Child(drawText, "subList")));
-                        if (box.Blocks.Count > 0)
-                        {
-                            FlushParagraph();
-                            blocks.Add(box);
-                        }
+                        if (box.Blocks.Count > 0) Add(DocFloat.Place(Placement(item), box));
                         break;
                 }
             }
@@ -366,6 +372,39 @@ internal sealed class HwpxReader
         double M(string name) => Units.FromHwp(m is null ? 0 : Int(m, name));
         return new PageSetup(width, height, new Thickness(M("left") + M("gutter"), M("top") + M("header"), M("right"), M("bottom") + M("footer")),
             M("top"), M("bottom"));
+    }
+
+    /// <summary>개체의 자리(hp:pos)와 크기(hp:sz), 글과의 배치(textWrap). 글자처럼 다루는 개체면 null이다.</summary>
+    private static ObjectPlacement? Placement(XElement item)
+    {
+        if (Child(item, "pos") is not { } pos || Attr(pos, "treatAsChar") is not "0") return null;
+        var size = Child(item, "sz") ?? Child(item, "curSz");
+        var wrap = Attr(item, "textWrap") switch
+        {
+            "TOP_AND_BOTTOM" => ObjectWrap.TopAndBottom,
+            "BEHIND_TEXT" => ObjectWrap.BehindText,
+            "IN_FRONT_OF_TEXT" => ObjectWrap.InFrontOfText,
+            _ => ObjectWrap.Square,
+        };
+        return new ObjectPlacement(
+            Base(Attr(pos, "vertRelTo")), Align(Attr(pos, "vertAlign")), Units.FromHwp(Int(pos, "vertOffset")),
+            Base(Attr(pos, "horzRelTo")), Align(Attr(pos, "horzAlign")), Units.FromHwp(Int(pos, "horzOffset")),
+            Units.FromHwp(Int(size, "width")), Units.FromHwp(Int(size, "height")), wrap);
+
+        static ObjectBase Base(string? value) => value switch
+        {
+            "PAPER" => ObjectBase.Paper,
+            "PAGE" => ObjectBase.Page,
+            "COLUMN" => ObjectBase.Column,
+            _ => ObjectBase.Paragraph,
+        };
+        // 안쪽·바깥쪽은 홀짝 쪽을 가리지 않고 위·왼쪽과 아래·오른쪽으로 본다.
+        static ObjectAlign Align(string? value) => value switch
+        {
+            "CENTER" => ObjectAlign.Center,
+            "BOTTOM" or "RIGHT" or "OUTSIDE" => ObjectAlign.End,
+            _ => ObjectAlign.Start,
+        };
     }
 
     private DocTable ReadTable(XElement tbl)

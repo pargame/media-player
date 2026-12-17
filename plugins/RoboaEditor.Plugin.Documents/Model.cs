@@ -135,7 +135,7 @@ internal sealed class DocCell
     public List<DocBlock> Blocks { get; } = [];
 }
 
-/// <summary>글상자처럼 테두리 안에 문단이 들어 있는 개체. 위치는 따르지 않고 본문 흐름에 놓는다.</summary>
+/// <summary>글상자처럼 테두리 안에 문단이 들어 있는 개체. 글자처럼 다루거나 자리를 정하지 않은 것은 본문 흐름에 놓는다(자리를 정한 것은 DocFloat).</summary>
 internal sealed class DocBox : DocBlock
 {
     public List<DocBlock> Blocks { get; } = [];
@@ -143,6 +143,56 @@ internal sealed class DocBox : DocBlock
     /// <summary>테두리와 바탕. 없으면 회색 얇은 테두리를 두른다.</summary>
     public BorderFill? Border { get; init; }
     public Thickness Padding { get; init; } = new(6, 4, 6, 4);
+}
+
+/// <summary>
+/// 글자처럼 다루지 않고 자리를 정한 개체가 글과 어울리는 방식. 어울림·자리 차지는 글이 개체를 피해 흐르고,
+/// 글 뒤로·글 앞으로는 글과 상관없이 그 자리에 겹쳐 그린다.
+/// </summary>
+internal enum ObjectWrap { Square, TopAndBottom, BehindText, InFrontOfText }
+
+/// <summary>개체 자리를 재는 기준. 종이는 종이 끝, 쪽은 본문 영역, 단은 그 단, 문단은 개체가 붙은 문단이다.</summary>
+internal enum ObjectBase { Paper, Page, Column, Paragraph }
+
+/// <summary>기준 안에서 개체를 맞추는 쪽. Start는 위·왼쪽, End는 아래·오른쪽이다.</summary>
+internal enum ObjectAlign { Start, Center, End }
+
+/// <summary>개체의 자리와 크기. 오프셋은 기준의 맞춘 끝에서 안쪽으로 잰 거리다.</summary>
+internal sealed record ObjectPlacement(
+    ObjectBase Vertical, ObjectAlign VerticalAlign, double VerticalOffset,
+    ObjectBase Horizontal, ObjectAlign HorizontalAlign, double HorizontalOffset,
+    double Width, double Height, ObjectWrap Wrap)
+{
+    /// <summary>글과 겹쳐 그리는지(글 뒤로·글 앞으로). 그렇지 않으면 글이 개체를 피해 흐른다.</summary>
+    public bool Overlaps => Wrap is ObjectWrap.BehindText or ObjectWrap.InFrontOfText;
+
+    /// <summary>
+    /// 문단을 기준으로 자리를 차지하는 개체는 본문 흐름에 그대로 두어도 자리가 같다.
+    /// 한글 표는 대부분 이렇게 놓이고, 흐름에 두어야 쪽을 넘는 표가 나뉜다.
+    /// </summary>
+    public bool StaysInFlow => Wrap == ObjectWrap.TopAndBottom && Vertical == ObjectBase.Paragraph;
+}
+
+/// <summary>
+/// 자리를 정해 띄운 개체(글상자·표·그림). 개체가 붙은 문단의 글 속에 두고, 쪽을 나눌 때 그 문단이 놓인 쪽에서 자리를 잡는다.
+/// Block(글상자·표)과 Image 가운데 하나만 있다.
+/// </summary>
+internal sealed class DocFloat(ObjectPlacement placement, DocBlock? block, DocImage? image) : DocInline
+{
+    public ObjectPlacement Placement { get; } = placement;
+    public DocBlock? Block { get; } = block;
+    public DocImage? Image { get; } = image;
+
+    /// <summary>
+    /// 읽은 개체(그림이나 글상자·표)에 자리를 붙인다. 글자처럼 다루거나 흐름에 두어도 되는 개체는 그대로 돌려주고,
+    /// 나머지는 붙은 문단의 글 속에 둘 DocFloat로 감싼다.
+    /// </summary>
+    public static object Place(ObjectPlacement? placement, object item) => placement is null or { StaysInFlow: true } ? item : item switch
+    {
+        DocImage image => new DocFloat(placement, null, image),
+        DocBlock block => new DocFloat(placement, block, null),
+        _ => item,
+    };
 }
 
 internal static class Units

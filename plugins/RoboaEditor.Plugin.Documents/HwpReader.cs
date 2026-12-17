@@ -482,12 +482,45 @@ internal sealed class HwpReader
                 }
                 break;
             case "tbl ":
-                yield return ReadTable(records, start, end);
+            {
+                yield return DocFloat.Place(Placement(header), ReadTable(records, start, end));
                 break;
+            }
             case "gso ":
-                foreach (var item in ReadShape(records, start, end)) yield return item;
+            {
+                var placement = Placement(header);
+                foreach (var item in ReadShape(records, start, end)) yield return DocFloat.Place(placement, item);
                 break;
+            }
         }
+    }
+
+    /// <summary>
+    /// 표·그리기 개체 컨트롤 머리의 개체 공통 속성. 글자처럼 다루는 개체면 null이다.
+    /// 속성(4) 다음에 세로 오프셋(4), 가로 오프셋(4), 너비(4), 높이(4)가 온다.
+    /// </summary>
+    private static ObjectPlacement? Placement(HwpRecord header)
+    {
+        var props = header.U32(4);
+        if ((props & 1) != 0) return null;
+        // 3~4비트 세로 기준(종이, 쪽, 문단), 5~7비트 세로 맞춤, 8~9비트 가로 기준(종이, 쪽, 단, 문단), 10~12비트 가로 맞춤,
+        // 21~23비트 글과의 배치(어울림, 자리 차지, 글 뒤로, 글 앞으로).
+        var vertical = ((props >> 3) & 3) switch { 0 => ObjectBase.Paper, 1 => ObjectBase.Page, _ => ObjectBase.Paragraph };
+        var horizontal = ((props >> 8) & 3) switch { 0 => ObjectBase.Paper, 1 => ObjectBase.Page, 2 => ObjectBase.Column, _ => ObjectBase.Paragraph };
+        var wrap = ((props >> 21) & 7) switch
+        {
+            1 => ObjectWrap.TopAndBottom,
+            2 => ObjectWrap.BehindText,
+            3 => ObjectWrap.InFrontOfText,
+            _ => ObjectWrap.Square,
+        };
+        return new ObjectPlacement(
+            vertical, Align((props >> 5) & 7), Units.FromHwp(header.I32(8)),
+            horizontal, Align((props >> 10) & 7), Units.FromHwp(header.I32(12)),
+            Units.FromHwp(header.U32(16)), Units.FromHwp(header.U32(20)), wrap);
+
+        // 0 위·왼쪽, 1 가운데, 2 아래·오른쪽, 3 안쪽, 4 바깥쪽. 안쪽·바깥쪽은 홀짝 쪽을 가리지 않고 위·왼쪽과 아래·오른쪽으로 본다.
+        static ObjectAlign Align(uint value) => value switch { 1 => ObjectAlign.Center, 2 or 4 => ObjectAlign.End, _ => ObjectAlign.Start };
     }
 
     private static string Decoration(HwpRecord r, int offset) =>
