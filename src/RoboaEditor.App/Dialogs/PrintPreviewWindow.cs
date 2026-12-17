@@ -457,7 +457,7 @@ internal sealed class PrintPreviewWindow : AppWindow
         switch (e.Key)
         {
             case Key.Enter: Print(); break;
-            case Key.P when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): Print(); break;
+            case Key.P when KeyModifiers.Current.HasFlag(ModifierKeys.Control): Print(); break;
             case Key.Left or Key.Up or Key.PageUp when !typing: Show(Current - 1); break;
             case Key.Right or Key.Down or Key.PageDown when !typing: Show(Current + 1); break;
             case Key.Home when !typing: Show(0); break;

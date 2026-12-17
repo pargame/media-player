@@ -170,7 +170,7 @@ public partial class ViewerPane
         switch (e.Key)
         {
             case Key.Enter:
-                FindInTable(forward: !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+                FindInTable(forward: !KeyModifiers.Current.HasFlag(ModifierKeys.Shift));
                 e.Handled = true;
                 break;
             case Key.Escape:

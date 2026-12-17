@@ -323,7 +323,7 @@ public partial class ViewerPane
     /// <summary>고치는 동안에는 글자와 방향키를 입력 상자에 맡기고 여기서는 저장·열기·전체 화면만 받는다.</summary>
     private bool HandleTextKey(KeyEventArgs e)
     {
-        var control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        var control = KeyModifiers.Current.HasFlag(ModifierKeys.Control);
         switch (e.Key)
         {
             case Key.O when control: ShowOpenDialog(); return true;

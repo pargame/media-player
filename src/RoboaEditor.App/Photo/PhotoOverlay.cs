@@ -198,7 +198,7 @@ internal sealed class PhotoOverlay : FrameworkElement
         if (_grip is { } grip) DragBox(grip, at - from);
         else
         {
-            _to = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Straighten(from, at) : at;
+            _to = KeyModifiers.Current.HasFlag(ModifierKeys.Shift) ? Straighten(from, at) : at;
             if (_tool == PhotoTool.Pen && (at - _points[^1]).Length > Scale) _points.Add(at);
         }
         InvalidateVisual();

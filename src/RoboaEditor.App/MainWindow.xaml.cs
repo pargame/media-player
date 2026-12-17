@@ -654,9 +654,20 @@ public partial class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
+        if (HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, KeyModifiers.Current)) e.Handled = true;
         // 채팅 창에 치는 글자·방향키는 탭의 단축키(쪽 넘기기, F 전체 화면 등)로 쓰지 않는다.
         else if (_chat?.Contains(e.OriginalSource) != true) _active?.Pane.HandleKey(e);
+    }
+
+    /// <summary>
+    /// AI 연동이 보낸 키를 사람이 이 창에 누른 것처럼 처리한다. 조합 키는 처리하는 동안 눌린 것으로 두어(KeyModifiers),
+    /// 창 단축키(탭 넘기기 등)부터 보고 아니면 보이는 탭에 넘긴다. 처리했으면 true.
+    /// </summary>
+    internal bool PressKey(Key key, ModifierKeys modifiers)
+    {
+        using var held = KeyModifiers.Hold(modifiers);
+        if (HandleShortcut(key, KeyModifiers.Current)) return true;
+        return _active?.Pane.PressKey(key) == true;
     }
 
     /// <summary>창이 맡는 단축키(탭 넘기기·새 탭·탭 닫기). 처리했으면 true. 웹 편집기 안에서 누른 키도 탭이 여기로 넘긴다.</summary>

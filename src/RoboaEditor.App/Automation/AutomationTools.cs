@@ -74,8 +74,34 @@ internal static class AutomationTools
                 ["text"] = new JsonObject { ["type"] = "string" },
                 ["submit"] = new JsonObject { ["type"] = "boolean" },
             }, "target", "text"),
-        Tool("press_key", "보이는 탭에 키 하나를 누릅니다(Space, Left, Right, Up, Down, Home, End, PageUp, PageDown, Escape, F, M, I, O 등 WPF 키 이름). Ctrl이 필요한 일은 click으로 메뉴를 고릅니다.",
+        Tool("press_key", "보이는 창에 키를 누릅니다. key는 WPF 키 이름(Space, Left, Right, Up, Down, Home, End, PageUp, PageDown, Escape, Delete, F, M, I, O, Z 등)이고, 조합 키는 'Ctrl+Z', 'Ctrl+Shift+Tab', 'Shift+Right'처럼 +로 잇습니다(Ctrl, Shift, Alt). 사람이 키보드로 누른 것과 같이 창 단축키(Ctrl+Tab 탭 넘기기, Ctrl+T 새 탭, Ctrl+W 탭 닫기)부터 보고 보이는 탭에 넘깁니다.",
             new JsonObject { ["key"] = new JsonObject { ["type"] = "string" } }, "key"),
+        Tool("set_value", "슬라이더 값을 바꿉니다. target은 list_controls에 slider로 나온 것의 id나 label(예: SeekBar 재생 위치(초), VolumeBar 볼륨, StampOpacitySlider 도장 투명도)이고, value는 list_controls에 나온 범위 안의 수입니다. 범위를 넘으면 끝 값으로 맞춥니다.",
+            new JsonObject
+            {
+                ["target"] = new JsonObject { ["type"] = "string" },
+                ["value"] = new JsonObject { ["type"] = "number" },
+            }, "target", "value"),
+        Tool("go_to_page", "보이는 탭의 문서를 그 쪽으로 넘깁니다. page는 1부터 셉니다(get_state의 page·pageCount와 같은 번호). 쪽 수를 넘으면 마지막 쪽으로 갑니다.",
+            new JsonObject { ["page"] = new JsonObject { ["type"] = "integer" } }, "page"),
+        Tool("stamp", "보이는 탭(문서·사진)의 도장을 다룹니다. list는 도장 목록의 그림 이름(gallery)과 놓은 도장(placed)을 보여 주고, add는 image 그림을 지금 쪽 가운데에 놓으며(주면 x·y·width 같은 값도 바로 맞춤), set은 index 도장의 값을 바꾸고, delete는 지웁니다. "
+                + "image는 gallery의 이름이나 그림 파일의 전체 경로이고, 경로로 준 그림은 도장 목록에도 들어갑니다. "
+                + "x·y는 도장 왼쪽 위 모서리, width는 도장 너비이고 모두 쪽(사진) 크기에 대한 비율(0~1)입니다. 높이는 그림 비율을 따릅니다. "
+                + "rotation은 기울기(-45~45도), opacity는 투명도(0.1~1), allPages는 모든 쪽의 같은 자리에 찍기, removeBackground는 배경 지우기, backgroundLevel은 지우는 정도(-10~10, 0이 자동)입니다. set에서 주지 않은 값은 그대로 둡니다.",
+            new JsonObject
+            {
+                ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("list", "add", "set", "delete") },
+                ["image"] = new JsonObject { ["type"] = "string", ["description"] = "add에서 놓을 그림" },
+                ["index"] = new JsonObject { ["type"] = "integer", ["description"] = "list의 index(0부터). set·delete에 필요합니다" },
+                ["x"] = new JsonObject { ["type"] = "number" },
+                ["y"] = new JsonObject { ["type"] = "number" },
+                ["width"] = new JsonObject { ["type"] = "number" },
+                ["rotation"] = new JsonObject { ["type"] = "number" },
+                ["opacity"] = new JsonObject { ["type"] = "number" },
+                ["allPages"] = new JsonObject { ["type"] = "boolean" },
+                ["removeBackground"] = new JsonObject { ["type"] = "boolean" },
+                ["backgroundLevel"] = new JsonObject { ["type"] = "integer" },
+            }, "action"),
         Tool("tab", "탭을 고르거나(select), 새로 만들거나(new), 닫습니다(close). index는 get_state의 탭 번호(0부터)입니다. 저장 안 한 탭을 닫으면 저장할지 묻는 창이 뜹니다.",
             new JsonObject
             {
@@ -118,6 +144,9 @@ internal static class AutomationTools
                 "click" => Click(String(args, "target")),
                 "set_text" => SetText(String(args, "target"), String(args, "text"), args.TryGetProperty("submit", out var s) && s.ValueKind == JsonValueKind.True),
                 "press_key" => PressKey(String(args, "key")),
+                "set_value" => SetValue(String(args, "target"), Number(args, "value") ?? throw new ArgumentException("value 값이 필요해요")),
+                "go_to_page" => GoToPage(Number(args, "page") is { } page ? (int)Math.Round(page) : throw new ArgumentException("page 값이 필요해요")),
+                "stamp" => Stamp(String(args, "action"), args),
                 _ when DocumentTools.Handles(tool) => AwaitOnUI(
                     () => ActiveWindow() is { } window ? DocumentTools.RunAsync(window.ActivePane, tool, args) : throw new EditException("열린 창이 없어요"),
                     DocumentWait),
@@ -142,6 +171,13 @@ internal static class AutomationTools
         args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()!
             : throw new ArgumentException($"{name} 값이 필요해요");
+
+    private static double? Number(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
+
+    private static bool? Flag(JsonElement args, string name) =>
+        args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean() : null;
 
     private const string Closed = "창이 모두 닫혀서 앱을 끝냈어요.";
 
@@ -362,12 +398,91 @@ internal static class AutomationTools
 
     private static AutomationResult PressKey(string name)
     {
-        if (!Enum.TryParse<Key>(name, ignoreCase: true, out var key)) return AutomationResult.Fail($"모르는 키예요: {name}");
+        // "Ctrl+Shift+Tab"처럼 조합 키를 +로 이은 것. 마지막이 누를 키다.
+        var parts = name.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return AutomationResult.Fail("key 값이 필요해요");
+        var modifiers = ModifierKeys.None;
+        foreach (var part in parts[..^1])
+        {
+            switch (part.ToLowerInvariant())
+            {
+                case "ctrl" or "control": modifiers |= ModifierKeys.Control; break;
+                case "shift": modifiers |= ModifierKeys.Shift; break;
+                case "alt": modifiers |= ModifierKeys.Alt; break;
+                default: return AutomationResult.Fail($"모르는 조합 키예요: {part}. Ctrl, Shift, Alt만 쓸 수 있어요");
+            }
+        }
+        if (!Enum.TryParse<Key>(parts[^1], ignoreCase: true, out var key)) return AutomationResult.Fail($"모르는 키예요: {parts[^1]}");
+        // 채팅이 Ctrl+S로 저장하지 못하게 한다. 저장은 사용자가 단추로 한다.
+        if (FromChat.Value && key == Key.S && modifiers.HasFlag(ModifierKeys.Control)) return AutomationResult.Fail(UserSaves);
+        var label = string.Concat(modifiers.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "", modifiers.HasFlag(ModifierKeys.Shift) ? "Shift+" : "",
+            modifiers.HasFlag(ModifierKeys.Alt) ? "Alt+" : "", key);
         var handled = false;
-        var done = $"{key} 키를 눌렀어요";
-        var result = RunOnUI(() => handled = ActiveWindow()?.ActivePane.PressKey(key) == true, done);
+        var done = $"{label} 키를 눌렀어요";
+        var result = RunOnUI(() => handled = ActiveWindow()?.PressKey(key, modifiers) == true, done);
         // 창이 떴다거나 아직 하는 중이라는 말이 붙었으면 키가 한 일이 있는 것이다.
-        return handled || result.Text != done ? result : AutomationResult.Ok($"{key} 키를 눌렀지만 지금은 하는 일이 없었어요");
+        return handled || result.Text != done ? result : AutomationResult.Ok($"{label} 키를 눌렀지만 지금은 하는 일이 없었어요");
+    }
+
+    private static AutomationResult SetValue(string target, double value)
+    {
+        var slider = OnUI(() => CollectControls().FirstOrDefault(c => c.Type == "slider" && Matches(c, target))?.Element as Slider);
+        if (slider is null) return AutomationResult.Fail($"슬라이더 \"{target}\"를 찾지 못했어요. list_controls로 id나 label을 확인해 주세요");
+        if (!OnUI(() => slider.IsEnabled)) return AutomationResult.Fail($"\"{target}\"는 지금 바꿀 수 없어요");
+        double applied = 0;
+        return RunNamed(() =>
+        {
+            // 사람이 끌어서 놓은 것과 같이 값만 바꾸면, 그 값을 따라 앱이 할 일(재생 위치 옮기기 등)은 슬라이더의 값 바뀜 처리가 한다.
+            slider.Value = Math.Clamp(value, slider.Minimum, slider.Maximum);
+            applied = slider.Value;
+        }, "슬라이더 값 바꾸기", () => $"\"{target}\" 값을 {applied:0.##}(으)로 바꿨어요");
+    }
+
+    private static AutomationResult GoToPage(int page)
+    {
+        var shown = 0;
+        return RunNamed(() => shown = ActiveWindow() is { } window ? window.ActivePane.GoToPageNumber(page) : throw new EditException("열린 창이 없어요"),
+            "쪽 넘기기", () => $"{shown}쪽으로 넘겼어요");
+    }
+
+    /// <summary>
+    /// RunOnUI처럼 일을 맡기되, 실패하면 "{action}에 실패했어요"로 알리고 성공하면 일을 마친 뒤의 값으로 지은 done 글을 앞에 둔다.
+    /// </summary>
+    private static AutomationResult RunNamed(Action work, string action, Func<string> done)
+    {
+        var result = RunOnUI(work, action);
+        return result.IsError ? result : result with { Text = done() + result.Text[action.Length..] };
+    }
+
+    private static AutomationResult Stamp(string action, JsonElement args)
+    {
+        ViewerPane Pane() => ActiveWindow()?.ActivePane ?? throw new EditException("열린 창이 없어요");
+        int Index() => Number(args, "index") is { } i ? (int)Math.Round(i) : throw new ArgumentException("index 값이 필요해요");
+        switch (action)
+        {
+            case "list":
+                return AutomationResult.Ok(JsonSerializer.Serialize(OnUI(() => Pane().StampStates()), new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                }));
+            case "add":
+                var image = String(args, "image");
+                var added = -1;
+                return RunNamed(() => Change(added = Pane().AddStamp(image)), "도장 놓기", () => $"{added}번 도장으로 놓았어요");
+            case "set":
+                var index = Index();
+                return RunNamed(() => Change(index), "도장 바꾸기", () => $"{index}번 도장을 바꿨어요. 바뀐 값은 list로 확인할 수 있어요");
+            case "delete":
+                var removed = Index();
+                return RunNamed(() => Pane().RemoveStamp(removed), "도장 지우기", () => $"{removed}번 도장을 지웠어요. 뒤의 도장은 번호가 하나씩 당겨져요");
+            default:
+                return AutomationResult.Fail("action은 list·add·set·delete 가운데 하나예요");
+        }
+
+        void Change(int index) => Pane().ChangeStamp(index, Number(args, "x"), Number(args, "y"), Number(args, "width"), Number(args, "rotation"),
+            Number(args, "opacity"), Flag(args, "allPages"), Flag(args, "removeBackground"),
+            Number(args, "backgroundLevel") is { } level ? (int)Math.Round(level) : null);
     }
 
     // ---- 단추·입력 칸 찾기

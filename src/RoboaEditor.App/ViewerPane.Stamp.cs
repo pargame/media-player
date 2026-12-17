@@ -446,7 +446,7 @@ public partial class ViewerPane
     {
         if (!StampMode) return false;
         var selected = _selectedStamp;
-        var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+        var step = KeyModifiers.Current.HasFlag(ModifierKeys.Shift) ? 10 : 1;
         switch (e.Key)
         {
             case Key.Delete when selected is not null:

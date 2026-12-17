@@ -704,7 +704,7 @@ public partial class ViewerPane : UserControl
     /// <summary>창이 받은 키를 지금 보이는 탭에 넘길 때 부른다.</summary>
     public void HandleKey(KeyEventArgs e)
     {
-        if (e.Key == Key.S && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && SaveByKey(Keyboard.Modifiers))
+        if (e.Key == Key.S && KeyModifiers.Current.HasFlag(ModifierKeys.Control) && SaveByKey(KeyModifiers.Current))
         {
             e.Handled = true;
             return;
@@ -718,7 +718,7 @@ public partial class ViewerPane : UserControl
         // 편집기를 보고 있으면 글자·방향키는 편집기가 쓴다.
         if (_webActive && !StampMode)
         {
-            if (HandleWebEditorKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers)) e.Handled = true;
+            if (HandleWebEditorKey(e.Key == Key.System ? e.SystemKey : e.Key, KeyModifiers.Current)) e.Handled = true;
             return;
         }
         // 글을 고치는 동안에도 글자·방향키는 입력 상자가 써야 한다.
@@ -739,9 +739,9 @@ public partial class ViewerPane : UserControl
         var document = _kind == MediaKind.Document;
         switch (e.Key)
         {
-            case Key.O when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): ShowOpenDialog(); break;
-            case Key.S when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): ShowSaveMenu(); break;
-            case Key.P when Keyboard.Modifiers.HasFlag(ModifierKeys.Control): Print(); break;
+            case Key.O when KeyModifiers.Current.HasFlag(ModifierKeys.Control): ShowOpenDialog(); break;
+            case Key.S when KeyModifiers.Current.HasFlag(ModifierKeys.Control): ShowSaveMenu(); break;
+            case Key.P when KeyModifiers.Current.HasFlag(ModifierKeys.Control): Print(); break;
             case Key.Space: TogglePlay(); break;
             case Key.Left: if (video) SeekBy(-5); else if (document) GoToPage(_page - 1); else Navigate(-1); break;
             case Key.Right: if (video) SeekBy(5); else if (document) GoToPage(_page + 1); else Navigate(1); break;

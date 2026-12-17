@@ -49,6 +49,9 @@ internal sealed class AgentConversation
         ["set_text"] = "글 넣기",
         ["press_key"] = "키 누르기",
         ["tab"] = "탭 다루기",
+        ["set_value"] = "값 바꾸기",
+        ["go_to_page"] = "쪽 넘기기",
+        ["stamp"] = "도장 다루기",
         ["read_document"] = "문서 읽기",
         ["edit_document"] = "문서 고치기",
         ["view_image"] = "사진 보기",
@@ -144,7 +147,8 @@ internal sealed class AgentConversation
         string? Arg(string name) => use.Input.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
         var detail = use.Name switch
         {
-            "click" or "set_text" => Arg("target"),
+            "click" or "set_text" or "set_value" => Arg("target"),
+            "stamp" => Arg("image") ?? Arg("action"),
             "press_key" => Arg("key"),
             "open_files" when use.Input.TryGetValue("paths", out var paths) && paths.ValueKind == JsonValueKind.Array
                 => string.Join(", ", paths.EnumerateArray().Select(p => Path.GetFileName(p.GetString() ?? ""))),

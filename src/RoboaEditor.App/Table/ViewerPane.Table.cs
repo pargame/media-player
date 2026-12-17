@@ -271,10 +271,10 @@ public partial class ViewerPane
     /// <summary>표를 보고 있을 때의 키. 처리했으면 true. 글자를 치고 있을 때는 글자 입력에 쓰이는 키를 건드리지 않는다.</summary>
     private bool HandleTableKey(KeyEventArgs e)
     {
-        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        var ctrl = KeyModifiers.Current.HasFlag(ModifierKeys.Control);
+        var shift = KeyModifiers.Current.HasFlag(ModifierKeys.Shift);
         var typing = IsTypingInTable;
-        if (_tableCommands.RunShortcut(e.Key, Keyboard.Modifiers, typing)) return true;
+        if (_tableCommands.RunShortcut(e.Key, KeyModifiers.Current, typing)) return true;
         switch (e.Key)
         {
             case Key.O when ctrl: ShowOpenDialog(); return true;

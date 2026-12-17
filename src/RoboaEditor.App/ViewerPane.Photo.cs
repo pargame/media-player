@@ -295,8 +295,8 @@ public partial class ViewerPane : IPhotoHost
     private bool HandlePhotoKey(KeyEventArgs e)
     {
         if (!PhotoMode) return false;
-        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        var ctrl = KeyModifiers.Current.HasFlag(ModifierKeys.Control);
+        var shift = KeyModifiers.Current.HasFlag(ModifierKeys.Shift);
         if (TypingInPhotoPanel && e.Key != Key.Escape) return false;
         switch (e.Key)
         {

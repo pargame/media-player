@@ -211,7 +211,7 @@ internal sealed class ChatPanel : Border, IAgentView
             LeaveRequested?.Invoke();
             return;
         }
-        if (e.Key != Key.Enter || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
+        if (e.Key != Key.Enter || KeyModifiers.Current.HasFlag(ModifierKeys.Shift)) return;
         e.Handled = true;
         if (_running is null) OnSendClick();
     }

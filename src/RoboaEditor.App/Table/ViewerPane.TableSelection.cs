@@ -39,7 +39,7 @@ public partial class ViewerPane
     // 합친 칸에서 화살표를 누르면 가려진 칸에 멈추지 않고 그 바깥으로 나간다.
     private void OnTableNavigate(object sender, KeyEventArgs e)
     {
-        if (IsTypingInTable || Keyboard.Modifiers != ModifierKeys.None || CurrentMerge is not { } merge || _sheet is not { } sheet) return;
+        if (IsTypingInTable || KeyModifiers.Current != ModifierKeys.None || CurrentMerge is not { } merge || _sheet is not { } sheet) return;
         var (row, column) = CurrentPosition();
         (row, column) = e.Key switch
         {
