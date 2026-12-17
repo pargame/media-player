@@ -171,12 +171,16 @@ internal static class NativeMethods
         return CursorPosition();
     }
 
-    /// <summary>창을 그 점이 있는 모니터의 작업 영역 가운데에 둔다. 작업 영역보다 크면 맞게 줄인다.</summary>
-    public static void CenterOnMonitor(IntPtr hwnd, ScreenPoint point)
+    /// <summary>
+    /// 창을 그 점이 있는 모니터의 작업 영역 가운데에 둔다. size가 그 작업 영역에 맞는 크기(물리 픽셀)를 주면 그 크기로 바꾸고,
+    /// null을 주거나 size가 없으면 지금 크기를 쓴다. 작업 영역보다 크면 맞게 줄인다.
+    /// </summary>
+    public static void CenterOnMonitor(IntPtr hwnd, ScreenPoint point, Func<Rect, (int Width, int Height)?>? size = null)
     {
         if (WorkAreaAt(point) is not { } work || !GetWindowRect(hwnd, out var rect)) return;
-        int width = Math.Min(rect.Right - rect.Left, work.Right - work.Left);
-        int height = Math.Min(rect.Bottom - rect.Top, work.Bottom - work.Top);
+        var (wanted, wantedHeight) = size?.Invoke(work) ?? (rect.Right - rect.Left, rect.Bottom - rect.Top);
+        int width = Math.Min(wanted, work.Right - work.Left);
+        int height = Math.Min(wantedHeight, work.Bottom - work.Top);
         PlaceWindow(hwnd, work.Left + (work.Right - work.Left - width) / 2, work.Top + (work.Bottom - work.Top - height) / 2, width, height);
     }
 

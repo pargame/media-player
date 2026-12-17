@@ -60,9 +60,9 @@ public partial class MainWindow : Window
     {
         Themes.EnsureApplied();
         InitializeComponent();
-        RestoreSize();
         _plugins = plugins;
         var files = paths.Select(FullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _shape = ShapeFor(files.LastOrDefault());
         if (files.Count == 0) AddTab((string?)null);
         else foreach (var file in files) AddTab(file);
     }
@@ -547,8 +547,8 @@ public partial class MainWindow : Window
         Themes.ApplyTitleBar(this);
         var hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(hwnd)?.AddHook(CaptionHook);
-        // 크기는 이때 이미 정해져 있으므로, 연 곳의 모니터 가운데로 옮겨서 띄운다.
-        if (OpenedAt is { } at) NativeMethods.CenterOnMonitor(hwnd, at);
+        // 띄울 모니터의 작업 영역에 맞춰 처음 연 파일의 종류에 맞는 크기를 정하고, 그 모니터 가운데에 띄운다.
+        if (OpenedAt is { } at) NativeMethods.CenterOnMonitor(hwnd, at, work => SizeOn(work, _shape));
         MouseMove += (_, _) => SetMaxHover(false);
         Motion.FadeIn((FrameworkElement)Content, rise: 0);
     }
@@ -600,33 +600,54 @@ public partial class MainWindow : Window
         MaxButton.Tag = hover ? "hover" : null;
     }
 
-    /// <summary>
-    /// 마지막으로 닫은 창의 크기와 최대화 여부로 연다. AI 연동으로 켠 앱은 사람이 쓰던 크기를 따르지 않고(최대화하면 화면 위로 올라온다)
-    /// 기본 크기로 연다.
-    /// </summary>
-    private void RestoreSize()
+    /// <summary>창의 처음 크기를 정하는 파일 종류. 사진·동영상과 빈 탭은 창의 기본 크기, 문서는 세로로 긴 크기, 표는 넓은 크기다.</summary>
+    private enum WindowShape { Media, Document, Table }
+
+    private readonly WindowShape _shape;
+
+    private WindowShape ShapeFor(string? path)
     {
-        var settings = Settings.Current;
-        if (Automation.AutomationTools.LaunchedForAutomation) return;
-        if (settings.WindowWidth >= MinWidth && settings.WindowHeight >= MinHeight)
-        {
-            Width = settings.WindowWidth;
-            Height = settings.WindowHeight;
-        }
-        if (settings.WindowMaximized) WindowState = WindowState.Maximized;
+        if (path is null) return WindowShape.Media;
+        var extension = Path.GetExtension(path);
+        // 같은 확장자를 여럿이 맡으면 탭(ViewerPane.OpenerOf)과 같은 순서로 고른다.
+        if (_plugins.FindVideo(extension) is not null || _plugins.FindImage(extension) is not null) return WindowShape.Media;
+        if (_plugins.FindDocument(extension) is not null) return WindowShape.Document;
+        return _plugins.FindTable(extension) is not null ? WindowShape.Table : WindowShape.Media;
     }
 
-    /// <summary>닫는 창의 크기와 최대화 여부를 다음에 열 때 쓰도록 남긴다. 최대화나 전체 화면이면 그 전의 크기를 남긴다.</summary>
-    private void RememberSize()
+    /// <summary>
+    /// 작업 영역(물리 픽셀)에서 이 종류의 창이 가질 크기. 문서는 쪽이 세로로 길어서 작업 영역 높이의 대부분을 쓰고 너비는 A4 한 쪽에 맞춘다.
+    /// 표는 열이 많아 작업 영역의 넓은 쪽을 쓴다. 사진·동영상은 null이고 창의 기본 크기를 그대로 쓴다.
+    /// </summary>
+    private static (int Width, int Height)? SizeOn(NativeMethods.Rect work, WindowShape shape)
+    {
+        int width = work.Right - work.Left, height = work.Bottom - work.Top;
+        return shape switch
+        {
+            WindowShape.Document => ((int)Math.Min(height * 0.9 * 0.8, width * 0.9), (int)(height * 0.9)),
+            WindowShape.Table => ((int)(width * 0.8), (int)(height * 0.85)),
+            _ => null,
+        };
+    }
+
+    /// <summary>앱 창이 있는 모니터를 가리키는 점. 마지막으로 쓴 창을 따르고, 창이 없으면 지금 앞에 있는 창의 모니터다.</summary>
+    internal static NativeMethods.ScreenPoint MonitorPoint()
+    {
+        var window = _lastActive is not null && All.Contains(_lastActive) ? _lastActive : All.FirstOrDefault();
+        return NativeMethods.MonitorPointOf(window is null ? NativeMethods.GetForegroundWindow() : new WindowInteropHelper(window).Handle);
+    }
+
+    /// <summary>
+    /// 닫는 창이 있던 모니터를 다음에 켤 때 쓰도록 남긴다. 창 크기와 자리는 남기지 않는다.
+    /// AI 연동으로 켠 앱은 사람의 화면 밖에서 돌므로 남기지 않는다.
+    /// </summary>
+    private void RememberMonitor()
     {
         if (Automation.AutomationTools.LaunchedForAutomation) return;
-        var settings = Settings.Current;
-        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
-        if (bounds.IsEmpty || bounds.Width < MinWidth || bounds.Height < MinHeight) return;
-        settings.WindowWidth = Math.Round(WidthWithoutChat(bounds.Width));
-        settings.WindowHeight = Math.Round(bounds.Height);
-        settings.WindowMaximized = _fullscreen ? _restoreState == WindowState.Maximized : WindowState == WindowState.Maximized;
-        settings.Save();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        Settings.Current.WindowMonitor = NativeMethods.MonitorPointOf(hwnd).ToString();
+        Settings.Current.Save();
     }
 
     private void OnActivated(object? sender, EventArgs e) => _lastActive = this;
@@ -694,7 +715,7 @@ public partial class MainWindow : Window
             return;
         }
         _chat?.Stop();
-        RememberSize();
+        RememberMonitor();
         foreach (var tab in _tabs) tab.Pane.Release();
         if (_lastActive == this) _lastActive = null;
     }

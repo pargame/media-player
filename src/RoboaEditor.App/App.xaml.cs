@@ -29,9 +29,10 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // 앱 창과 업데이트 안내는 앱을 연 모니터에 띄운다. 업데이트로 다시 켜졌으면 업데이트 전의 앱을 연 모니터를 이어받고,
-        // 아니면 지금 앞에 있는 창(파일을 연 탐색기, 작업 표시줄)이 있는 모니터다. 업데이트 안내 창이 뜨기 전에 잡아 둔다.
+        // 앱 창과 업데이트 안내는 마지막으로 창을 닫은 모니터에 띄운다. 업데이트로 다시 켜졌으면 업데이트 전의 앱이 넘긴 모니터를 이어받고,
+        // 닫은 적이 없으면 지금 앞에 있는 창(파일을 연 탐색기, 작업 표시줄)이 있는 모니터다. 업데이트 안내 창이 뜨기 전에 잡아 둔다.
         LaunchPoint = NativeMethods.ScreenPoint.Parse(Environment.GetEnvironmentVariable(OpenAtVariable))
+                      ?? NativeMethods.ScreenPoint.Parse(Settings.Current.WindowMonitor)
                       ?? NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow());
         Environment.SetEnvironmentVariable(OpenAtVariable, null);
         switch (e.Args.FirstOrDefault())
@@ -157,8 +158,8 @@ public partial class App : Application
             var reopen = RoboaEditor.App.MainWindow.FilesToReopen()
                 .Where(file => !paths.Contains(file, StringComparer.OrdinalIgnoreCase)).Concat(paths).ToList();
             RoboaEditor.App.MainWindow.SetAllEnabled(false);
-            // 새 버전은 파일을 연 탐색기가 있는 모니터에 연다.
-            if (await Updater.InstallAsync(release, reopen, NativeMethods.MonitorPointOf(NativeMethods.GetForegroundWindow())))
+            // 새 버전은 지금 앱 창이 있는 모니터에 연다. 닫을 때 기억하는 모니터와 같다.
+            if (await Updater.InstallAsync(release, reopen, RoboaEditor.App.MainWindow.MonitorPoint()))
             {
                 RoboaEditor.App.MainWindow.ClosingForUpdate = true;
                 Shutdown();
