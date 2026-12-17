@@ -16,7 +16,6 @@ namespace RoboaEditor.App;
 public partial class ViewerPane : IPhotoHost
 {
     private const int PreviewSide = 1400;
-    private const double MaxPhotoZoom = 12;
 
     private PhotoEditor? _photo;
     private PhotoPanel? _photoPanel;
@@ -31,8 +30,6 @@ public partial class ViewerPane : IPhotoHost
     private string? _overwriteAccepted;
     private readonly Dictionary<string, PhotoView> _photoViews = [];
     private int _photoViewCount;
-    private Point? _panFrom;
-    private Matrix _panStart;
 
     private bool PhotoMode => PhotoPanelSlot.Visibility == Visibility.Visible;
     private bool CanEditPhoto => _kind == MediaKind.Image && _frames is null && ImageView.Source is BitmapSource;
@@ -48,10 +45,6 @@ public partial class ViewerPane : IPhotoHost
             Keyboard.Focus(Host);
             _ = ApplyPhotoAsync(step);
         };
-        Stage.PreviewMouseDown += OnPhotoPanStart;
-        Stage.PreviewMouseMove += OnPhotoPan;
-        Stage.PreviewMouseUp += (_, _) => EndPhotoPan();
-        Stage.LostMouseCapture += (_, _) => _panFrom = null;
     }
 
     private void ShowPhotoPanel(bool show)
@@ -66,12 +59,11 @@ public partial class ViewerPane : IPhotoHost
             if (_photoPanel is null) PhotoPanelSlot.Content = _photoPanel = new PhotoPanel(this, _photoOverlay);
         }
         PhotoPanelSlot.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        Stage.ClipToBounds = show;
         if (show) RefreshPhoto(StartPhoto());
         else
         {
             _photoPanel?.Choose(PhotoTool.None);
-            ResetPhotoZoom();
+            ResetStageZoom();
             _ = SettlePhotoAsync();
         }
         RefreshPins();
@@ -115,7 +107,6 @@ public partial class ViewerPane : IPhotoHost
         _photoPanel?.ClearLevels();
         _photoPanel?.Choose(PhotoTool.None);
         HidePhotoPreview();
-        ResetPhotoZoom();
     }
 
     /// <summary>사진을 다 띄운 뒤에 부른다. 편집 패널을 연 채로 사진을 넘겼으면 새 사진을 이어서 고치고, 고칠 수 없는 것이면 패널을 닫는다.</summary>
@@ -320,56 +311,6 @@ public partial class ViewerPane : IPhotoHost
             default:
                 return false;
         }
-    }
-
-    // ---- 확대와 옮기기: 휠로 커서 자리를 키우고, 오른쪽이나 가운데 단추로 끌어 옮긴다
-
-    private void ZoomPhoto(MouseWheelEventArgs e)
-    {
-        var matrix = PageHost.RenderTransform.Value;
-        var scale = Math.Clamp(matrix.M11 * Math.Pow(1.0016, e.Delta), 1, MaxPhotoZoom);
-        if (scale <= 1.001)
-        {
-            ResetPhotoZoom();
-            return;
-        }
-        var at = e.GetPosition(PageHost);
-        var factor = scale / matrix.M11;
-        matrix.ScaleAtPrepend(factor, factor, at.X, at.Y);
-        PageHost.RenderTransform = new MatrixTransform(matrix);
-        _photoOverlay.Zoom = scale;
-    }
-
-    private void ResetPhotoZoom()
-    {
-        PageHost.RenderTransform = Transform.Identity;
-        _photoOverlay.Zoom = 1;
-    }
-
-    private void OnPhotoPanStart(object sender, MouseButtonEventArgs e)
-    {
-        if (!PhotoMode || e.ChangedButton is not (MouseButton.Right or MouseButton.Middle)) return;
-        _panFrom = e.GetPosition(Stage);
-        _panStart = PageHost.RenderTransform.Value;
-        Stage.CaptureMouse();
-        e.Handled = true;
-    }
-
-    private void OnPhotoPan(object sender, MouseEventArgs e)
-    {
-        if (_panFrom is not { } from) return;
-        var by = e.GetPosition(Stage) - from;
-        var matrix = _panStart;
-        matrix.Translate(by.X, by.Y);
-        if (matrix.M11 > 1) PageHost.RenderTransform = new MatrixTransform(matrix);
-        e.Handled = true;
-    }
-
-    private void EndPhotoPan()
-    {
-        if (_panFrom is null) return;
-        _panFrom = null;
-        Stage.ReleaseMouseCapture();
     }
 
     // ---- 저장

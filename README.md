@@ -38,6 +38,9 @@
 | M | 음소거 | | |
 | Ctrl+S | 다른 형식으로 저장 | 다른 형식으로 저장 | 다른 형식으로 저장 |
 | F, F11, Enter | 전체 화면 (Esc로 나가기) | 전체 화면 | 전체 화면 |
+| Ctrl+휠, Ctrl+= / Ctrl+-, Ctrl+0 | | 확대 / 축소, 원래대로 | 확대 / 축소, 원래대로 |
+
+확대·축소는 사진·문서·표·글 고치기·한글·Word 편집기 어디서나 Ctrl+휠(커서 자리 기준)로 하고, Ctrl+= / Ctrl+-로 한 단계씩, Ctrl+0으로 원래 크기로 돌아갑니다. 바뀐 배율은 상태 줄에 잠깐 나옵니다. 사진과 쪽으로 그린 문서는 확대한 채 휠을 굴리면 위아래로(Shift+휠은 옆으로) 움직이고, 끌어서 옮길 수도 있습니다. 문서는 쪽 끝에서 더 굴리면 다음 쪽의 처음(위로 굴리면 이전 쪽의 끝)으로 넘어가고 배율은 그대로이며, 확대가 멈추면 그 배율로 쪽을 다시 그려 글자가 흐려지지 않습니다. 표는 엑셀처럼 Ctrl+= / Ctrl+-가 행 추가·삭제라서 Ctrl+휠과 Ctrl+0만 씁니다. 표와 글 고치기는 50~300%, 사진과 문서는 화면에 맞춘 크기부터 12배까지이고, 다른 파일을 띄우면 원래 크기로 돌아갑니다. 한글 편집기는 원래 Ctrl+휠·Ctrl+= / Ctrl+-로 확대하고, Word 편집기는 Ctrl+= / Ctrl+- / Ctrl+0에 더해 연결 페이지(`main.jsx`)가 Ctrl+휠을 편집기 배율로 옮깁니다. 확대는 `ViewerPane.Zoom.cs` 한 곳에 있습니다.
 
 파일을 창 위로 끌어 올리면 놓았을 때 열리는지 도장으로 들어가는지를 화면에 보여 주고, 파일을 여는 동안에는 화면 가운데에 물결처럼 퍼지는 고리와 파일 이름, "여는 중이에요"를 띄웁니다. 빈 탭에 열 때는 바로 띄우고, 다른 파일을 보다가 열 때는 금방 끝나는 일에 번쩍이지 않게 잠깐 기다렸다 띄웁니다. 처음 연 파일은 다 열리면 살짝 떠오르며 나타납니다. 표의 수식을 다시 계산하거나 저장하는 일이 길어지면 같은 표시가 오른쪽 아래에 작게 나오고, 어느 경우든 상태 줄에도 같은 글자가 보입니다. 이 표시는 조작을 막지 않으며, 금방 끝나는 일에는 번쩍이지 않도록 조금 기다렸다가 띄웁니다(`ViewerPane.Busy.cs`). 동영상은 별도 창(HwndHost)에 그리므로 동영상을 보는 중에는 가운데 표시가 가려지고 상태 줄 글자만 보입니다.
 
@@ -70,7 +73,7 @@ Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번
 
 ### 사진 고치기
 
-사진을 보면서 메뉴의 "사진 고치기"를 누르면 오른쪽에 편집 패널이 열립니다. 자르기(비율 고르기), 모자이크, 흐리게, 글씨, 펜, 네모, 원, 화살표, 그림 얹기는 도구를 고른 뒤 사진 위에서 끌거나 눌러서 하고, 90도 돌리기, 뒤집기, 기울기, 색 보정(밝기·대비·채도·색온도·어두운 곳·밝은 곳), 자동 보정, 선명하게, 흑백, 세피아, 단색에 가까운 배경 지우기, 크기 바꾸기는 패널에서 합니다. 고치는 동안 휠은 다음 사진으로 넘기는 대신 커서 자리를 확대하고, 오른쪽 단추로 끌면 옮겨집니다. 실행 취소(Ctrl+Z)와 다시 실행(Ctrl+Y)이 되고, "원본 보기"를 누르고 있으면 처음 사진을 보여 줍니다. 움직이는 GIF는 고치지 않습니다.
+사진을 보면서 메뉴의 "사진 고치기"를 누르면 오른쪽에 편집 패널이 열립니다. 자르기(비율 고르기), 모자이크, 흐리게, 글씨, 펜, 네모, 원, 화살표, 그림 얹기는 도구를 고른 뒤 사진 위에서 끌거나 눌러서 하고, 90도 돌리기, 뒤집기, 기울기, 색 보정(밝기·대비·채도·색온도·어두운 곳·밝은 곳), 자동 보정, 선명하게, 흑백, 세피아, 단색에 가까운 배경 지우기, 크기 바꾸기는 패널에서 합니다. 고치는 동안 휠은 Ctrl 없이도 다음 사진으로 넘기는 대신 커서 자리를 확대하고, 오른쪽이나 가운데 단추로 끌면 옮겨집니다. 실행 취소(Ctrl+Z)와 다시 실행(Ctrl+Y)이 되고, "원본 보기"를 누르고 있으면 처음 사진을 보여 줍니다. 움직이는 GIF는 고치지 않습니다.
 
 원본 파일은 저장할 때만 건드립니다. "저장"(Ctrl+S)은 원본에 덮어쓸지 한 번 묻고, "다른 이름으로"는 `이름-편집` 새 파일로 저장합니다. JPG·PNG·BMP·TIFF로 저장할 수 있고, HEIC·WebP처럼 쓸 수 없는 형식이나 JPG에서 배경을 지워 투명한 곳이 생긴 사진은 새 파일로 저장하게 합니다. JPG끼리는 찍은 날짜·위치 같은 정보를 옮겨 담습니다. 저장하지 않고 다른 사진으로 넘어가거나 창을 닫으면 먼저 묻습니다.
 
@@ -89,9 +92,11 @@ Word 문서(.docx)도 같은 방식으로 직접 읽어서 스타일 상속, 번
 
 파일 열기·저장·인쇄는 앱이 맡습니다. 한글 편집기의 새로 만들기·열기·다른 이름으로 저장·인쇄 메뉴는 숨기고, Word 편집기의 저장은 앱으로 넘깁니다. Word 편집기 위쪽은 문서 이름 줄을 숨기고(앱 탭에 이미 있으므로) 메뉴와 도구 모음을 둥근 막대 하나에 함께 넣어, 문서가 보이는 자리를 넓힙니다(`web/word-editor/src/chrome.css`). 막대는 보이는 단추까지만 그려 종이처럼 가운데에 두고, 창이 좁으면 남는 단추를 "…"로 접습니다. 막대의 너비와 자리는 `chrome.js`가 잽니다. 편집기 틀의 색은 앱이 넘기는 지금 테마의 색(`--app-*` 변수, `WebEditorView.SendThemeColors`)을 따르고, 켜 둔 채 테마를 바꾸면 함께 바뀝니다. 이 편집기의 제목 줄은 클래스 없이 인라인 스타일만 있어서 구조로 고르므로, 편집기 버전을 올릴 때 다시 확인합니다. 편집기 안에서 누른 Ctrl+S·Ctrl+O·Ctrl+P·Ctrl+Tab·Ctrl+T·Ctrl+W·F11도 앱으로 넘깁니다. 인쇄, 다른 형식으로 저장, 도장은 저장된 파일로 하므로, 고친 내용이 있으면 먼저 저장할지 묻습니다. 도장을 넣는 동안에는 쪽으로 그린 보기로 바뀌었다가 도장 넣기를 닫으면 편집기로 돌아옵니다.
 
+편집기는 띄우는 데 시간이 걸리므로 미리 준비합니다. 앱은 창을 만드는 동안 WebView2 엔진을 띄워 두고(`WebEditorView.Prewarm`), 편집기로 여는 문서는 쪽 보기용으로 읽는 동안 편집기도 함께 띄웁니다(`ViewerPane.StartWebEditorEarly`). 편집기 창은 화면에 있어야 준비를 시작하는데 WPF 화면 위에 겹쳐 그려지므로, 여는 중 화면을 가리지 않게 그동안은 한 점 크기로 둡니다.
+
 앱은 확장자를 직접 알지 않습니다. 앱 폴더의 `editors\<이름>\editor.json`이 편집기 이름, 첫 화면 파일, 여는 확장자와 저장 형식, 받아도 되는 곳을 적고(`WebEditor`), 탭은 그 목록에서 찾은 편집기를 `WebEditorView`로 띄웁니다(`ViewerPane.WebEditor.cs`). 편집기 폴더는 가상 주소(`https://<이름>.editor.roboa/`)로 내어 주고, 첫 화면 `roboa-host.html`이 편집기와 앱 사이를 잇습니다. 앱은 WebView2 메시지로 파일 넣기(`load`), 꺼내기(`export`), 저장 알림(`saved`)을 요청하고, 편집기는 고친 내용 여부(`dirty`)와 앱 단축키(`key`)를 알립니다. 한글 편집기는 [@rhwp/editor](https://www.npmjs.com/package/@rhwp/editor)(MIT)로 rhwp-studio와 이야기하고, 고친 내용 여부는 편집기가 고친 내용이 있을 때 페이지 닫기(`beforeunload`)를 막는 것을 이용해 입력이 있을 때마다 그 처리기를 불러 봐서 알아냅니다. Word 편집기는 `web/word-editor/src/main.jsx`가 docx-editor.dev의 `onChange`와 `save()`로 같은 일을 합니다. WebView2의 데이터(받아 둔 글꼴, 편집기 설정)는 `%LOCALAPPDATA%\<앱 이름>\WebView2`에 둡니다.
 
-편집기 본체는 저장소에 넣지 않습니다. 앱을 빌드할 때 `vendor\editors\<이름>\`이 없으면 `scripts/fetch-<이름>-editor.ps1`이 만들어 두고, 빌드와 게시는 이것을 `WebEditors\<이름>\`의 연결 파일과 함께 `editors\<이름>\`으로 넣습니다. 한글은 rhwp의 Chrome 확장 zip(그 안의 rhwp-studio 빌드), npm의 @rhwp/editor, rhwp 라이선스를 받아 SHA-256이 맞는지 확인한 뒤 풀며, 받을 버전과 SHA-256은 스크립트에 고정해 둡니다. Word는 `web/word-editor/`에서 `npm ci`(package-lock.json의 정확한 버전과 무결성 해시)로 받은 docx-editor.dev와 React를 esbuild로 하나로 묶습니다(`build.mjs`). 그래서 Word 편집기를 만들 때는 Node.js가 필요합니다. `web/word-editor/`의 소스(`src/`, `build.mjs`, `package-lock.json`)가 묶어 둔 것보다 새로우면 빌드가 다시 묶고, `npm ci`는 잠금 파일이 바뀌었을 때만 다시 합니다. 한글 편집기의 버전을 바꾸려면 스크립트를 고치고 `vendor\editors\hangul\`을 지운 뒤 다시 빌드합니다.
+편집기 본체는 저장소에 넣지 않습니다. 앱을 빌드할 때 `vendor\editors\<이름>\`이 없으면 `scripts/fetch-<이름>-editor.ps1`이 만들어 두고, 빌드와 게시는 이것을 `WebEditors\<이름>\`의 연결 파일과 함께 `editors\<이름>\`으로 넣습니다. 한글은 rhwp의 Chrome 확장 zip(그 안의 rhwp-studio 빌드), npm의 @rhwp/editor, rhwp 라이선스를 받아 SHA-256이 맞는지 확인한 뒤 풀며, 받을 버전과 SHA-256은 스크립트에 고정해 둡니다. 확장 프로그램에서만 쓰는 부분(백그라운드 작업 `sw\`와 거기서 쓰는 엔진 사본 `wasm\` 등)은 빼고 넣습니다. Word는 `web/word-editor/`에서 `npm ci`(package-lock.json의 정확한 버전과 무결성 해시)로 받은 docx-editor.dev와 React를 esbuild로 하나로 묶습니다(`build.mjs`). 그래서 Word 편집기를 만들 때는 Node.js가 필요합니다. `web/word-editor/`의 소스(`src/`, `build.mjs`, `package-lock.json`)가 묶어 둔 것보다 새로우면 빌드가 다시 묶고, `npm ci`는 잠금 파일이 바뀌었을 때만 다시 합니다. 한글 편집기의 버전을 바꾸려면 스크립트를 고치고 `vendor\editors\hangul\`을 지운 뒤 다시 빌드합니다.
 
 ### 글 고치기
 
@@ -292,7 +297,7 @@ powershell -ExecutionPolicy Bypass -File scripts/package.ps1
 gh release create v<버전> dist/RoboaEditor.exe --title "로보아 에디터 <버전>"
 ```
 
-알파로 써 본 커밋에서 그대로 만듭니다. 버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64)에 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`를 켜고 게시해서 `dist/RoboaEditor.exe` 하나를 만듭니다. 앱 프로젝트는 게시할 때 플러그인과 웹 편집기 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\`, `editors\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래로 찾힙니다.
+알파로 써 본 커밋에서 그대로 만듭니다. 버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64)에 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`, `PublishReadyToRun`을 켜고 게시해서 `dist/RoboaEditor.exe` 하나를 만듭니다. ReadyToRun은 앱과 플러그인의 .NET 어셈블리를 미리 기계어로 바꿔 두어 파일을 처음 열 때 JIT를 기다리지 않게 합니다(엑셀 첫 열기가 0.2초 남짓 빨라집니다). 앱 프로젝트는 게시할 때 플러그인과 웹 편집기 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\`, `editors\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래로 찾힙니다.
 
 ### 테마
 
@@ -307,7 +312,7 @@ gh release create v<버전> dist/RoboaEditor.exe --title "로보아 에디터 <�
 ```text
 src/
   RoboaEditor.Core/     플러그인 인터페이스, 표 칸의 서식(CellStyle), 플러그인이 함께 쓰는 파일 읽기(SharedFile)·쓰기(AtomicFile)
-  RoboaEditor.App/      WPF 앱: 창과 제목 줄 겸 탭 줄·메뉴(MainWindow), 파일 하나를 보여 주는 탭(ViewerPane), 하나만 켜 두기(SingleInstance), 조작, 변환 메뉴, 구간 잘라 저장(ViewerPane.Clip), 표 편집(Table/), 명령 목록과 도구 막대(Commands/), 글 고치기(ViewerPane.TextEdit), 사진 고치기(Photo/), 저장과 편집본(ViewerPane.Edits, ViewerPane.Draft), 붙여 넣어 열기(ViewerPane.Paste, PastedFiles), 앱이 띄우는 창(Dialogs/), AI 채팅(Agent/), AI 연동(Automation/: MCP 서버, 파이프, 도구), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors\<이름>\의 연결 파일), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
+  RoboaEditor.App/      WPF 앱: 창과 제목 줄 겸 탭 줄·메뉴(MainWindow), 파일 하나를 보여 주는 탭(ViewerPane), 하나만 켜 두기(SingleInstance), 조작, 변환 메뉴, 구간 잘라 저장(ViewerPane.Clip), 표 편집(Table/), 명령 목록과 도구 막대(Commands/), 글 고치기(ViewerPane.TextEdit), 확대·축소(ViewerPane.Zoom), 사진 고치기(Photo/), 저장과 편집본(ViewerPane.Edits, ViewerPane.Draft), 붙여 넣어 열기(ViewerPane.Paste, PastedFiles), 앱이 띄우는 창(Dialogs/), AI 채팅(Agent/), AI 연동(Automation/: MCP 서버, 파이프, 도구), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors\<이름>\의 연결 파일), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
 plugins/
   RoboaEditor.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
   RoboaEditor.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)
@@ -339,7 +344,7 @@ vendor/                 빌드할 때 받거나 묶는 웹 편집기 본체(저�
 
 앱은 하나만 켜 둡니다(`SingleInstance`). 먼저 켜진 앱이 사용자·로그인 세션마다 다른 이름의 파이프를 쥐고, 나중에 켜진 앱은 그 파이프를 만들지 못하므로 열 파일의 전체 경로를 줄마다 적어 보내고 끝납니다. 받은 쪽은 가장 최근에 쓴 창에 탭으로 열고 그 창을 앞으로 올리는데, 창을 앞으로 올릴 권한은 사용자가 방금 켠 프로세스에만 있어서 보내는 쪽이 `AllowSetForegroundWindow`로 넘겨 줍니다. 파이프는 켜지자마자(업데이트를 확인하기 전에) 쥐고, 창이 뜨기 전에 받은 파일은 모아 두었다가 창이 뜰 때 함께 엽니다. 먼저 켜진 앱이 멈춰서 제때 받지 못하면 나중 것이 따로 켜집니다.
 
-빌드할 때는 앱 프로젝트가 `plugins/*/*.csproj`를 빌드 순서용으로만 참조하고, 빌드나 게시(publish)가 끝나면 각 플러그인 출력 폴더를 앱 출력의 `plugins\<이름>\`으로 복사합니다. 플러그인의 네이티브 DLL은 `None` 항목으로 두면 앱 출력 폴더에도 따라 복사되므로, mpv 플러그인처럼 빌드 후 자기 출력 폴더에만 직접 복사합니다. 이 참조에는 `SkipGetTargetFrameworkProperties`를 붙여 두어서, PDF 플러그인처럼 Windows SDK 버전이 붙은 대상 프레임워크를 쓰는 플러그인도 함께 빌드됩니다. 또 앱을 런타임 포함으로 게시해도 플러그인은 앱의 런타임을 같이 쓰므로, 플러그인 참조와 플러그인 파일 수집에서는 `RuntimeIdentifier`·`SelfContained`를 빼서 플러그인 폴더마다 런타임이 복사되지 않게 합니다. 그래서 `plugins` 아래에 프로젝트를 추가하면 따로 등록하지 않아도 함께 빌드되고 배포됩니다.
+빌드할 때는 앱 프로젝트가 `plugins/*/*.csproj`를 빌드 순서용으로만 참조하고, 빌드나 게시(publish)가 끝나면 각 플러그인 출력 폴더를 앱 출력의 `plugins\<이름>\`으로 복사합니다. 플러그인의 네이티브 DLL은 `None` 항목으로 두면 앱 출력 폴더에도 따라 복사되므로, mpv 플러그인처럼 빌드 후 자기 출력 폴더에만 직접 복사합니다. 이 참조에는 `SkipGetTargetFrameworkProperties`를 붙여 두어서, PDF 플러그인처럼 Windows SDK 버전이 붙은 대상 프레임워크를 쓰는 플러그인도 함께 빌드됩니다. 또 앱을 런타임 포함으로 게시해도 플러그인은 앱의 런타임을 같이 쓰므로, 플러그인 참조와 플러그인 파일 수집에서는 `RuntimeIdentifier`·`SelfContained`를 빼서 플러그인 폴더마다 런타임이 복사되지 않게 합니다. 그래서 `plugins` 아래에 프로젝트를 추가하면 따로 등록하지 않아도 함께 빌드되고 배포됩니다. ReadyToRun으로 게시할 때는(`ReadyToRunPlugins` 타깃) 플러그인을 RID를 붙여 따로 게시하되 출력은 앱의 obj 아래에 두어 플러그인 빌드 폴더가 섞이지 않게 하고, 거기서 나온 어셈블리 가운데 빌드 출력에도 있는 것만 바꿔 끼웁니다. 그래서 플러그인 폴더의 구성(네이티브 DLL, deps.json)은 빌드할 때와 같습니다.
 
 ### mpv 플러그인의 스레드 규칙
 

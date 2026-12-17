@@ -82,6 +82,7 @@ public partial class ViewerPane : UserControl
         SetUpMenuBar();
         SetUpPhoto();
         SetUpTableView();
+        SetUpZoom();
         _plugins = plugins;
 
         foreach (var backend in plugins.VideoBackends)
@@ -331,6 +332,7 @@ public partial class ViewerPane : UserControl
         _document = null;
         _renderVersion++;
         ClearPhoto();
+        ClearZoom();
         ImageView.Source = null;
         ImageView.Width = ImageView.Height = double.NaN;
         ClearTable();
@@ -349,7 +351,10 @@ public partial class ViewerPane : UserControl
         using var busy = BusyOpening(path);
         try
         {
-            var document = await Task.Run(() => renderer.Open(path));
+            var parsing = Task.Run(() => renderer.Open(path));
+            var editor = WebEditor.Find(path);
+            if (editor is not null) StartWebEditorEarly(editor);
+            var document = await parsing;
             if (version != _openVersion)
             {
                 document.Dispose();
@@ -367,7 +372,7 @@ public partial class ViewerPane : UserControl
             SetKind(MediaKind.Document);
             SetDefaultStatus(DescribeFile(path, $"{document.PageCount}쪽"));
             // 편집기가 있는 형식은 편집기로 보여 준다. 다 열릴 때까지 여는 중 화면이 그대로 덮고 있다.
-            if (WebEditor.Find(path) is { } editor && await ShowWebEditorAsync(editor, path, version)) return;
+            if (editor is not null && await ShowWebEditorAsync(editor, path, version)) return;
             // 첫 쪽이 그려진 뒤에 나타나게 한다.
             if (wasEmpty) PageHost.Opacity = 0;
             await RenderPageAsync();
@@ -379,7 +384,7 @@ public partial class ViewerPane : UserControl
         }
     }
 
-    /// <summary>지금 쪽을 화면 크기와 DPI에 맞춰 그려서, 확대·축소 없이 또렷하게 보이게 한다.</summary>
+    /// <summary>지금 쪽을 화면 크기와 DPI, 확대한 배율에 맞춰 그려서 또렷하게 보이게 한다.</summary>
     private async Task RenderPageAsync()
     {
         if (_document is not { } document || Stage.ActualWidth < 1 || Stage.ActualHeight < 1) return;
@@ -392,13 +397,18 @@ public partial class ViewerPane : UserControl
             var fit = Math.Max(0.05, Math.Min((Stage.ActualWidth - 2 * DocumentMargin) / size.Width,
                 (Stage.ActualHeight - 2 * DocumentMargin) / size.Height));
             var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            var image = await Task.Run(() => document.RenderPage(page, fit * dpi));
+            var scale = PageRenderScale(size, fit, dpi);
+            var image = await Task.Run(() => document.RenderPage(page, scale));
             if (version != _renderVersion) return;
             ImageView.Width = size.Width * fit;
             ImageView.Height = size.Height * fit;
             ImageView.Source = image;
             // 쪽 크기가 같으면 도장 층의 크기 변경 알림이 오지 않으므로 직접 다시 그린다.
-            await Dispatcher.InvokeAsync(RefreshStamps, DispatcherPriority.Loaded);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                RefreshStamps();
+                SettleStage();
+            }, DispatcherPriority.Loaded);
         }
         catch (Exception ex)
         {
@@ -715,6 +725,11 @@ public partial class ViewerPane : UserControl
             e.Handled = true;
             return;
         }
+        if (HandleZoomKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         // 표에서는 글자·방향키·Enter를 칸 편집에 써야 하므로 표 전용 키만 가로챈다.
         if (_kind == MediaKind.Table)
         {
@@ -774,13 +789,14 @@ public partial class ViewerPane : UserControl
 
     private void OnStageWheel(object sender, MouseWheelEventArgs e)
     {
-        if (PhotoMode) ZoomPhoto(e);
-        else if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
+        if (PhotoMode) return;
+        if (_kind == MediaKind.Image) Navigate(e.Delta > 0 ? -1 : 1);
         else if (_kind == MediaKind.Document && !TextEditing) GoToPage(_page + (e.Delta > 0 ? -1 : 1));
     }
 
     private void OnStageSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        if (_kind == MediaKind.Image) SettleStage();
         if (_kind != MediaKind.Document) return;
         _resizeTimer.Stop();
         _resizeTimer.Start();

@@ -24,35 +24,19 @@ public partial class ViewerPane
     {
         try
         {
-            if (_web is not null && _web.Editor != editor)
-            {
-                WebEditorSlot.Content = null;
-                _web.Dispose();
-                _web = null;
-            }
-            if (_web is null)
-            {
-                _web = new WebEditorView(editor);
-                _web.DirtyChanged += dirty =>
-                {
-                    if (!_webActive || _webDirty == dirty) return;
-                    _webDirty = dirty;
-                    UpdateTextEditUi();
-                };
-                _web.KeyPressed += (key, modifiers) => HandleWebEditorKey(key, modifiers);
-                WebEditorSlot.Content = _web.Element;
-            }
+            var web = UseWebEditor(editor);
             // 엔진이 창 크기를 알아야 그릴 수 있으므로 자리는 잡아 두고, 다 열릴 때까지는 여는 중 화면 아래에 숨겨 둔다.
+            SetWebEditorDot(false);
             WebEditorSlot.Visibility = Visibility.Visible;
             WebEditorSlot.Opacity = 0;
             _webLoading = true;
-            await _web.LoadAsync(path);
+            await web.LoadAsync(path);
             if (version != _openVersion) return true;
             _webActive = true;
             _webDirty = false;
             UpdateWebEditorSurface();
             UpdateTextEditUi();
-            if (!Automation.AutomationTools.SuppressFocus) _web.Focus();
+            if (!Automation.AutomationTools.SuppressFocus) web.Focus();
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -68,6 +52,48 @@ public partial class ViewerPane
         }
     }
 
+    /// <summary>이 탭의 편집기를 editor로 맞춘다. 다른 편집기가 있으면 닫고 새로 만든다.</summary>
+    private WebEditorView UseWebEditor(WebEditor editor)
+    {
+        if (_web is { } current && current.Editor == editor) return current;
+        if (_web is not null)
+        {
+            WebEditorSlot.Content = null;
+            _web.Dispose();
+        }
+        var web = _web = new WebEditorView(editor);
+        web.DirtyChanged += dirty =>
+        {
+            if (!_webActive || _webDirty == dirty) return;
+            _webDirty = dirty;
+            UpdateTextEditUi();
+        };
+        web.KeyPressed += (key, modifiers) => HandleWebEditorKey(key, modifiers);
+        WebEditorSlot.Content = web.Element;
+        return web;
+    }
+
+    /// <summary>
+    /// 편집기로 열 문서를 쪽 보기용으로 읽는 동안 편집기를 먼저 띄워 둔다. 큰 문서일수록 읽는 데 오래 걸리므로 기다리는 시간이 준다.
+    /// 엔진은 창이 화면에 있어야 준비를 시작하는데, 편집기 창은 WPF 화면 위에 겹쳐 그려지므로 여는 중 화면을 가리지 않게 한 점 크기로 띄운다.
+    /// 이 탭에 아직 편집기가 없을 때만 한다. 띄우다 실패하면 ShowWebEditorAsync가 같은 실패를 받아 쪽 보기로 연다.
+    /// </summary>
+    private void StartWebEditorEarly(WebEditor editor)
+    {
+        if (_web is not null) return;
+        var web = UseWebEditor(editor);
+        SetWebEditorDot(true);
+        WebEditorSlot.Visibility = Visibility.Visible;
+        _ = web.StartAsync();
+    }
+
+    private void SetWebEditorDot(bool dot)
+    {
+        WebEditorSlot.Width = WebEditorSlot.Height = dot ? 1 : double.NaN;
+        WebEditorSlot.HorizontalAlignment = dot ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        WebEditorSlot.VerticalAlignment = dot ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+    }
+
     /// <summary>편집기를 치운다. 다른 파일을 띄우기 직전에 부른다. 같은 탭에서 다시 쓰도록 화면은 남겨 둔다.</summary>
     private void ClearWebEditor()
     {
@@ -81,6 +107,7 @@ public partial class ViewerPane
     private void UpdateWebEditorSurface()
     {
         var showEditor = _webActive && !StampMode;
+        SetWebEditorDot(false);
         WebEditorSlot.Visibility = showEditor ? Visibility.Visible : Visibility.Collapsed;
         WebEditorSlot.Opacity = 1;
         PageHost.Visibility = showEditor ? Visibility.Collapsed : Visibility.Visible;

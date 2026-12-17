@@ -84,6 +84,8 @@ public partial class App : Application
         var update = Settings.Current.AutoUpdate && Updater.IsSupported && !background
             ? Updater.CheckAsync() : null;
         _plugins = LoadPlugins();
+        // 한글·Word 편집기 엔진은 띄우는 데 오래 걸리므로 창을 만드는 동안 함께 띄운다.
+        WebEditorView.Prewarm();
         // 보이지 않는 데스크톱에서는 그래픽 카드로 그린 화면이 창에 올라오지 않아 창 그림이 비어 나오므로, 소프트웨어로 그린다.
         if (background) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         var window = new MainWindow(_plugins, open)
@@ -105,7 +107,6 @@ public partial class App : Application
         // AI 연동은 하나만 켜 둔 앱이 맡는다. 따로 켜진 앱까지 받으면 요청이 어느 앱으로 갈지 알 수 없다.
         if (_instance is not null) Automation.AutomationServer.Start();
         RegisterQuietly(_plugins);
-        WebEditorView.Prewarm();
         _ = Task.Run(Updater.RemoveOldExtractions);
         _ = Task.Run(Updater.RemoveReplacedExecutables);
     }

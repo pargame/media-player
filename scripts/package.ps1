@@ -22,7 +22,7 @@ Remove-Item $single -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $exe -Force -ErrorAction SilentlyContinue
 dotnet publish $project -c Release -r win-x64 --self-contained -p:Version=$Version -p:DebugType=none -o $single --nologo -v q `
     -p:Channel=$Channel "-p:BuildStamp=$(Get-Date -Format 'MM-dd HH:mm')" `
-    -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true
+    -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=true
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish (single file) failed' }
 Move-Item (Join-Path $single "$appName.exe") $exe
 Remove-Item $single -Recurse -Force

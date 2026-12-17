@@ -28,6 +28,16 @@ window.addEventListener('keydown', (e) => {
   send({ kind: 'key', code: e.code, ctrl: control, shift: e.shiftKey, alt: e.altKey });
 }, true);
 
+// Ctrl+휠로 확대·축소한다. 편집기는 Ctrl+= / Ctrl+- / Ctrl+0만 받으므로 휠은 여기서 배율로 바꾼다. 한 칸에 약 1.16배.
+window.addEventListener('wheel', (e) => {
+  const editor = (e.ctrlKey || e.metaKey) && bridge.editor?.current?.getEditor();
+  if (!editor) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const zoom = Math.min(5, Math.max(0.25, editor.getZoom() * Math.exp(-e.deltaY * 0.0015)));
+  editor.setZoom(Math.round(zoom * 100) / 100);
+}, { capture: true, passive: false });
+
 const saveKey = () => send({ kind: 'key', code: 'KeyS', ctrl: true, shift: false, alt: false });
 
 function toBase64(bytes) {

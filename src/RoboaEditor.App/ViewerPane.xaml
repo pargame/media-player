@@ -16,7 +16,7 @@
             <ColumnDefinition />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Grid x:Name="Stage" Background="{DynamicResource StageBrush}"
+        <Grid x:Name="Stage" Background="{DynamicResource StageBrush}" ClipToBounds="True"
               MouseWheel="OnStageWheel" SizeChanged="OnStageSizeChanged">
             <ContentControl x:Name="VideoSlot" Focusable="False" Visibility="Collapsed" />
             <!-- 쪽(사진) 위에 도장 층을 같은 크기로 겹친다. 도장 위치는 이 층 크기에 대한 비율로 잡는다. -->
@@ -120,7 +120,7 @@
                     </GridSplitter.Template>
                 </GridSplitter>
                 <FlowDocumentScrollViewer x:Name="TextPreview" Grid.Column="2" Visibility="Collapsed" Background="White"
-                                          IsToolBarVisible="False" VerticalScrollBarVisibility="Auto"
+                                          IsToolBarVisible="False" MinZoom="50" MaxZoom="300" VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
                                           ScrollViewer.ScrollChanged="OnTextPreviewScrollChanged" SizeChanged="OnTextPreviewSizeChanged">
                     <FlowDocumentScrollViewer.Resources>
@@ -139,7 +139,7 @@
                     <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="문단마다 글자를 고칠 수 있어요. 글자 모양과 표·그림은 그대로 두고, 문단을 새로 만들거나 합치는 일은 한글·Word에서 해 주세요." />
                 </Border>
-                <ItemsControl x:Name="ParagraphList" Grid.Row="1" Focusable="False" PreviewKeyDown="OnParagraphKeyDown"
+                <ItemsControl x:Name="ParagraphList" Grid.Row="1" Focusable="False" FontSize="15" PreviewKeyDown="OnParagraphKeyDown"
                               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
                               ScrollViewer.CanContentScroll="True">
                     <ItemsControl.Template>

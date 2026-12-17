@@ -215,11 +215,11 @@ public partial class ViewerPane
         _previewWidthTimer.Start();
     }
 
-    /// <summary>미리보기 문서 너비를 지금 칸 너비(세로 스크롤 막대를 뺀 만큼, 문서가 정한 최대 너비까지)로 맞춘다.</summary>
+    /// <summary>미리보기 문서 너비를 지금 칸 너비(세로 스크롤 막대를 뺀 만큼, 확대한 배율로 나눠 문서가 정한 최대 너비까지)로 맞춘다.</summary>
     private void FitPreviewWidth(FlowDocument document)
     {
         if (TextPreview.ActualWidth <= 0) return;
-        var width = Math.Max(100, TextPreview.ActualWidth - SystemParameters.VerticalScrollBarWidth);
+        var width = Math.Max(100, (TextPreview.ActualWidth - SystemParameters.VerticalScrollBarWidth) * 100 / TextPreview.Zoom);
         if (!double.IsNaN(document.MaxPageWidth)) width = Math.Min(width, document.MaxPageWidth);
         if (Math.Abs(document.PageWidth - width) > 0.5 || double.IsNaN(document.PageWidth)) document.PageWidth = width;
     }

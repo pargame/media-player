@@ -49,18 +49,51 @@
     </MSBuild>
     <ItemGroup>
       <_PluginFile Include="%(_PluginTargetPath.RootDir)%(_PluginTargetPath.Directory)**\*" PluginName="%(_PluginTargetPath.Filename)" />
+      <!-- PluginPath: 플러그인 폴더 안의 자리 -->
+      <_PluginFile>
+        <PluginPath>%(RecursiveDir)%(Filename)%(Extension)</PluginPath>
+      </_PluginFile>
     </ItemGroup>
   </Target>
 
   <Target Name="CopyPlugins" AfterTargets="Build" DependsOnTargets="CollectPluginFiles">
-    <Copy SourceFiles="@(_PluginFile)" DestinationFiles="@(_PluginFile->'$(OutDir)plugins\%(PluginName)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_PluginFile)" DestinationFiles="@(_PluginFile->'$(OutDir)plugins\%(PluginName)\%(PluginPath)')" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- 게시할 때는 플러그인 파일을 게시 목록에 넣는다. 실행 파일 하나로 묶을 때(PublishSingleFile)도 같이 묶여서,
        처음 실행할 때 다른 파일과 함께 풀린 폴더의 plugins\ 아래에 놓인다. -->
-  <Target Name="PublishPlugins" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CollectPluginFiles">
+  <Target Name="PublishPlugins" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CollectPluginFiles;ReadyToRunPlugins">
     <ItemGroup>
-      <ResolvedFileToPublish Include="@(_PluginFile)" RelativePath="plugins\%(_PluginFile.PluginName)\%(_PluginFile.RecursiveDir)%(_PluginFile.Filename)%(_PluginFile.Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="@(_PluginFile)" RelativePath="plugins\%(_PluginFile.PluginName)\%(_PluginFile.PluginPath)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <!-- 앱을 ReadyToRun으로 게시하면 플러그인의 .NET 어셈블리도 미리 기계어로 바꿔 둔다. 엑셀·문서를 처음 열 때 JIT를 기다리지 않는다.
+       플러그인을 RID를 붙여 따로 게시해서 나온 어셈블리 가운데 빌드 출력에도 있는 것만 바꿔 끼우므로, 플러그인 폴더의 구성은 그대로다. -->
+  <Target Name="ReadyToRunPlugins" DependsOnTargets="CollectPluginFiles" Condition="'$(PublishReadyToRun)' == 'true'">
+    <PropertyGroup>
+      <_ReadyToRunPluginDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)r2r-plugins\</_ReadyToRunPluginDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_ReadyToRunPluginDir)" />
+    <MSBuild Projects="@(PluginProject)" Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true;OutputPath=$(_ReadyToRunPluginDir)build\%(PluginProject.Filename)\;PublishDir=$(_ReadyToRunPluginDir)%(PluginProject.Filename)\" />
+    <ItemGroup>
+      <_ReadyToRunPluginDll Include="$(_ReadyToRunPluginDir)*\*.dll" Exclude="$(_ReadyToRunPluginDir)build\**" />
+      <_ReadyToRunPluginDll>
+        <PluginName>$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))</PluginName>
+      </_ReadyToRunPluginDll>
+      <_ReadyToRunPluginDll>
+        <PluginPath>%(Filename)%(Extension)</PluginPath>
+        <Key>%(PluginName)\%(Filename)%(Extension)</Key>
+      </_ReadyToRunPluginDll>
+      <_PluginFile>
+        <Key>%(PluginName)\%(PluginPath)</Key>
+      </_PluginFile>
+      <_ReadyToRunPluginExtra Include="@(_ReadyToRunPluginDll)" />
+      <_ReadyToRunPluginExtra Remove="@(_PluginFile)" MatchOnMetadata="Key" />
+      <_ReadyToRunPluginReplace Include="@(_ReadyToRunPluginDll)" Exclude="@(_ReadyToRunPluginExtra)" />
+      <_PluginFile Remove="@(_ReadyToRunPluginReplace)" MatchOnMetadata="Key" />
+      <_PluginFile Include="@(_ReadyToRunPluginReplace)" />
     </ItemGroup>
   </Target>
 

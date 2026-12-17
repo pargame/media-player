@@ -741,11 +741,11 @@
         <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
 
-    <!-- 한글·Word 문서의 문단 하나를 고치는 입력 칸. 마우스를 올리거나 고칠 때만 테두리가 보인다. -->
+    <!-- 한글·Word 문서의 문단 하나를 고치는 입력 칸. 마우스를 올리거나 고칠 때만 테두리가 보인다.
+         글자 크기는 확대할 수 있도록 목록(ParagraphList)에서 물려받는다. -->
     <Style x:Key="ParagraphBox" TargetType="TextBox">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
-        <Setter Property="FontSize" Value="15" />
         <Setter Property="Padding" Value="8,5" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />

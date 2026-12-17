@@ -28,8 +28,9 @@ try {
 
     $out = Join-Path $work 'out'
     Expand-Archive (Join-Path $work 'studio.zip') -DestinationPath $out
-    # Parts that only make sense inside a browser extension.
-    foreach ($name in @('manifest.json', 'background.js', 'content-script.js', 'content-script.css', 'options.html', 'options.js', '_locales')) {
+    # Parts that only make sense inside a browser extension. sw\ and wasm\ (a second copy of the 27 MB engine) serve its
+    # background worker; the editor page loads the engine from assets\.
+    foreach ($name in @('manifest.json', 'background.js', 'content-script.js', 'content-script.css', 'options.html', 'options.js', '_locales', 'sw', 'wasm')) {
         Remove-Item (Join-Path $out $name) -Recurse -Force -ErrorAction SilentlyContinue
     }
     $npm = Join-Path $work 'npm'
