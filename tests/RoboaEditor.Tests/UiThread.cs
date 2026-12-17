@@ -24,6 +24,18 @@ internal static class UiThread
         return ready.Task.GetAwaiter().GetResult();
     });
 
+    /// <summary>
+    /// 시험이 끝나면 부른다. 스레드를 그냥 두고 끝내면 WPF가 문서 배치 자원(FlowDocument)을 다른 스레드에서 치우다
+    /// 프로세스를 강제로 끝내므로, 이 스레드에서 먼저 정리하게 한다.
+    /// </summary>
+    public static void Shutdown()
+    {
+        if (!Shared.IsValueCreated) return;
+        var dispatcher = Shared.Value;
+        dispatcher.InvokeShutdown();
+        dispatcher.Thread.Join();
+    }
+
     public static void Run(Action work)
     {
         ExceptionDispatchInfo? failure = null;

@@ -29,5 +29,6 @@ foreach (var test in tests)
         Console.WriteLine($"실패  {name}\n    {(inner is CheckFailed ? inner.Message : inner.ToString())}");
     }
 }
+UiThread.Shutdown();
 Console.WriteLine(failed == 0 ? $"모두 통과했어요 ({count}개)" : $"{count}개 중 {failed}개가 실패했어요");
 return failed == 0 ? 0 : 1;

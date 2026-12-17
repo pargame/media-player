@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:RoboaEditor.App">
 
     <!-- 색(…Brush, AccentColor, AccentGradient)은 여기에 두지 않는다. Themes.cs가 고른 테마의 색을 앱 리소스에 넣고,
          켜 둔 채로 테마를 바꿀 수 있도록 아래 스타일은 색을 모두 DynamicResource로 읽는다. -->
@@ -629,7 +630,7 @@
 
     <Style x:Key="FluentSlider" TargetType="Slider">
         <Setter Property="Focusable" Value="False" />
-        <Setter Property="IsMoveToPointEnabled" Value="True" />
+        <Setter Property="local:SliderDrag.IsEnabled" Value="True" />
         <Setter Property="Height" Value="24" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
