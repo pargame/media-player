@@ -305,9 +305,25 @@ internal static class Updater
         $bar.Style = 'Marquee'; $bar.MarqueeAnimationSpeed = 25; $bar.Dock = 'Bottom'; $bar.Height = 6
         $form.Controls.Add($label); $form.Controls.Add($bar)
         $form.Show(); [Windows.Forms.Application]::DoEvents()
+        # 실행 파일을 지우고 새로 만들면 탐색기가 처음 보는 파일로 여겨 바탕화면 아이콘을 정렬된 빈자리로 옮긴다.
+        # 그래서 먼저 제자리에서 내용만 덮어쓴다. 쓰고 있는 프로세스가 있어 열 수 없거나 쓰다 실패하면 false이고, 그때는 통째로 바꿔 끼운다.
+        function Write-InPlace([string]$From, [string]$To) {
+            if (-not (Test-Path -LiteralPath $To)) { return $false }
+            try { $target = [IO.File]::Open($To, 'Open', 'Write', 'None') } catch { return $false }
+            try {
+                $source = [IO.File]::OpenRead($From)
+                try { $target.SetLength(0); $source.CopyTo($target); $target.Flush($true) } finally { $source.Dispose() }
+            }
+            catch { return $false }
+            finally { $target.Dispose() }
+            # 처음 받은 파일에 붙은 '인터넷에서 받음' 표시가 남으면 열 때마다 보안 경고가 뜬다. 바꿔 끼운 파일에는 원래 없다.
+            Remove-Item -LiteralPath $To -Stream Zone.Identifier -ErrorAction SilentlyContinue
+            return $true
+        }
         try {
             try { Wait-Process -Id $ProcessId -Timeout 120 } catch { }
             for ($i = 0; $i -lt 20; $i++) {
+                if (Write-InPlace $Payload $Exe) { break }
                 try { Move-Item -LiteralPath $Payload -Destination $Exe -Force; break } catch { }
                 # 다른 프로세스(AI 도구가 켠 MCP 서버 등)가 쓰고 있는 실행 파일은 덮어쓸 수 없지만 이름은 바꿀 수 있다. 비켜 둔 파일은 새 버전이 지운다.
                 # 앱과 드라이브가 다르면 옮길 수 없으므로 그때만 제자리에서 이름을 바꾼다.
