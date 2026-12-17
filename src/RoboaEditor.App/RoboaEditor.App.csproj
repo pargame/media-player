@@ -68,14 +68,17 @@
     </ItemGroup>
   </Target>
 
-  <!-- 앱을 ReadyToRun으로 게시하면 플러그인의 .NET 어셈블리도 미리 기계어로 바꿔 둔다. 엑셀·문서를 처음 열 때 JIT를 기다리지 않는다.
+  <!-- ReadyToRunPlugins=true로 게시하면 플러그인의 .NET 어셈블리를 미리 기계어로 바꿔 둔다. 엑셀·문서를 처음 열 때 JIT를 기다리지 않는다.
+       앱 본체는 얻는 시간에 비해 실행 파일이 너무 커지므로 바꾸지 않는다.
        플러그인을 RID를 붙여 따로 게시해서 나온 어셈블리 가운데 빌드 출력에도 있는 것만 바꿔 끼우므로, 플러그인 폴더의 구성은 그대로다. -->
-  <Target Name="ReadyToRunPlugins" DependsOnTargets="CollectPluginFiles" Condition="'$(PublishReadyToRun)' == 'true'">
+  <Target Name="ReadyToRunPlugins" DependsOnTargets="CollectPluginFiles" Condition="'$(ReadyToRunPlugins)' == 'true'">
     <PropertyGroup>
       <_ReadyToRunPluginDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)r2r-plugins\</_ReadyToRunPluginDir>
     </PropertyGroup>
     <RemoveDir Directories="$(_ReadyToRunPluginDir)" />
+    <!-- 앱을 실행 파일 하나로 묶는 설정은 앱에만 쓴다. 플러그인에 넘어가면 라이브러리라서 게시가 실패한다. -->
     <MSBuild Projects="@(PluginProject)" Targets="Publish"
+             RemoveProperties="PublishSingleFile;IncludeAllContentForSelfExtract;EnableCompressionInSingleFile"
              Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishReadyToRun=true;OutputPath=$(_ReadyToRunPluginDir)build\%(PluginProject.Filename)\;PublishDir=$(_ReadyToRunPluginDir)%(PluginProject.Filename)\" />
     <ItemGroup>
       <_ReadyToRunPluginDll Include="$(_ReadyToRunPluginDir)*\*.dll" Exclude="$(_ReadyToRunPluginDir)build\**" />

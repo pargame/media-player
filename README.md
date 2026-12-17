@@ -297,7 +297,7 @@ powershell -ExecutionPolicy Bypass -File scripts/package.ps1
 gh release create v<버전> dist/RoboaEditor.exe --title "로보아 에디터 <버전>"
 ```
 
-알파로 써 본 커밋에서 그대로 만듭니다. 버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64)에 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`, `PublishReadyToRun`을 켜고 게시해서 `dist/RoboaEditor.exe` 하나를 만듭니다. ReadyToRun은 앱과 플러그인의 .NET 어셈블리를 미리 기계어로 바꿔 두어 파일을 처음 열 때 JIT를 기다리지 않게 합니다(엑셀 첫 열기가 0.2초 남짓 빨라집니다). 앱 프로젝트는 게시할 때 플러그인과 웹 편집기 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\`, `editors\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래로 찾힙니다.
+알파로 써 본 커밋에서 그대로 만듭니다. 버전은 `Directory.Build.props`의 `Version`을 올려서 정하고, 태그는 `v<버전>`으로 맞춥니다. `package.ps1`은 그 버전으로 런타임 포함(self-contained, win-x64)에 `PublishSingleFile`과 `IncludeAllContentForSelfExtract`를 켜고 게시해서 `dist/RoboaEditor.exe` 하나를 만듭니다. 이때 `ReadyToRunPlugins`로 플러그인의 .NET 어셈블리를 미리 기계어로 바꿔 두어(ReadyToRun) 엑셀·문서를 처음 열 때 JIT를 기다리지 않게 합니다(엑셀 첫 열기가 0.25초쯤 빨라집니다). 앱 본체는 빨라지는 것이 0.02초쯤인데 실행 파일이 40MB 넘게 커져서 바꾸지 않습니다. 앱 프로젝트는 게시할 때 플러그인과 웹 편집기 파일을 게시 목록(`ResolvedFileToPublish`)에 `plugins\<이름>\`, `editors\<이름>\` 경로로 넣으므로, 실행 파일 하나로 묶어도 함께 들어가고 풀린 폴더에서 `AppContext.BaseDirectory` 아래로 찾힙니다.
 
 ### 테마
 
@@ -344,7 +344,7 @@ vendor/                 빌드할 때 받거나 묶는 웹 편집기 본체(저�
 
 앱은 하나만 켜 둡니다(`SingleInstance`). 먼저 켜진 앱이 사용자·로그인 세션마다 다른 이름의 파이프를 쥐고, 나중에 켜진 앱은 그 파이프를 만들지 못하므로 열 파일의 전체 경로를 줄마다 적어 보내고 끝납니다. 받은 쪽은 가장 최근에 쓴 창에 탭으로 열고 그 창을 앞으로 올리는데, 창을 앞으로 올릴 권한은 사용자가 방금 켠 프로세스에만 있어서 보내는 쪽이 `AllowSetForegroundWindow`로 넘겨 줍니다. 파이프는 켜지자마자(업데이트를 확인하기 전에) 쥐고, 창이 뜨기 전에 받은 파일은 모아 두었다가 창이 뜰 때 함께 엽니다. 먼저 켜진 앱이 멈춰서 제때 받지 못하면 나중 것이 따로 켜집니다.
 
-빌드할 때는 앱 프로젝트가 `plugins/*/*.csproj`를 빌드 순서용으로만 참조하고, 빌드나 게시(publish)가 끝나면 각 플러그인 출력 폴더를 앱 출력의 `plugins\<이름>\`으로 복사합니다. 플러그인의 네이티브 DLL은 `None` 항목으로 두면 앱 출력 폴더에도 따라 복사되므로, mpv 플러그인처럼 빌드 후 자기 출력 폴더에만 직접 복사합니다. 이 참조에는 `SkipGetTargetFrameworkProperties`를 붙여 두어서, PDF 플러그인처럼 Windows SDK 버전이 붙은 대상 프레임워크를 쓰는 플러그인도 함께 빌드됩니다. 또 앱을 런타임 포함으로 게시해도 플러그인은 앱의 런타임을 같이 쓰므로, 플러그인 참조와 플러그인 파일 수집에서는 `RuntimeIdentifier`·`SelfContained`를 빼서 플러그인 폴더마다 런타임이 복사되지 않게 합니다. 그래서 `plugins` 아래에 프로젝트를 추가하면 따로 등록하지 않아도 함께 빌드되고 배포됩니다. ReadyToRun으로 게시할 때는(`ReadyToRunPlugins` 타깃) 플러그인을 RID를 붙여 따로 게시하되 출력은 앱의 obj 아래에 두어 플러그인 빌드 폴더가 섞이지 않게 하고, 거기서 나온 어셈블리 가운데 빌드 출력에도 있는 것만 바꿔 끼웁니다. 그래서 플러그인 폴더의 구성(네이티브 DLL, deps.json)은 빌드할 때와 같습니다.
+빌드할 때는 앱 프로젝트가 `plugins/*/*.csproj`를 빌드 순서용으로만 참조하고, 빌드나 게시(publish)가 끝나면 각 플러그인 출력 폴더를 앱 출력의 `plugins\<이름>\`으로 복사합니다. 플러그인의 네이티브 DLL은 `None` 항목으로 두면 앱 출력 폴더에도 따라 복사되므로, mpv 플러그인처럼 빌드 후 자기 출력 폴더에만 직접 복사합니다. 이 참조에는 `SkipGetTargetFrameworkProperties`를 붙여 두어서, PDF 플러그인처럼 Windows SDK 버전이 붙은 대상 프레임워크를 쓰는 플러그인도 함께 빌드됩니다. 또 앱을 런타임 포함으로 게시해도 플러그인은 앱의 런타임을 같이 쓰므로, 플러그인 참조와 플러그인 파일 수집에서는 `RuntimeIdentifier`·`SelfContained`를 빼서 플러그인 폴더마다 런타임이 복사되지 않게 합니다. 그래서 `plugins` 아래에 프로젝트를 추가하면 따로 등록하지 않아도 함께 빌드되고 배포됩니다. `ReadyToRunPlugins`로 게시할 때는 플러그인을 RID를 붙여 따로 게시하되 출력은 앱의 obj 아래에 두어 플러그인 빌드 폴더가 섞이지 않게 하고, 거기서 나온 어셈블리 가운데 빌드 출력에도 있는 것만 바꿔 끼웁니다. 그래서 플러그인 폴더의 구성(네이티브 DLL, deps.json)은 빌드할 때와 같습니다.
 
 ### mpv 플러그인의 스레드 규칙
 
