@@ -175,6 +175,12 @@ public partial class ViewerPane : UserControl
             OfferUpdateFor(path);
             return Task.CompletedTask;
         }
+        // 붙여 넣은 탭에서 다른 파일로 넘어가면 임시 파일은 더 쓰지 않는다.
+        if (_temporary is not null && !string.Equals(_temporary, path, StringComparison.OrdinalIgnoreCase))
+        {
+            PastedFiles.Delete(_temporary);
+            _temporary = null;
+        }
         return open(path);
     }
 
@@ -742,6 +748,7 @@ public partial class ViewerPane : UserControl
             case Key.O when KeyModifiers.Current.HasFlag(ModifierKeys.Control): ShowOpenDialog(); break;
             case Key.S when KeyModifiers.Current.HasFlag(ModifierKeys.Control): ShowSaveMenu(); break;
             case Key.P when KeyModifiers.Current.HasFlag(ModifierKeys.Control): Print(); break;
+            case Key.V when KeyModifiers.Current.HasFlag(ModifierKeys.Control): PasteFromClipboard(); break;
             case Key.Space: TogglePlay(); break;
             case Key.Left: if (video) SeekBy(-5); else if (document) GoToPage(_page - 1); else Navigate(-1); break;
             case Key.Right: if (video) SeekBy(5); else if (document) GoToPage(_page + 1); else Navigate(1); break;
@@ -821,5 +828,6 @@ public partial class ViewerPane : UserControl
         _document?.Dispose();
         _web?.Dispose();
         _plugins.Dispose();
+        SettleTemporary();
     }
 }

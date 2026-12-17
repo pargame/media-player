@@ -240,8 +240,8 @@ public partial class ViewerPane
 
     private string? AskSavePath(string source, string extension, string description, string suffix = "")
     {
-        var folder = Path.GetDirectoryName(source)!;
-        var suggested = ImageFiles.UniquePath(Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + suffix + extension));
+        var suggested = TemporarySavePath(extension)
+                        ?? ImageFiles.UniquePath(Path.Combine(Path.GetDirectoryName(source)!, Path.GetFileNameWithoutExtension(source) + suffix + extension));
         return FileDialogs.Save(Host, suggested, $"{description}|*{extension}");
     }
 

@@ -185,7 +185,7 @@
                     </Border>
                     <TextBlock Text="동영상, 사진, 문서, 표를 끌어다 놓으세요" FontSize="22" FontWeight="SemiBold"
                                Margin="0,24,0,0" HorizontalAlignment="Center" />
-                    <TextBlock Text="파일을 고르거나 창 안으로 바로 끌어다 놓으면 열려요" FontSize="13"
+                    <TextBlock Text="파일을 고르거나 창 안으로 끌어다 놓으면 열리고, 복사한 글이나 캡처는 Ctrl+V로 붙여 넣으면 열려요" FontSize="13"
                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0"
                                HorizontalAlignment="Center" />
                     <Button Style="{StaticResource AccentButton}" Margin="0,24,0,0" HorizontalAlignment="Center"

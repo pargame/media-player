@@ -33,11 +33,14 @@ public partial class ViewerPane
         () => AskDialog.Ask(Host, "도장을 넣은 내용을 저장할까요?", "저장하지 않으면 넣은 도장이 사라져요.", "저장", "저장 안 함"));
 
     /// <summary>지금 탭에서 파일에 저장할 수 있게 고치고 있는 것. 보기만 하는 파일이면 null. 도장은 원본에 저장하지 않으므로 여기 들지 않는다.</summary>
-    private Edits? EditedFile =>
+    private Edits? EditedFile => _temporary is not null && OwnEdits is { } edits ? Temporary(edits) : OwnEdits;
+
+    private Edits? OwnEdits =>
         _table is not null ? EditedTable
         : _webActive ? EditedWeb
         : TextEditing ? EditedText
-        : PhotoMode || PhotoUnsaved ? EditedPhoto
+        // 붙여 넣은 사진은 고치기 화면을 닫아도 저장하지 않은 것으로 남는다.
+        : PhotoMode || PhotoUnsaved || _temporary is not null && CanEditPhoto ? EditedPhoto
         : null;
 
     /// <summary>닫으면 사라질, 저장하지 않은 내용이 있는지.</summary>
@@ -145,6 +148,7 @@ public partial class ViewerPane
     private void AfterSave()
     {
         FinishDraft();
+        SettleTemporary();
         UpdateNavigationButtons();
         UpdateSaveUi();
     }
@@ -189,7 +193,7 @@ public partial class ViewerPane
     private Task<string?> PickDocumentPath()
     {
         var extension = Path.GetExtension(_currentPath!);
-        return Task.FromResult(AskSavePath(_currentPath!, extension, $"{extension.TrimStart('.').ToUpperInvariant()} 문서", "-편집"));
+        return Task.FromResult(AskSavePath(_currentPath!, extension, $"{extension.TrimStart('.').ToUpperInvariant()} 문서", _temporary is null ? "-편집" : ""));
     }
 
     private void OnSaveClick(object sender, RoutedEventArgs e) => SaveFromUser();

@@ -112,7 +112,10 @@ public partial class ViewerPane
         var (_, path) = AutomationDocument();
         CommitTableInput();
         if (EditedFile?.IsDirty() != true) return "고친 내용이 없어서 저장하지 않았어요";
-        var saved = await SaveAsync(SaveTo.Original);
+        // 붙여 넣은 탭은 원본이 없으므로 대화 상자 없이 문서 폴더에 저장한다.
+        var saved = _temporary is not null && EditedFile is { } edits && TemporarySavePath(Path.GetExtension(path)) is { } target
+            ? await SaveAsync(edits, target)
+            : await SaveAsync(SaveTo.Original);
         // 다른 이름으로 저장했으면 파일이 바뀌어 있다.
         return saved ? $"저장했어요: {_currentPath ?? path}" : throw new EditException($"저장하지 않았어요. {StatusText.Text}".TrimEnd());
     }

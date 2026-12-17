@@ -21,8 +21,11 @@
 | 탭 닫기 | 탭의 ×, Ctrl+W, 탭 위에서 휠 버튼 클릭. 마지막 탭을 닫으면 창이 닫힙니다 |
 | 탭 줄 넘기기 | 탭이 많아 넘치면 탭 줄 위에서 휠을 굴립니다 |
 | 따로 떼어 보기 | 탭을 오른쪽 클릭하고 "새 창으로 옮기기". 두 파일을 나란히 볼 때 씁니다 |
+| 붙여 넣어 열기 | 복사한 글·캡처·표 칸이나 파일을 Ctrl+V. 빈 탭이면 그 탭에, 무엇을 보고 있으면 옆의 새 탭에 열립니다 |
 
 여러 파일을 한꺼번에 열면(열기 창에서 여러 개 고르거나 여러 개를 끌어다 놓기) 파일마다 탭이 생기고, 보이는 탭만 바로 열고 나머지는 그 탭을 처음 볼 때 엽니다. 다른 탭으로 넘어가면 보던 동영상은 멈춥니다. 탭이나 창을 닫을 때 저장하지 않은 내용이 있으면 그 탭을 보여 주며 묻습니다. 파일마다 창을 따로 띄우려면 메뉴에서 "파일을 탭 말고 새 창으로 열기"를 켭니다.
+
+붙여 넣으면 클립보드에 든 것에 맞는 화면으로 엽니다(`ViewerPane.Paste.cs`, `PastedFiles`). 탐색기에서 복사한 파일은 그 파일을 그대로 열고, 캡처한 그림은 사진 고치기, 엑셀·구글 시트에서 복사한 칸은 표, 그 밖의 글은 글 고치기로 엽니다. 캡처 도구가 함께 넣는 PNG가 있으면 그것을 쓰고, 칸인지는 탭이 든 글과 함께 CSV(엑셀)나 표가 든 HTML(구글 시트)이 있는지로 가립니다. 그림·표·글은 붙여 넣을 때마다 임시 폴더(`%TEMP%\RoboaEditor\붙여넣기\<무작위 이름>`)에 `붙여넣은 사진.png`·`붙여넣은 표.csv`(UTF-8 BOM)·`붙여넣은 글.txt`로 써서 열지만, 저장하지 않은 탭으로 다룹니다. 그래서 탭 이름에 `*`가 붙고, 저장하면 원본에 쓰지 않고 문서 폴더(사진은 사진 폴더)를 처음 자리로 저장할 곳을 묻고, 저장하지 않고 닫으면 저장할지 묻습니다. 글 고치기나 사진 고치기를 닫아도 저장하지 않은 것으로 남고, 글은 고치는 화면을 끌 수 없습니다. 저장했거나 탭을 닫았거나 그 탭에서 다른 파일로 넘어가면 임시 폴더를 지우고, 앱이 갑자기 꺼져 남은 폴더는 하루가 지난 뒤 다음 붙여넣기 때 치웁니다. AI 연동이 이런 탭을 저장하면 대화 상자 없이 같은 처음 자리에 저장합니다. 글을 고치는 중이거나 표·편집기를 보고 있으면 Ctrl+V는 그 화면의 붙여넣기입니다.
 
 | 키 | 동영상 | 사진 | 문서 |
 |---|---|---|---|
@@ -304,7 +307,7 @@ gh release create v<버전> dist/RoboaEditor.exe --title "로보아 에디터 <�
 ```text
 src/
   RoboaEditor.Core/     플러그인 인터페이스, 표 칸의 서식(CellStyle), 플러그인이 함께 쓰는 파일 읽기(SharedFile)·쓰기(AtomicFile)
-  RoboaEditor.App/      WPF 앱: 창과 제목 줄 겸 탭 줄·메뉴(MainWindow), 파일 하나를 보여 주는 탭(ViewerPane), 하나만 켜 두기(SingleInstance), 조작, 변환 메뉴, 구간 잘라 저장(ViewerPane.Clip), 표 편집(Table/), 명령 목록과 도구 막대(Commands/), 글 고치기(ViewerPane.TextEdit), 사진 고치기(Photo/), 저장과 편집본(ViewerPane.Edits, ViewerPane.Draft), 앱이 띄우는 창(Dialogs/), AI 채팅(Agent/), AI 연동(Automation/: MCP 서버, 파이프, 도구), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors\<이름>\의 연결 파일), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
+  RoboaEditor.App/      WPF 앱: 창과 제목 줄 겸 탭 줄·메뉴(MainWindow), 파일 하나를 보여 주는 탭(ViewerPane), 하나만 켜 두기(SingleInstance), 조작, 변환 메뉴, 구간 잘라 저장(ViewerPane.Clip), 표 편집(Table/), 명령 목록과 도구 막대(Commands/), 글 고치기(ViewerPane.TextEdit), 사진 고치기(Photo/), 저장과 편집본(ViewerPane.Edits, ViewerPane.Draft), 붙여 넣어 열기(ViewerPane.Paste, PastedFiles), 앱이 띄우는 창(Dialogs/), AI 채팅(Agent/), AI 연동(Automation/: MCP 서버, 파이프, 도구), 웹 편집기(WebEditorView, ViewerPane.WebEditor, WebEditors\<이름>\의 연결 파일), 도장 넣기(Stamps), PDF 쓰기, 플러그인 로더, 기본 앱 등록, 자동 업데이트(Updater), 인쇄(Printing), 설정(Settings), 테마(Themes), 앱 이름·버전·사용자 폴더(AppInfo)
 plugins/
   RoboaEditor.Plugin.Mpv/       libmpv 동영상 엔진(MpvBackend)과 변환기(MpvEncoder)
   RoboaEditor.Plugin.WicImage/  Windows 이미지 코덱 사진 디코더(움직이는 GIF 포함)

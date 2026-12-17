@@ -304,6 +304,14 @@ public partial class MainWindow : Window
         SettleChatWidth();
     }
 
+    /// <summary>붙여 넣은 내용을 써 둔 임시 파일을 from 옆의 새 탭으로 연다.</summary>
+    internal void OpenPasted(string path, ViewerPane from)
+    {
+        var pane = new ViewerPane(_plugins.Fork(), null);
+        AddTab(pane, _tabs.FindIndex(t => t.Pane == from) + 1);
+        _ = pane.OpenPastedAsync(path);
+    }
+
     /// <summary>빈 탭을 새로 만들어 보여 준다.</summary>
     public void NewTab() => AddTab((string?)null);
 

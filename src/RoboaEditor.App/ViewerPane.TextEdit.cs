@@ -55,7 +55,8 @@ public partial class ViewerPane
             RefreshPins();
             return;
         }
-        if (!on && _draft)
+        // 편집본과 붙여 넣은 글은 고치는 글 말고는 보여 줄 것이 없다.
+        if (!on && (_draft || _temporary is not null))
         {
             RefreshPins();
             return;

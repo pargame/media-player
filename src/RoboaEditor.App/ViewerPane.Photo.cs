@@ -378,7 +378,12 @@ public partial class ViewerPane : IPhotoHost
     {
         if (!CanEditPhoto || _currentPath is not { } source) return false;
         await SettlePhotoAsync();
-        if (target is not null) return await SavePhotoAsync(target, ImageFiles.JpegQuality);
+        if (target is not null)
+        {
+            // 고치기 화면을 연 적 없이 다른 이름으로 저장할 때도 지금 사진을 쓴다.
+            StartPhoto();
+            return await SavePhotoAsync(target, ImageFiles.JpegQuality);
+        }
         var image = StartPhoto().Current;
         if (_photo is { IsDirty: false })
         {
@@ -405,6 +410,7 @@ public partial class ViewerPane : IPhotoHost
         await SettlePhotoAsync();
         var image = StartPhoto().Current;
         var suggested = await Task.Run(() => PhotoFile.SuggestPath(source, image));
+        suggested = TemporarySavePath(Path.GetExtension(suggested)) ?? suggested;
         return FileDialogs.Save(Host, suggested, "JPG 사진|*.jpg;*.jpeg|PNG 사진|*.png|TIFF 사진|*.tif;*.tiff|BMP 사진|*.bmp",
                 Path.GetExtension(suggested).ToLowerInvariant() switch { ".png" => 2, ".tif" or ".tiff" => 3, ".bmp" => 4, _ => 1 });
     }
@@ -517,7 +523,9 @@ public partial class ViewerPane : IPhotoHost
         var source = _currentPath!;
         var overwrite = DocumentTools.Flag(args, "overwrite");
         var path = DocumentTools.Text(args, "path");
-        if (path is null && !photo.IsDirty) return AutomationResult.Ok("고친 내용이 없어서 저장하지 않았어요");
+        if (path is null && !photo.IsDirty && _temporary is null) return AutomationResult.Ok("고친 내용이 없어서 저장하지 않았어요");
+        // 붙여 넣은 사진은 임시 파일이므로 덮어쓰라고 해도 사진 폴더에 새로 저장한다.
+        if (path is null && _temporary is not null) path = TemporarySavePath(Path.GetExtension(await Task.Run(() => PhotoFile.SuggestPath(source, photo.Current))));
         if (path is null) path = overwrite ? source : await Task.Run(() => PhotoFile.SuggestPath(source, photo.Current));
         else if (!Path.IsPathFullyQualified(path) || Path.GetDirectoryName(path) is not { } folder || !Directory.Exists(folder)) throw new EditException($"저장할 폴더가 없어요. 전체 경로로 적어 주세요: {path}");
         else if (File.Exists(path) && !overwrite) throw new EditException($"이미 있는 파일이에요: {path}. 덮어써도 되면 overwrite를 true로 주세요");
