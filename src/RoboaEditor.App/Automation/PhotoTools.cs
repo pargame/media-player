@@ -62,7 +62,7 @@ internal static class PhotoTools
             "보이는 탭의 사진을 고칩니다. 보던 탭은 그대로 두고 고친 편집본을 저장하지 않은 채 새 탭으로 띄우며, 편집본이 보이는 동안에는 거기에 이어서 고칩니다. edits를 순서대로 한 번에 적용하고, 하나라도 틀리면 아무것도 바꾸지 않으며, 실행 취소 한 번으로 되돌아갑니다. 고친 사진을 그림으로 돌려주니 보고 다듬습니다. " +
             "파일에 저장하지는 않습니다. 자리와 길이는 view를 주면 그 그림의 픽셀, 없으면 원래 사진의 픽셀이고 왼쪽 위가 0,0입니다. " +
             "crop·rotate·flip·resize를 하면 자리가 바뀌므로, 그 뒤에 자리를 쓰는 고치기는 돌려받은 그림의 새 view로 따로 부릅니다.\n" +
-            "op: crop{x,y,width,height}, rotate{angle 시계 방향,keep_corners? 빈 모서리를 투명하게 남기기}, flip{direction:horizontal|vertical}, resize{width?,height? 사진의 실제 픽셀}, " +
+            "op: crop{x,y,width,height}, rotate{angle 시계 방향,keep_corners? 자르지 않고 빈 모서리를 투명하게 남기기, 없으면 원래 비율대로 빈 곳 없는 안쪽만 남김}, flip{direction:horizontal|vertical}, resize{width?,height? 사진의 실제 픽셀}, " +
             "adjust{brightness?,contrast?,saturation?,temperature?,shadows?,highlights? 각 -100~100}, auto(밝기 자동), grayscale, sepia, invert, " +
             "blur{radius?}, sharpen{amount? 0~100}, pixelate{block?} 모자이크(글씨나 얼굴을 가릴 때는 block을 비워 두면 알아볼 수 없게 크게 잡고, 결과에서 읽히지 않는지 꼭 확인), fill{color}, erase 투명하게 지우기, remove_background{level? -10~10} 단색에 가까운 배경만, " +
             "text{text,x,y,size?,color?,font?,bold?,italic?,align?,width? 줄 바꿀 너비,background?,outline?}, rect·ellipse{x,y,width,height,color?,thickness?,fill?}, " +

@@ -83,11 +83,15 @@ public static class PhotoTests
         Check.True(Refused(() => Run(image, PhotoSteps.Crop(new Rect(100, 100, 10, 10)))).Contains("밖이에요"));
     }
 
-    public static void 사진을_조금_기울이면_빈_모서리가_남지_않고_원하면_투명하게_남긴다()
+    public static void 사진을_조금_기울이면_원래_비율대로_빈_모서리_없이_남기고_원하면_통째로_돌린다()
     {
         var image = Solid(400, 300, Colors.Teal);
         var inside = Run(image, PhotoSteps.Rotate(7));
         Check.True(inside.Width < 400 && inside.Height < 300 && inside.Width > 300);
+        Check.True(Math.Abs(inside.Width / (double)inside.Height - 4 / 3.0) < 0.01, $"비율이 바뀌었어요 {inside.Width}×{inside.Height}");
+        var tall = Run(Solid(300, 400, Colors.Teal), PhotoSteps.Rotate(-15));
+        Check.True(Math.Abs(tall.Width / (double)tall.Height - 3 / 4.0) < 0.01, $"세로 사진의 비율이 바뀌었어요 {tall.Width}×{tall.Height}");
+        Check.True(!tall.HasTransparency(), "세로 사진도 투명한 곳이 없다");
         Check.True(!inside.HasTransparency(), "안쪽만 남기면 투명한 곳이 없다");
         var all = Run(image, PhotoSteps.Rotate(7, keepAll: true));
         Check.True(all.Width > 400 && all.Height > 300);

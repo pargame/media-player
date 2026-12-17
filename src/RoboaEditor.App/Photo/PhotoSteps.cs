@@ -41,7 +41,7 @@ internal static partial class PhotoSteps
     public static PhotoStep Flip(bool horizontal) => new(horizontal ? "좌우로 뒤집었어요" : "위아래로 뒤집었어요", image =>
         Remap(image, image.Width, image.Height, (x, y) => horizontal ? (image.Width - 1 - x, y) : (x, image.Height - 1 - y)), true);
 
-    /// <summary>시계 방향으로 돌린다. 90도 단위가 아니면 빈 모서리가 생기는데, keepAll이면 투명하게 남기고 아니면 빈 곳이 없게 안쪽만 남긴다.</summary>
+    /// <summary>시계 방향으로 돌린다. 90도 단위가 아니면 빈 모서리가 생기는데, keepAll이면 사진을 자르지 않고 모서리를 투명하게 남기고, 아니면 원래 비율대로 빈 곳 없는 안쪽만 남긴다.</summary>
     public static PhotoStep Rotate(double degrees, bool keepAll = false) => new($"{degrees:0.#}도 돌렸어요", image =>
     {
         int w = image.Width, h = image.Height;

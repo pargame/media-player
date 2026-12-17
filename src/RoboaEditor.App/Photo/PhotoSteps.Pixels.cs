@@ -170,17 +170,11 @@ internal static partial class PhotoSteps
         Pixels.Store(target, t, b, g, r, a);
     }
 
-    /// <summary>돌린 사진 안에 빈 곳 없이 들어가는 가장 큰 네모의 크기.</summary>
+    /// <summary>돌린 사진 안에 빈 곳 없이 들어가면서 원래 사진과 가로세로 비율이 같은 가장 큰 네모의 크기.</summary>
     private static (double Width, double Height) InnerSize(double w, double h, double sin, double cos)
     {
-        double longer = Math.Max(w, h), shorter = Math.Min(w, h);
-        if (shorter <= 2 * sin * cos * longer || Math.Abs(sin - cos) < 1e-10)
-        {
-            var half = shorter / 2;
-            return w >= h ? (half / sin, half / cos) : (half / cos, half / sin);
-        }
-        var twice = cos * cos - sin * sin;
-        return ((w * cos - h * sin) / twice, (h * cos - w * sin) / twice);
+        var height = Math.Min(w / (w / h * cos + sin), h / (w / h * sin + cos));
+        return (height * w / h, height);
     }
 
     /// <summary>크기를 바꾼다(Catmull-Rom). 줄일 때는 줄어드는 만큼 넓게 모아 섞어 가는 줄이 깨지지 않는다.</summary>

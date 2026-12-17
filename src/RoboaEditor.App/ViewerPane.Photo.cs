@@ -23,6 +23,7 @@ public partial class ViewerPane : IPhotoHost
     // 막대를 움직여 화면에만 보이는 중인 색 보정과 기울기. 다른 일을 하기 전에 사진에 적용한다.
     private Tone _pendingTone;
     private double _pendingTilt;
+    private bool _pendingKeepCorners;
     private Pixels? _previewBase;
     private bool _photoPreviewing;
     private bool _photoPreviewStale;
@@ -165,7 +166,7 @@ public partial class ViewerPane : IPhotoHost
     private List<PhotoStep> PendingSteps()
     {
         var steps = new List<PhotoStep>();
-        if (_pendingTilt != 0) steps.Add(PhotoSteps.Rotate(_pendingTilt));
+        if (_pendingTilt != 0) steps.Add(PhotoSteps.Rotate(_pendingTilt, _pendingKeepCorners));
         if (!_pendingTone.IsNeutral) steps.Add(PhotoSteps.Adjust(_pendingTone));
         return steps;
     }
@@ -213,11 +214,11 @@ public partial class ViewerPane : IPhotoHost
 
     void IPhotoHost.Settle() => _ = SettlePhotoAsync();
 
-    void IPhotoHost.Preview(Tone tone, double tilt)
+    void IPhotoHost.Preview(Tone tone, double tilt, bool keepCorners)
     {
         if (!CanEditPhoto) return;
         var photo = StartPhoto();
-        (_pendingTone, _pendingTilt) = (tone, tilt);
+        (_pendingTone, _pendingTilt, _pendingKeepCorners) = (tone, tilt, keepCorners);
         RefreshPhoto(photo);
         _ = UpdatePhotoPreviewAsync();
     }

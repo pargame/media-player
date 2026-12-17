@@ -13,7 +13,8 @@ internal interface IPhotoHost
     /// <summary>미리 보던 색 보정과 기울기를 사진에 적용한다.</summary>
     void Settle();
     /// <summary>색 보정과 기울기를 화면에만 미리 보인다. 다른 일을 하거나 저장할 때 사진에 적용된다.</summary>
-    void Preview(Tone tone, double tilt);
+    /// <summary>keepCorners면 기울인 사진을 자르지 않고 모서리를 투명하게 남긴다.</summary>
+    void Preview(Tone tone, double tilt, bool keepCorners);
     void Undo();
     void Redo();
     void Reset();
@@ -49,6 +50,7 @@ internal sealed class PhotoPanel : Border
     private readonly StackPanel _options = new();
     private readonly List<Slider> _toneSliders = [];
     private readonly Slider _tilt;
+    private readonly CheckBox _keepCorners;
     private readonly Button _undo;
     private readonly Button _redo;
     private readonly Button _reset;
@@ -106,6 +108,12 @@ internal sealed class PhotoPanel : Border
         };
         var (tiltRow, tilt) = Level("기울기", -20, 20, 0, _ => Preview());
         _tilt = tilt;
+        _keepCorners = new CheckBox
+        {
+            Style = (Style)FindResource("PanelCheck"), Content = "자르지 않고 통째로 돌리기", Margin = new Thickness(0, 6, 0, 0),
+            ToolTip = "끄면 원래 비율대로 빈 모서리 없이 안쪽만 남기고, 켜면 사진 전체가 돌아가고 빈 모서리는 투명해져요",
+        };
+        _keepCorners.Click += (_, _) => { if (_tilt.Value != 0) Preview(); };
 
         var tones = new StackPanel();
         foreach (var name in new[] { "밝기", "대비", "채도", "색온도", "어두운 곳", "밝은 곳" })
@@ -142,7 +150,7 @@ internal sealed class PhotoPanel : Border
             Children =
             {
                 tools, _options,
-                Title("돌리기"), turns, tiltRow,
+                Title("돌리기"), turns, tiltRow, _keepCorners,
                 Title("색 보정"), tones, effects,
                 Title("크기"), size,
             },
@@ -221,7 +229,7 @@ internal sealed class PhotoPanel : Border
     {
         if (_updating) return;
         var v = _toneSliders.Select(s => Math.Round(s.Value)).ToArray();
-        _host.Preview(new Tone(v[0], v[1], v[2], v[3], v[4], v[5]), Math.Round(_tilt.Value, 1));
+        _host.Preview(new Tone(v[0], v[1], v[2], v[3], v[4], v[5]), Math.Round(_tilt.Value, 1), _keepCorners.IsChecked == true);
     }
 
     private void ResizePhoto()
