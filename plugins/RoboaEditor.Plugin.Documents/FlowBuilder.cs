@@ -62,13 +62,10 @@ internal static class FlowBuilder
     {
         var page = section.Page;
         var document = NewDocument(page.Width, page.Height, page.Padding);
-        var contentWidth = Math.Max(50, page.Width - page.Padding.Left - page.Padding.Right);
+        var contentWidth = ContentWidth(section);
         if (section.Columns > 1)
         {
-            var gap = Math.Max(0, section.ColumnGap);
-            // 딱 맞는 폭을 주면 반올림 때문에 단이 하나 줄어드는 일이 있어 조금 덜어 낸다.
-            contentWidth = Math.Max(30, (contentWidth - gap * (section.Columns - 1)) / section.Columns - 0.5);
-            document.ColumnGap = gap;
+            document.ColumnGap = Math.Max(0, section.ColumnGap);
             document.ColumnWidth = contentWidth;
             document.IsColumnWidthFlexible = false;
             document.ColumnRuleWidth = 0;
@@ -76,6 +73,89 @@ internal static class FlowBuilder
         foreach (var block in section.Blocks) document.Blocks.Add(ToBlock(block, contentWidth));
         if (document.Blocks.Count == 0) document.Blocks.Add(new Paragraph());
         return document;
+    }
+
+    /// <summary>구역의 블록 몇 개를 Build와 같은 폭으로 만든다. 블록 하나가 FlowDocument 블록 하나가 된다.</summary>
+    public static List<Block> BuildBlocks(DocSection section, IEnumerable<DocBlock> blocks)
+    {
+        var width = ContentWidth(section);
+        return blocks.Select(block => ToBlock(block, width)).ToList();
+    }
+
+    /// <summary>본문(다단이면 단 하나)의 폭.</summary>
+    private static double ContentWidth(DocSection section)
+    {
+        var page = section.Page;
+        var width = Math.Max(50, page.Width - page.Padding.Left - page.Padding.Right);
+        if (section.Columns <= 1) return width;
+        var gap = Math.Max(0, section.ColumnGap);
+        // 딱 맞는 폭을 주면 반올림 때문에 단이 하나 줄어드는 일이 있어 조금 덜어 낸다.
+        return Math.Max(30, (width - gap * (section.Columns - 1)) / section.Columns - 0.5);
+    }
+
+    /// <summary>
+    /// 블록이 그려질 모양을 글로 적은 것. 둘이 같으면 같은 블록으로 그려지므로, 미리보기를 고칠 때 바뀐 블록만 가려내는 데 쓴다.
+    /// 그림은 내용 대신 크기만 견준다.
+    /// </summary>
+    public static string Key(DocBlock block)
+    {
+        var key = new System.Text.StringBuilder();
+        Append(block);
+        return key.ToString();
+
+        void Append(object? item)
+        {
+            switch (item)
+            {
+                case null:
+                    key.Append('∅');
+                    break;
+                case DocParagraph paragraph:
+                    key.Append("P(").Append(paragraph.Style).Append(paragraph.PageBreakBefore);
+                    foreach (var inline in paragraph.Inlines) Append(inline);
+                    key.Append(')');
+                    break;
+                case DocText text:
+                    key.Append("T(").Append(text.Style).Append('|').Append(text.Text).Append(')');
+                    break;
+                case DocImage image:
+                    key.Append("I(").Append(image.Data?.Length).Append(',').Append(image.Width).Append(',').Append(image.Height).Append(')');
+                    break;
+                case DocTable table:
+                    key.Append("Tb(").AppendJoin(',', table.ColumnWidths);
+                    foreach (var cell in table.Rows.SelectMany(r => r))
+                    {
+                        key.Append("C(").Append(cell.Column).Append(',').Append(cell.Row).Append(',').Append(cell.ColumnSpan).Append(',').Append(cell.RowSpan)
+                            .Append(',').Append(cell.Width).Append(',').Append(cell.Height).Append(',').Append(cell.VerticalAlign).Append(',').Append(cell.Padding)
+                            .Append(',').Append(cell.Border);
+                        foreach (var inner in cell.Blocks) Append(inner);
+                        key.Append(')');
+                    }
+                    foreach (var inner in table.Caption) Append(inner);
+                    key.Append(')');
+                    break;
+                case DocBox box:
+                    key.Append("B(").Append(box.Border).Append(box.Padding);
+                    foreach (var inner in box.Blocks) Append(inner);
+                    key.Append(')');
+                    break;
+                case DocRule rule:
+                    key.Append("R(").Append(rule.Full).Append(')');
+                    break;
+                case DocPageNumber number:
+                    key.Append("N(").Append(number.Style).Append(number.Shape).Append(')');
+                    break;
+                case DocFloat floating:
+                    key.Append("F(").Append(floating.Placement);
+                    Append(floating.Block);
+                    Append(floating.Image);
+                    key.Append(')');
+                    break;
+                default:
+                    key.Append(item.GetType().Name);
+                    break;
+            }
+        }
     }
 
     // 머리말·꼬리말을 그리는 동안의 쪽 번호. 문서마다 스레드가 따로 있으므로 스레드별로 둔다.

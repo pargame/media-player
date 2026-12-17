@@ -30,6 +30,7 @@ public partial class ViewerPane
     // 고치는 글을 옆에 미리 보여 줄 형식. 마크다운만 있고, 없으면 원문 입력 상자만 쓴다.
     private ITextPreviewFormat? _previewFormat;
     private DispatcherTimer? _previewTimer;
+    private DispatcherTimer? _previewWidthTimer;
     // 미리보기를 다시 그리기 전에 보던 자리.
     private double _previewOffset;
     // 칠 때마다 다시 그리지 않고 손을 멈추면 그린다.
@@ -167,15 +168,19 @@ public partial class ViewerPane
         _previewTimer?.Stop();
         if (_previewFormat is not { } format || _textDocument is null || _currentPath is not { } path) return;
         FlowDocument document;
+        var folder = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
         try
         {
-            document = format.BuildPreview(TextEditBox.Text, Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
+            // 이미 그려 둔 미리보기가 있으면 바뀐 곳만 고친다. 긴 문서를 통째로 다시 그리면 화면이 한참 멈춘다.
+            document = TextPreview.Document is { } shown ? format.UpdatePreview(shown, TextEditBox.Text, folder) : format.BuildPreview(TextEditBox.Text, folder);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ShowStatus($"미리보기를 그리지 못했어요: {ex.Message}");
             return;
         }
+        if (document == TextPreview.Document) return;
+        FitPreviewWidth(document);
         // 문서를 바꾸면 스크롤이 맨 위로 돌아가므로, 새 문서가 자리를 잡는 대로 보던 자리로 되돌린다.
         _previewOffset = FindChild<ScrollViewer>(TextPreview)?.VerticalOffset ?? 0;
         TextPreview.Document = document;
@@ -183,6 +188,40 @@ public partial class ViewerPane
         {
             if (TextPreview.Document == document) PlaceTextPreview();
         });
+    }
+
+    /// <summary>
+    /// 미리보기 문서의 너비는 보는 칸 너비에 묶어 두고, 창 크기를 바꾸는 동안에는 그대로 두었다가 손을 멈추면 새 너비로 한 번만 다시 그린다.
+    /// 너비를 칸에 맡기면 긴 문서는 너비가 바뀔 때마다 줄을 처음부터 다시 나누느라 끄는 내내 화면이 멈춘다.
+    /// </summary>
+    private void OnTextPreviewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged || TextPreview.Document is not { } document) return;
+        if (e.PreviousSize.Width <= 0 || double.IsNaN(document.PageWidth))
+        {
+            FitPreviewWidth(document);
+            return;
+        }
+        if (_previewWidthTimer is null)
+        {
+            _previewWidthTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = PreviewDelay };
+            _previewWidthTimer.Tick += (_, _) =>
+            {
+                _previewWidthTimer.Stop();
+                if (TextPreview.Document is { } shown) FitPreviewWidth(shown);
+            };
+        }
+        _previewWidthTimer.Stop();
+        _previewWidthTimer.Start();
+    }
+
+    /// <summary>미리보기 문서 너비를 지금 칸 너비(세로 스크롤 막대를 뺀 만큼, 문서가 정한 최대 너비까지)로 맞춘다.</summary>
+    private void FitPreviewWidth(FlowDocument document)
+    {
+        if (TextPreview.ActualWidth <= 0) return;
+        var width = Math.Max(100, TextPreview.ActualWidth - SystemParameters.VerticalScrollBarWidth);
+        if (!double.IsNaN(document.MaxPageWidth)) width = Math.Min(width, document.MaxPageWidth);
+        if (Math.Abs(document.PageWidth - width) > 0.5 || double.IsNaN(document.PageWidth)) document.PageWidth = width;
     }
 
     private void OnTextEditScrollChanged(object sender, ScrollChangedEventArgs e)

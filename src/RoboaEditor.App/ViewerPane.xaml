@@ -107,7 +107,8 @@
                          TextWrapping="Wrap" AllowDrop="False" Padding="44,30,28,30"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                          TextChanged="OnTextEditChanged" ScrollViewer.ScrollChanged="OnTextEditScrollChanged" />
-                <GridSplitter x:Name="TextPreviewSplitter" Grid.Column="1" Width="7" Visibility="Collapsed"
+                <!-- 끄는 동안 다시 그리면 긴 문서는 멈칫거리므로, 선만 따라오게 하고 놓을 때 나눈다. -->
+                <GridSplitter x:Name="TextPreviewSplitter" Grid.Column="1" Width="7" Visibility="Collapsed" ShowsPreview="True"
                               HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" Focusable="False"
                               Cursor="SizeWE" ToolTip="끌어서 원문과 미리보기 너비 바꾸기">
                     <GridSplitter.Template>
@@ -121,7 +122,7 @@
                 <FlowDocumentScrollViewer x:Name="TextPreview" Grid.Column="2" Visibility="Collapsed" Background="White"
                                           IsToolBarVisible="False" VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
-                                          ScrollViewer.ScrollChanged="OnTextPreviewScrollChanged">
+                                          ScrollViewer.ScrollChanged="OnTextPreviewScrollChanged" SizeChanged="OnTextPreviewSizeChanged">
                     <FlowDocumentScrollViewer.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}" />
                     </FlowDocumentScrollViewer.Resources>

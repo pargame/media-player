@@ -30,7 +30,10 @@ public sealed class MarkdownRenderer : IDocumentRenderer, ITextDocumentFormat, I
 
     public FlowDocument BuildPreview(string text, string folder)
     {
-        var document = FlowBuilder.Build(MarkdownReader.Parse(text, folder));
+        var section = MarkdownReader.Parse(text, folder);
+        var document = FlowBuilder.Build(section);
+        // 미리보기를 고칠 때 바뀐 블록을 가려내도록 블록마다 모양을 적어 둔다.
+        if (document.Blocks.Count == section.Blocks.Count) document.Tag = section.Blocks.Select(FlowBuilder.Key).ToList();
         // 쪽으로 나누지 않고 보는 창 너비를 따라 흐르게 한다.
         document.PageWidth = double.NaN;
         document.PageHeight = double.NaN;
@@ -39,6 +42,36 @@ public sealed class MarkdownRenderer : IDocumentRenderer, ITextDocumentFormat, I
         document.Background = Brushes.White;
         FitToWidth(document.Blocks);
         return document;
+    }
+
+    /// <summary>
+    /// 앞뒤로 같은 블록은 두고 그 사이에 바뀐 블록만 새로 만들어 끼운다. 긴 문서를 통째로 다시 그리면 화면이 한참 멈추므로,
+    /// 치는 동안에는 이렇게 고친다. 블록을 견줄 수 없는 미리보기면 새로 만든다.
+    /// </summary>
+    public FlowDocument UpdatePreview(FlowDocument previous, string text, string folder)
+    {
+        if (previous.Tag is not List<string> oldKeys || oldKeys.Count != previous.Blocks.Count) return BuildPreview(text, folder);
+        var section = MarkdownReader.Parse(text, folder);
+        if (section.Blocks.Count == 0) return BuildPreview(text, folder);
+        var keys = section.Blocks.Select(FlowBuilder.Key).ToList();
+        var head = 0;
+        while (head < keys.Count && head < oldKeys.Count && keys[head] == oldKeys[head]) head++;
+        var tail = 0;
+        while (tail < keys.Count - head && tail < oldKeys.Count - head && keys[^(tail + 1)] == oldKeys[^(tail + 1)]) tail++;
+        var old = previous.Blocks.ToList();
+        for (var i = head; i < old.Count - tail; i++) previous.Blocks.Remove(old[i]);
+        var fresh = FlowBuilder.BuildBlocks(section, section.Blocks.Skip(head).Take(keys.Count - head - tail));
+        FitToWidth(fresh);
+        Block? before = head > 0 ? old[head - 1] : null;
+        foreach (var block in fresh)
+        {
+            if (before is not null) previous.Blocks.InsertAfter(before, block);
+            else if (previous.Blocks.FirstBlock is { } first) previous.Blocks.InsertBefore(first, block);
+            else previous.Blocks.Add(block);
+            before = block;
+        }
+        previous.Tag = keys;
+        return previous;
     }
 
     /// <summary>쪽 보기는 A4 너비에 맞춘 고정 크기로 표와 그림을 만드므로, 미리보기에서는 창이 좁아도 넘치지 않게 비율로 바꾼다.</summary>

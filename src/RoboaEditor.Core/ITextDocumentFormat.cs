@@ -28,6 +28,12 @@ public interface ITextPreviewFormat : IPlugin
     /// folder는 그림처럼 상대 경로로 적힌 파일을 찾을 기준 폴더다.
     /// </summary>
     FlowDocument BuildPreview(string text, string folder);
+
+    /// <summary>
+    /// 고친 글로 미리보기를 고친다. previous는 이 형식이 앞서 만든 미리보기이고, 바뀐 곳만 바꿔 그것을 그대로 돌려주면
+    /// 긴 문서도 칠 때마다 통째로 다시 그리지 않아도 된다. 새 문서를 돌려주면 앱이 그것으로 바꾼다.
+    /// </summary>
+    FlowDocument UpdatePreview(FlowDocument previous, string text, string folder) => BuildPreview(text, folder);
 }
 
 /// <summary>
